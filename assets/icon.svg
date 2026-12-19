@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b3a5c"/>
+      <stop offset="0.55" stop-color="#0f2038"/>
+      <stop offset="1" stop-color="#080f1c"/>
+    </linearGradient>
+    <linearGradient id="car" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0343c"/>
+      <stop offset="1" stop-color="#8e1420"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fc4f0"/>
+      <stop offset="1" stop-color="#d8e9f5"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="52" fill="url(#bg)"/>
+  <circle cx="178" cy="72" r="30" fill="#ffd76a" opacity="0.9"/>
+  <path d="M0 150 Q60 108 118 138 T256 120 L256 256 L0 256 Z" fill="url(#sky)" opacity="0.35"/>
+  <path d="M0 176 Q70 140 140 166 T256 152 L256 256 L0 256 Z" fill="#3c5a48" opacity="0.85"/>
+  <path d="M0 206 Q90 180 170 200 T256 190 L256 256 L0 256 Z" fill="#8a6b4e"/>
+  <path d="M116 200 L128 200 L128 224 L116 224 Z" fill="#f5e9c8" opacity="0.85" stroke="#d8c79a" stroke-width="2"/>
+  <g transform="translate(0,8)">
+    <path d="M42 176 L58 154 L96 146 L120 126 L166 126 L190 146 L216 154 L224 174 L216 190 L40 190 Z" fill="url(#car)" stroke="#5c0d16" stroke-width="3"/>
+    <path d="M112 132 L164 132 L182 148 L104 148 Z" fill="#1a2c3e" stroke="#0d1620" stroke-width="2"/>
+    <path d="M120 134 L158 134 L172 146 L108 146 Z" fill="#5b8fb8" opacity="0.55"/>
+    <rect x="48" y="160" width="26" height="10" rx="3" fill="#ffe9a8"/>
+    <rect x="204" y="160" width="16" height="10" rx="3" fill="#ff5540"/>
+    <circle cx="82" cy="192" r="24" fill="#14181d"/>
+    <circle cx="82" cy="192" r="14" fill="#b8c2cc"/>
+    <circle cx="82" cy="192" r="5" fill="#5c6b7a"/>
+    <circle cx="180" cy="192" r="24" fill="#14181d"/>
+    <circle cx="180" cy="192" r="14" fill="#b8c2cc"/>
+    <circle cx="180" cy="192" r="5" fill="#5c6b7a"/>
+  </g>
+  <path d="M100 218 L156 218" stroke="#ffd76a" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  <text x="128" y="244" font-family="Arial,sans-serif" font-size="17" font-weight="bold" fill="#eaf2ff" text-anchor="middle" letter-spacing="3">APEX</text>
+</svg>

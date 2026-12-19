@@ -1,0 +1,1023 @@
+{
+  "generatedAt": "2026-12-19T09:35:35.761Z",
+  "passed": true,
+  "checksTotal": 148,
+  "checksPassed": 148,
+  "checksFailed": 0,
+  "reference": {
+    "oldRouteLength": 594.63,
+    "oldWorldSize": 340,
+    "primaryScaleRequirement": 3
+  },
+  "totals": {
+    "tracks": 3,
+    "checkpoints": 39,
+    "routeLength": 8185
+  },
+  "tracks": [
+    {
+      "id": "apex-grand",
+      "name": "天脊大奖赛环线",
+      "worldSize": 1080,
+      "routeLength": 2648.5,
+      "routeRatio": 4.45,
+      "layout": "butterfly",
+      "layoutLabel": "蝶形双核环线",
+      "checkpoints": 14,
+      "patches": 21,
+      "typeCounts": {
+        "water": 0,
+        "mud": 8,
+        "gravel": 13
+      },
+      "jumps": 6,
+      "bankedTurns": 4,
+      "driftZones": 5,
+      "longSegments": 13,
+      "corners": 12,
+      "totalTurn": 528,
+      "minNonAdjacent": 95.1,
+      "minCpPatch": 22.3,
+      "minPatchGap": 28.3,
+      "minJumpPatchGap": 22.8,
+      "maxDrivableSlope": 0.398,
+      "elevationRange": 28,
+      "surfaces": [
+        "asphalt",
+        "gravel",
+        "mud"
+      ],
+      "surfaceLength": {
+        "asphalt": 1096.9,
+        "gravel": 1148.7,
+        "mud": 402.9
+      }
+    },
+    {
+      "id": "redwood-rally",
+      "name": "赤杉拉力环线",
+      "worldSize": 960,
+      "routeLength": 2666.1,
+      "routeRatio": 4.48,
+      "layout": "serpentine",
+      "layoutLabel": "S 形穿越",
+      "checkpoints": 12,
+      "patches": 23,
+      "typeCounts": {
+        "water": 0,
+        "mud": 12,
+        "gravel": 11
+      },
+      "jumps": 5,
+      "bankedTurns": 4,
+      "driftZones": 5,
+      "longSegments": 11,
+      "corners": 7,
+      "totalTurn": 344.3,
+      "minNonAdjacent": 127.5,
+      "minCpPatch": 28.9,
+      "minPatchGap": 20.6,
+      "minJumpPatchGap": 12.7,
+      "maxDrivableSlope": 0.371,
+      "elevationRange": 18.3,
+      "surfaces": [
+        "asphalt",
+        "gravel",
+        "mud"
+      ],
+      "surfaceLength": {
+        "asphalt": 552.9,
+        "gravel": 729.9,
+        "mud": 1383.3
+      }
+    },
+    {
+      "id": "dune-canyon",
+      "name": "落日峡谷冲刺",
+      "worldSize": 1000,
+      "routeLength": 2870.4,
+      "routeRatio": 4.83,
+      "layout": "spiral",
+      "layoutLabel": "漩涡回旋",
+      "checkpoints": 13,
+      "patches": 23,
+      "typeCounts": {
+        "water": 0,
+        "mud": 3,
+        "gravel": 20
+      },
+      "jumps": 6,
+      "bankedTurns": 4,
+      "driftZones": 5,
+      "longSegments": 13,
+      "corners": 11,
+      "totalTurn": 496.4,
+      "minNonAdjacent": 170,
+      "minCpPatch": 27.7,
+      "minPatchGap": 20.6,
+      "minJumpPatchGap": 4.4,
+      "maxDrivableSlope": 0.366,
+      "elevationRange": 22.4,
+      "surfaces": [
+        "asphalt",
+        "gravel",
+        "mud"
+      ],
+      "surfaceLength": {
+        "asphalt": 1698.8,
+        "gravel": 803.9,
+        "mud": 367.8
+      }
+    }
+  ],
+  "checks": [
+    {
+      "scope": "registry",
+      "label": "至少提供 3 条可选赛道",
+      "ok": true,
+      "detail": "3 条"
+    },
+    {
+      "scope": "registry",
+      "label": "赛道 id 唯一",
+      "ok": true,
+      "detail": "apex-grand, redwood-rally, dune-canyon"
+    },
+    {
+      "scope": "registry",
+      "label": "默认赛道为第一条",
+      "ok": true,
+      "detail": "apex-grand"
+    },
+    {
+      "scope": "registry",
+      "label": "未知 id 安全回退默认赛道",
+      "ok": true,
+      "detail": "apex-grand"
+    },
+    {
+      "scope": "registry",
+      "label": "hasTrack 正确识别",
+      "ok": true,
+      "detail": "apex-grand"
+    },
+    {
+      "scope": "registry",
+      "label": "摘要可 JSON 序列化且与赛道数一致",
+      "ok": true,
+      "detail": "3 条摘要"
+    },
+    {
+      "scope": "registry",
+      "label": "旧 TrackSpec 门面指向默认赛道",
+      "ok": true,
+      "detail": "16 个路线节点"
+    },
+    {
+      "scope": "registry",
+      "label": "TrackSpec.smoothstep 为平滑阶跃",
+      "ok": true,
+      "detail": "f(.25)=0.15625"
+    },
+    {
+      "scope": "registry",
+      "label": "三条赛道检查点合计 ≥ 36",
+      "ok": true,
+      "detail": "39 个"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主赛道路线长度 ≥ 旧赛道 3 倍",
+      "ok": true,
+      "detail": "2648.5m（门槛 1783.9m）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主赛道世界尺寸 ≥ 旧世界 3 倍",
+      "ok": true,
+      "detail": "1080m（门槛 1020m）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "worldSize 与 half 一致",
+      "ok": true,
+      "detail": "half=540"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主赛道规模倍率记录",
+      "ok": true,
+      "detail": "路线 4.45× · 世界 3.18×"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主赛道检查点 ≥ 12",
+      "ok": true,
+      "detail": "14 个"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "ROUTE = [START, …CHECKPOINTS, FINISH]",
+      "ok": true,
+      "detail": "16 节点"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "routeLength 与折线长度一致",
+      "ok": true,
+      "detail": "2648.48 vs 2648.48"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "路段长度均 ≥ 60m",
+      "ok": true,
+      "detail": "min=117.0m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "路线节点距世界边界 ≥ 36m",
+      "ok": true,
+      "detail": "最外 55.0m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "起点朝向对准第一路段",
+      "ok": true,
+      "detail": "yaw=-1.816rad"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "非相邻路段间距 ≥ 40m（无自交 / 走廊串线）",
+      "ok": true,
+      "detail": "min=95.1m（段 0-14）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "检查点距 patch 边缘 ≥ 3m",
+      "ok": true,
+      "detail": "min=22.3m（灯塔下坡/下坡碎石）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "检查点距跳台中心 ≥ len + 2m",
+      "ok": true,
+      "detail": "min=29.5m（赤焰大直道/赤焰起飞坡）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "patch ≥ 18 且 mud / gravel 均 ≥ 3 · water = 0",
+      "ok": true,
+      "detail": "total=21 · water=0 mud=8 gravel=13"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "全部 patch 位于世界内",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "全部 patch 距路线 ≤ 28m（处于有效驾驶走廊）",
+      "ok": true,
+      "detail": "max=5.0m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "patch 圆域互不重叠",
+      "ok": true,
+      "detail": "minGap=28.3m（灯塔泥泞/下坡碎石）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "飞坡 ≥ 5",
+      "ok": true,
+      "detail": "6 个"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "外倾弯 ≥ 3",
+      "ok": true,
+      "detail": "4 个"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "推荐漂移区 ≥ 5",
+      "ok": true,
+      "detail": "5 个"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "公路赛节奏：≥140m 长直段 ≥ 5、有效弯道 ≥ 6、总转向 ≥ 300°",
+      "ok": true,
+      "detail": "长段=13 弯道=12 总转向=528°"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「赤焰起飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.24"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「云顶跃台」位于世界内",
+      "ok": true,
+      "detail": "rot=0.96"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「东岸飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=2.21"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「星环跳台」位于世界内",
+      "ok": true,
+      "detail": "rot=3.14"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「岩壁跃台」位于世界内",
+      "ok": true,
+      "detail": "rot=-2.25"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台「西岭大飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=-0.34"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台朝向与路线切向一致（dot ≥ 0.999）且横向居中",
+      "ok": true,
+      "detail": "minDot=1.0000 maxLat=0.00m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "跳台坡道与 patch 凹陷无重叠",
+      "ok": true,
+      "detail": "minGap=22.8m（发车湾砾石带/赤焰起飞坡）"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "SECTIONS 连续覆盖全部路段",
+      "ok": true,
+      "detail": "0-2 2-4 4-6 6-8 8-10 10-12 12-14 14-15"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "路宽位于 7.5m ~ 11.3m（不侵入护栏）",
+      "ok": true,
+      "detail": "8.8 ~ 11.0m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "routeHalfWidth 按路段正确返回赛段宽度",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "赛段路面材质合法（asphalt / gravel / mud），且每条赛道 ≥ 2 种材质",
+      "ok": true,
+      "detail": "0-2:asphalt 2-4:gravel 4-6:asphalt 6-8:asphalt 8-10:gravel 10-12:mud 12-14:gravel 14-15:asphalt"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "路线节点高度有限且贴合设定高程（误差 ≤ 0.2m）",
+      "ok": true,
+      "detail": "maxΔh=0.000m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "节点坡度 ≤ 0.38",
+      "ok": true,
+      "detail": "max=0.000"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "非跳台路段最大坡度 ≤ 0.5",
+      "ok": true,
+      "detail": "max=0.398 @ s=1472m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "路线高差 ≥ 12m（具备明显爬升 / 下坡节奏）",
+      "ok": true,
+      "detail": "28.0m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "全图 25×25 高度采样有限且范围合理",
+      "ok": true,
+      "detail": "6.0m ~ 57.3m"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "世界边界外返回 -40 哨兵",
+      "ok": true,
+      "detail": "-40"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "sampleRoute 起终点与路线一致",
+      "ok": true,
+      "detail": "s=0 → 天脊终点"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主题天气 id 合法",
+      "ok": true,
+      "detail": "clear"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "背景主题 id 合法",
+      "ok": true,
+      "detail": "mountains"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "HDR 天空资源存在",
+      "ok": true,
+      "detail": "kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "主题强调色 / 地形样式 / 名称完整",
+      "ok": true,
+      "detail": "#0a84ff · alpine"
+    },
+    {
+      "scope": "apex-grand",
+      "label": "heightAt / slopeAt 确定性可复现",
+      "ok": true,
+      "detail": "h=6.1274"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路线长度 ≥ 1100m",
+      "ok": true,
+      "detail": "2666.1m（门槛 1100.0m）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "世界尺寸 ≥ 900m",
+      "ok": true,
+      "detail": "960m（门槛 900m）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "worldSize 与 half 一致",
+      "ok": true,
+      "detail": "half=480"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "检查点 ≥ 10",
+      "ok": true,
+      "detail": "12 个"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "ROUTE = [START, …CHECKPOINTS, FINISH]",
+      "ok": true,
+      "detail": "14 节点"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "routeLength 与折线长度一致",
+      "ok": true,
+      "detail": "2666.11 vs 2666.11"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路段长度均 ≥ 60m",
+      "ok": true,
+      "detail": "min=101.1m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路线节点距世界边界 ≥ 36m",
+      "ok": true,
+      "detail": "最外 65.0m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "起点朝向对准第一路段",
+      "ok": true,
+      "detail": "yaw=-1.654rad"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "非相邻路段间距 ≥ 40m（无自交 / 走廊串线）",
+      "ok": true,
+      "detail": "min=127.5m（段 7-9）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "检查点距 patch 边缘 ≥ 3m",
+      "ok": true,
+      "detail": "min=28.9m（湿泥下坡/技术段碎石）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "检查点距跳台中心 ≥ len + 2m",
+      "ok": true,
+      "detail": "min=39.6m（雨林回环/苔藓土坡）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "patch ≥ 18 且 mud / gravel 均 ≥ 3 · water = 0",
+      "ok": true,
+      "detail": "total=23 · water=0 mud=12 gravel=11"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "全部 patch 位于世界内",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "全部 patch 距路线 ≤ 28m（处于有效驾驶走廊）",
+      "ok": true,
+      "detail": "max=4.5m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "patch 圆域互不重叠",
+      "ok": true,
+      "detail": "minGap=20.6m（下坡泥泞/苔藓旁泥洼）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "飞坡 ≥ 5",
+      "ok": true,
+      "detail": "5 个"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "外倾弯 ≥ 3",
+      "ok": true,
+      "detail": "4 个"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "推荐漂移区 ≥ 5",
+      "ok": true,
+      "detail": "5 个"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "公路赛节奏：≥140m 长直段 ≥ 5、有效弯道 ≥ 6、总转向 ≥ 300°",
+      "ok": true,
+      "detail": "长段=11 弯道=7 总转向=344°"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台「营地土坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.08"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台「雾谷飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.30"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台「苔藓土坡」位于世界内",
+      "ok": true,
+      "detail": "rot=2.41"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台「倒木飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=2.57"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台「高台跃坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.03"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台朝向与路线切向一致（dot ≥ 0.999）且横向居中",
+      "ok": true,
+      "detail": "minDot=1.0000 maxLat=0.00m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "跳台坡道与 patch 凹陷无重叠",
+      "ok": true,
+      "detail": "minGap=12.7m（雾谷旁泥洼/雾谷飞坡）"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "SECTIONS 连续覆盖全部路段",
+      "ok": true,
+      "detail": "0-2 2-4 4-6 6-8 8-10 10-12 12-13"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路宽位于 7.5m ~ 11.3m（不侵入护栏）",
+      "ok": true,
+      "detail": "8.3 ~ 10.2m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "routeHalfWidth 按路段正确返回赛段宽度",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "赛段路面材质合法（asphalt / gravel / mud），且每条赛道 ≥ 2 种材质",
+      "ok": true,
+      "detail": "0-2:asphalt 2-4:gravel 4-6:mud 6-8:mud 8-10:gravel 10-12:mud 12-13:asphalt"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路线节点高度有限且贴合设定高程（误差 ≤ 0.2m）",
+      "ok": true,
+      "detail": "maxΔh=0.000m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "节点坡度 ≤ 0.38",
+      "ok": true,
+      "detail": "max=0.000"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "非跳台路段最大坡度 ≤ 0.5",
+      "ok": true,
+      "detail": "max=0.371 @ s=644m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "路线高差 ≥ 12m（具备明显爬升 / 下坡节奏）",
+      "ok": true,
+      "detail": "18.3m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "全图 25×25 高度采样有限且范围合理",
+      "ok": true,
+      "detail": "4.5m ~ 35.6m"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "世界边界外返回 -40 哨兵",
+      "ok": true,
+      "detail": "-40"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "sampleRoute 起终点与路线一致",
+      "ok": true,
+      "detail": "s=0 → 红杉营地终点"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "主题天气 id 合法",
+      "ok": true,
+      "detail": "overcast"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "背景主题 id 合法",
+      "ok": true,
+      "detail": "coast"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "HDR 天空资源存在",
+      "ok": true,
+      "detail": "kloofendal_overcast_puresky_1k.hdr"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "主题强调色 / 地形样式 / 名称完整",
+      "ok": true,
+      "detail": "#b85c24 · redwood"
+    },
+    {
+      "scope": "redwood-rally",
+      "label": "heightAt / slopeAt 确定性可复现",
+      "ok": true,
+      "detail": "h=6.0189"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路线长度 ≥ 1100m",
+      "ok": true,
+      "detail": "2870.4m（门槛 1100.0m）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "世界尺寸 ≥ 900m",
+      "ok": true,
+      "detail": "1000m（门槛 900m）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "worldSize 与 half 一致",
+      "ok": true,
+      "detail": "half=500"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "检查点 ≥ 10",
+      "ok": true,
+      "detail": "13 个"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "ROUTE = [START, …CHECKPOINTS, FINISH]",
+      "ok": true,
+      "detail": "15 节点"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "routeLength 与折线长度一致",
+      "ok": true,
+      "detail": "2870.42 vs 2870.42"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路段长度均 ≥ 60m",
+      "ok": true,
+      "detail": "min=127.5m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路线节点距世界边界 ≥ 36m",
+      "ok": true,
+      "detail": "最外 70.0m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "起点朝向对准第一路段",
+      "ok": true,
+      "detail": "yaw=-1.491rad"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "非相邻路段间距 ≥ 40m（无自交 / 走廊串线）",
+      "ok": true,
+      "detail": "min=170.0m（段 8-10）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "检查点距 patch 边缘 ≥ 3m",
+      "ok": true,
+      "detail": "min=27.7m（红岩看台/看台泥洼）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "检查点距跳台中心 ≥ len + 2m",
+      "ok": true,
+      "detail": "min=41.4m（涡心切线/峡谷跃台）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "patch ≥ 18 且 mud / gravel 均 ≥ 3 · water = 0",
+      "ok": true,
+      "detail": "total=23 · water=0 mud=3 gravel=20"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "全部 patch 位于世界内",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "全部 patch 距路线 ≤ 28m（处于有效驾驶走廊）",
+      "ok": true,
+      "detail": "max=4.5m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "patch 圆域互不重叠",
+      "ok": true,
+      "detail": "minGap=20.6m（峡谷泥槽/峡谷旁砾石）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "飞坡 ≥ 5",
+      "ok": true,
+      "detail": "6 个"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "外倾弯 ≥ 3",
+      "ok": true,
+      "detail": "4 个"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "推荐漂移区 ≥ 5",
+      "ok": true,
+      "detail": "5 个"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "公路赛节奏：≥140m 长直段 ≥ 5、有效弯道 ≥ 6、总转向 ≥ 300°",
+      "ok": true,
+      "detail": "长段=13 弯道=11 总转向=496°"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「沙海起飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=-0.08"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「拱门飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.26"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「赤壁飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=1.55"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「金丘大跃台」位于世界内",
+      "ok": true,
+      "detail": "rot=2.54"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「峡谷跃台」位于世界内",
+      "ok": true,
+      "detail": "rot=-0.76"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台「涡心大飞坡」位于世界内",
+      "ok": true,
+      "detail": "rot=0.00"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台朝向与路线切向一致（dot ≥ 0.999）且横向居中",
+      "ok": true,
+      "detail": "minDot=1.0000 maxLat=0.00m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "跳台坡道与 patch 凹陷无重叠",
+      "ok": true,
+      "detail": "minGap=4.4m（涡心砾石带/涡心大飞坡）"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "SECTIONS 连续覆盖全部路段",
+      "ok": true,
+      "detail": "0-2 2-4 4-6 6-8 8-10 10-12 12-14"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路宽位于 7.5m ~ 11.3m（不侵入护栏）",
+      "ok": true,
+      "detail": "9.4 ~ 10.8m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "routeHalfWidth 按路段正确返回赛段宽度",
+      "ok": true,
+      "detail": "OK"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "赛段路面材质合法（asphalt / gravel / mud），且每条赛道 ≥ 2 种材质",
+      "ok": true,
+      "detail": "0-2:asphalt 2-4:asphalt 4-6:asphalt 6-8:gravel 8-10:mud 10-12:gravel 12-14:asphalt"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路线节点高度有限且贴合设定高程（误差 ≤ 0.2m）",
+      "ok": true,
+      "detail": "maxΔh=0.000m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "节点坡度 ≤ 0.38",
+      "ok": true,
+      "detail": "max=0.000"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "非跳台路段最大坡度 ≤ 0.5",
+      "ok": true,
+      "detail": "max=0.366 @ s=1016m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "路线高差 ≥ 12m（具备明显爬升 / 下坡节奏）",
+      "ok": true,
+      "detail": "22.4m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "全图 25×25 高度采样有限且范围合理",
+      "ok": true,
+      "detail": "10.0m ~ 62.7m"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "世界边界外返回 -40 哨兵",
+      "ok": true,
+      "detail": "-40"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "sampleRoute 起终点与路线一致",
+      "ok": true,
+      "detail": "s=0 → 落日终点"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "主题天气 id 合法",
+      "ok": true,
+      "detail": "sunset"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "背景主题 id 合法",
+      "ok": true,
+      "detail": "desert"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "HDR 天空资源存在",
+      "ok": true,
+      "detail": "qwantani_sunset_puresky_1k.hdr"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "主题强调色 / 地形样式 / 名称完整",
+      "ok": true,
+      "detail": "#c94f1c · dune"
+    },
+    {
+      "scope": "dune-canyon",
+      "label": "heightAt / slopeAt 确定性可复现",
+      "ok": true,
+      "detail": "h=10.0039"
+    },
+    {
+      "scope": "registry",
+      "label": "三条赛道地形风格互不重复",
+      "ok": true,
+      "detail": "alpine / redwood / dune"
+    },
+    {
+      "scope": "registry",
+      "label": "三条赛道强调色互不重复",
+      "ok": true,
+      "detail": "#0a84ff / #b85c24 / #c94f1c"
+    },
+    {
+      "scope": "registry",
+      "label": "至少包含 2 种天气氛围",
+      "ok": true,
+      "detail": "clear / overcast / sunset"
+    },
+    {
+      "scope": "registry",
+      "label": "赛道轮廓多样化（蝶形 / S 形 / 漩涡，非圆形同质化）",
+      "ok": true,
+      "detail": "蝶形双核环线(butterfly) / S 形穿越(serpentine) / 漩涡回旋(spiral)"
+    },
+    {
+      "scope": "registry",
+      "label": "全赛道零水体：无 water patch 且所有可见文案不含水系要素",
+      "ok": true,
+      "detail": "water patches=0 · 文案水系词=0"
+    },
+    {
+      "scope": "registry",
+      "label": "全赛道三种路面材质（柏油 / 沙石 / 泥地）全部有实体赛段覆盖",
+      "ok": true,
+      "detail": "apex-grand:asphalt+gravel+mud / redwood-rally:asphalt+gravel+mud / dune-canyon:asphalt+gravel+mud"
+    },
+    {
+      "scope": "registry",
+      "label": "赛道名称 / 简介 / 地标描述完整",
+      "ok": true,
+      "detail": "天脊环线 / 赤杉拉力 / 落日峡谷"
+    }
+  ]
+}
