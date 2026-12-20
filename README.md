@@ -1,110 +1,91 @@
 # APEX OVERFLOW
 
-> 基于 Three.js + Rapier 的公路拉力赛车游戏，配套 .NET 8 + WebView2 原生 Windows 桌面宿主。
-> 三条大尺度闭环赛道、柏油/砂石/泥地三材质路面、受约束的空中物理与默认大动力调校。
+> **Godot 4.8 Mono 原生桌面高模竞速 / 无尽远征**。当前版本完全以 `release/godot/ApexOverflow.exe` 为运行入口，不加载浏览器、WebView2、Node.js 或在线资源。
 
-![APEX OVERFLOW](docs/hero.png)
+[**下载 Windows x64 完整版（约 689.6 MB）**](https://github.com/KobeBryant82410/apex-overflow/releases/latest/download/APEX-OVERFLOW-v1.0-win64.zip) · [查看全部 Releases](https://github.com/KobeBryant82410/apex-overflow/releases)
 
-## 界面预览
+![APEX OVERFLOW · 天脊大奖赛发车](docs/screenshots/godot-race-start.png)
 
-| 赛事大厅 | 赛道 HUD（红杉拉力） |
-|---|---|
-| ![大厅](docs/screenshots/lobby.png) | ![红杉拉力 HUD](docs/screenshots/hud-redwood.png) |
-| **原生桌面端驾驶** | **水平门架检查点** |
-| ![原生 WebView2 驾驶](docs/screenshots/hud-native.png) | ![检查点门架](docs/screenshots/checkpoint-gate.png) |
-| **调校与设置** | **720×430 紧凑 HUD** |
-| ![调校](docs/screenshots/tuning.png) | ![紧凑 HUD](docs/screenshots/hud-compact-720.png) |
+## 下载与运行
 
-## 立即开玩
+- 从 GitHub Release 下载 `APEX-OVERFLOW-v1.0-win64.zip`（约 689.6 MB），解压后双击根目录 `启动游戏.bat`，或直接运行 `release\godot\ApexOverflow.exe`。
+- 完整包自包含 `ApexOverflow.exe`、`ApexOverflow.pck`、.NET 运行时、775.9 MB 高模/音频/天空资产，以及源码、文档和最终截图。
+- 为控制 Git 仓库体积，仓库仅跟踪源码、文档与最终截图；`native-engine/ApexOverflow/assets/` 与 `release/godot/` 随 Release 附件分发。若要从源码构建，请先从完整包解压并复制 `assets/` 到 `native-engine/ApexOverflow/assets/`。
+- 历史 Three.js + WebView2 版本保留在 `v1.0.0` Release 与 Git 提交历史中；当前版本已完全迁移至 Godot 4.8 Mono 原生桌面端。
 
-**Windows 玩家（推荐）**：前往 [Releases](https://github.com/KobeBryant82410/apex-overflow/releases) 下载 `APEX-OVERFLOW-v1.0-win64.zip`（约 97.6 MB），解压后双击 `启动游戏.bat`（或 `release\native\ApexOverflow.exe`）即可开跑。成品为自包含 .NET 8 + WebView2 单文件桌面端，无需安装 Node.js / .NET，仅需 Windows 10/11 x64 自带的 WebView2 Runtime。
+## 本轮交付内容
 
-**从源码运行（浏览器 / 开发）**：
-
-```bash
-npm install
-npm run dev          # http://127.0.0.1:5180
-npm run build        # 产物 dist/
-```
-
-**重新编译 Windows 原生宿主**（需 .NET 8 SDK x64，建议使用 PowerShell 7 / `pwsh`）：
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-native.ps1
-```
+| 模块 | 当前实现 |
+| --- | --- |
+| 五条长程路线 | 天脊大奖赛 24.0 km 闭环；赤杉拉力 **26.0 km 开放点对点大 S**；落日峡谷 23.5 km 闭环；霓虹都会 **31.0 km 立体高架环线**；无尽地平线 42.0 km 四象随机衔接、不循环、燃油耗尽结算 |
+| 自动驾驶时长 | 天脊 756.1 s、赤杉 520.3 s、落日 665.6–690.5 s、霓虹 430.7 s、无尽 932.1 s（全部处于 7–20 分钟区间，自检硬约束 420–1200 s） |
+| 四台高模载具 | 458 Apex GT 358,788 面；Audi 90 quattro GTO 199,748 面；Ranger Raptor T4 983,460 面；GR Supra A90 1,443,726 面 |
+| 场景与山体 | 4 座 DEM 山体各 327,680 面；Poly Haven 高模植物/岩石；近塔目标 300,000 面、远塔目标 100,000 面，霓虹当前 430 座近远景高模塔 + 118 座环形天际线塔 |
+| 中景与路侧 | 五图独立中景林带/沙丘/都会层；高模门架、看台、广告牌、路标柱、隧道与飞坡 |
+| 观众 | 起点双侧 5×10 主看台与检查点双侧看台，Rocketbox 写实人物；修正 Y 坐标重复叠加，自检新增高度断言 |
+| 音频 | 四车独立 CC0 实录音频采样库，按转速锚点与负载状态实时混合；引擎/胎噪/风噪/氮气/碰撞/界面事件分轨 |
+| 天气与湿路 | 每主题 3 套随机天气；4K Pure Sky 全景天空、2340 粒子三层 GPU 雨幕、湿膜/积水/涟漪与 160 步 SSR |
+| 镜头 | 新一轮整体后移约 0.6 m：常规 6.17 m / 霓虹 5.73 m / 高速霓虹皮卡 6.72 m；车影占屏保持低速的约 0.75，不再贴车过近 |
+| HUD 与结算 | 左下遥测 + NOS、右上真实路线小地图、顶部计时/得分/检查点、底部进度；开放赛段冲过 FINISH 门后 +5000 完赛奖励并冻结结算页 |
 
 ## 操作
 
-| 按键 | 作用 |
-| --- | --- |
-| `W` / `S` | 油门 / 刹车与倒车（空中：俯仰姿态微调） |
-| `A` / `D` | 转向（空中：有限度滚转，松手自动回正） |
-| `Space` | 手刹漂移 |
-| `Shift` | 氮气加速（短时增压） |
-| `R` | 复位到上一检查点 |
-| `C` | 切换追尾 / 座舱视角 |
-| `Esc` | 环境、天气与调校设置（含 BEST TUNE 默认调校） |
+| 场景 | 按键 | 作用 |
+| --- | --- | --- |
+| 大厅 | `←/→` 或 `A/D` | 切换五条赛道 |
+| 大厅 | `↑/↓` 或 `W/S` / `Tab` | 切换四台载具 |
+| 大厅 | `1–5` / `1–4` | 直选赛道 / 载具 |
+| 大厅 | `Enter` / `Space` | 发车 |
+| 驾驶 | `W/S` 或 `↑/↓` | 油门 / 刹车与倒车 |
+| 驾驶 | `A/←` / `D/→` | 左转 / 右转 |
+| 驾驶 | `Shift` | 氮气加速（满充能后触发） |
+| 驾驶 | `Space` | 手刹漂移 |
+| 驾驶 | `R` / `1–4` / `Esc` | 复位 / 局内换车 / 暂停 |
 
-## 当前特性
+## 实机截图
 
-- **三条非圆形闭环赛道**：天脊大奖赛环线（蝶形双核，2.69 km / 世界 1080 m）、赤杉拉力环线（S 形穿越，2.70 km / 1000 m）、落日峡谷冲刺（漩涡回旋，2.91 km / 1000 m）。
-- **三材质路面**：每条赛道均包含柏油（asphalt）、砂石（gravel）、泥地（mud）实体赛段，抓地、滚阻、音效与视觉分层；**全场景零水体**（已彻底移除所有水体建模及其音效、粒子与 HUD 分支，仅保留干地、泥槽与砂石带）。
-- **车辆物理**：自研射线悬架 + Rapier3D 刚体；6 速变速箱/四驱；空中角速度上限与松键自动稳姿，禁止无限翻滚；默认 `BEST_TUNE` 大动力调校。
-- **赛车化 HUD**：左下紧凑遥测舱（336×127）与贴顶 NOS 条；顶部放大计时塔（46px）；右上 188×203 STAGE MAP；Barlow / Barlow Condensed 字体离线打包。
-- **干净的玩家界面**：游戏内无实时监测抽屉，大厅“实时任务与检测”整栏与工具栏入口已彻底删除；大厅为单列全宽赛事控制台。
-- **桌面端**：`.NET 8 WinForms + Edge WebView2` 自包含单文件，离线本地虚拟域 `https://apex.game`，单实例、全屏、安全外链拦截；桌面快捷方式已指向最新 `release/native/ApexOverflow.exe`。
+全部 16 张截图均由最终导出 `release/godot/ApexOverflow.exe` 在 RTX 4060 Laptop / Vulkan Forward+ 下新拍，1600×900，不含历史网页版截图。
 
-## 验收与文档
+| 大厅·天脊 | 大厅·赤杉 26.0 km | 大厅·落日 | 大厅·霓虹 31.0 km |
+| --- | --- | --- | --- |
+| ![大厅天脊](docs/screenshots/godot-lobby.png) | ![大厅赤杉](docs/screenshots/godot-lobby-redwood.png) | ![大厅落日](docs/screenshots/godot-lobby-dune.png) | ![大厅霓虹](docs/screenshots/godot-garage-supra.png) |
+| **大厅·无尽** | **天脊发车·新镜头与观众** | **天脊山景** | **赤杉起点** |
+| ![大厅无尽](docs/screenshots/godot-lobby-endless.png) | ![天脊发车](docs/screenshots/godot-race-start.png) | ![天脊山景](docs/screenshots/godot-weather-alpine.png) | ![赤杉起点](docs/screenshots/godot-redwood-start.png) |
+| **赤杉 FINISH 门** | **落日峡谷** | **落日沙丘段** | **霓虹夜雨** |
+| ![赤杉终点](docs/screenshots/godot-redwood-finish.png) | ![落日峡谷](docs/screenshots/godot-weather-dune.png) | ![落日沙丘段](docs/screenshots/godot-dune-ramp.png) | ![霓虹夜雨](docs/screenshots/godot-weather-city.png) |
+| **霓虹强降雨** | **无尽·都会章节** | **无尽·赤漠章节** | **看台近景** |
+| ![霓虹强降雨](docs/screenshots/godot-weather-city-heavy.png) | ![无尽都会](docs/screenshots/godot-weather-endless.png) | ![无尽赤漠](docs/screenshots/godot-endless-far.png) | ![看台近景](docs/screenshots/godot-race-crowd.png) |
 
-最近一轮（第 8 轮 · 油箱 120 L）闭环验收全部通过：
+## 验证摘要
 
-| 验收层 | 结果 | 说明 |
-|---|---|---|
-| 单元 / 回归测试 | **12 个文件 376 项全过** | `tests/*.test.mjs`：物理、空中约束、调校、护栏净空、三材质路面、零水体、检查点门架、燃油续航等 |
-| 赛道数据验收 | **148/148** | 三赛道几何、三材质覆盖、零水体、门架与护栏净空 |
-| 动态测功 `tests/dyno.mjs` | **PASS** | 默认 BEST_TUNE：0-100 km/h 2.88 s，16 s 极速 193.2 km/h，16 s 油耗 5.49 L |
-| 浏览器实机 E2E | **61/61** | 三赛道 / 双视口 / 调校 / 氮气 / 无监测 / 零水体 / HUD 布局，0 控制台错误 |
-| 原生 WebView2 实机验收 | **26/26** | 真实 `ApexOverflow.exe`：720×430@2 与全屏 1600×1000、离线 `https://apex.game`、桌面桥安全测试、0 错误 |
-| 燃油续航探针 | **7/7** | 开局 120 L，16 s 全油门余油 114.19 L、均耗 0.363 L/s，满油全油门约 330 s（可跑最长赛道 2 圈以上） |
+- **Release 构建**：`dotnet build ApexOverflowNative.csproj -c Release --no-restore`，**0 warning / 0 error**。
+- **导出版自检**：`release/godot/ApexOverflow.exe --headless -- --selftest` 退出码 **0**，`[ApexSelfTest] RESULT PASS failures=0`；覆盖五条路线、四台 GLB、8/8 与 14/14 门架、7 组门架隧道、转向、门柱/护栏碰撞、实录音频、新追车镜头、氮气、看台高度、4 座 DEM 及 7 组自动驾驶/燃油。
+- **飞坡专项**：导出版 `APEX_JUMP_AUDIT=1` 退出码 **0**，`[JumpAudit] RESULT PASS failures=0`；五图 70/70/70 飞坡采样（无尽 80/80/80）全部起飞、落地、不越护栏，70% 速度突发检查失败数 0。
+- **画面验收**：16 张截图由最终导出版新拍，全部 `err=Ok`、`1600×900`；采集日志无 `ERROR` / `Exception` / `SHADER` / `FAIL`。
+- **无损资源同步**：工程 `assets/` 共 289 个文件、775.9 MB，与 `release/godot/assets/` 文件数/体积完全一致。
+- 完整数据、逐项日志和边界见 `docs/ACCEPTANCE.md` 与 `PACKAGE-INFO.md`。
 
-- `docs/ACCEPTANCE.md` — 全局验收报告（测试、浏览器 E2E、真实原生 WebView2、巡查结论）
-- `docs/OPEN_SOURCE_METHODS.md` — GitHub 开源赛车游戏方法调研与落地映射
-- `docs/OSS_AUDIT.md` — 依赖与许可审计
-- `docs/TECH_STACK.md` — 技术栈与桌面宿主架构
-- `docs/ROAD_SURFACES.md` — 三材质路面建模与混铺设计
+## 工程结构与复现
 
-> 说明：本地验收工作目录 `.collab/`（过程日志、子智能体状态与全部实机截图）不纳入 Git 仓库，其完整快照随 Release 压缩包分发；本 README 的「界面预览」已收录代表性截图。
+- `native-engine/ApexOverflow/`：Godot 4.8 Mono C# 工程源码、场景、导出配置；运行资产 `assets/`（775.9 MB）随 Release 完整包提供，不重复存入 Git。
+- `release/godot/`：Release 压缩包内可直接运行的最终 Windows 导出版（Git 仓库中不重复存放）。
+- `docs/`：当前验收、开源许可说明、GitHub 调研与最终截图。
+- `THIRD_PARTY_NOTICES.md`：第三方模型、字体、天空、DEM 与 CC0 实录音频的逐项归属。
 
-常用验证命令：
-
-```bash
-node tools/verify_tracks.mjs --out tests/track_acceptance.json   # 148 项赛道/路面/零水体验收
-node tests/dyno.mjs                                              # 动力、制动与稳定性
-node tests/fuel_endurance.test.mjs                               # 油箱续航 6 项
-Get-ChildItem tests -Filter *.test.mjs | ForEach-Object { node $_.FullName }
+```powershell
+$env:DOTNET_ROOT='D:\Tools\dotnet'; $env:PATH="D:\Tools\dotnet;$env:PATH"
+Set-Location 'D:\RACING GAME\native-engine\ApexOverflow'
+& 'D:\Tools\dotnet\dotnet.exe' build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
+$godot='D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
+& $godot --path . --export-release 'Windows Desktop' 'D:/RACING GAME/release/godot/ApexOverflow.exe'
+robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+Start-Process -FilePath 'D:\RACING GAME\release\godot\ApexOverflow.exe' -ArgumentList @('--headless','--','--selftest') -Wait -PassThru
+python 'D:\RACING GAME\.collab\package_native_zip.py'
 ```
 
-## 目录结构
+## 如实边界
 
-```text
-src/
-  main.js              入口、主循环与系统整合
-  core/                Config / Input / SoundSystem
-  physics/             Vehicle.js 射线悬架车辆
-  world/               Terrain / TrackRegistry / TrackLayout / RailLayout / RoadSurfaces / TerrainMaterial / RaceElements / TrackDressing / tracks/*
-  vehicle/             GltfCar / CarModel / 涂装与轮毂
-  render/              灯光、环境、云层、山脉、后期
-  game/                ChaseCamera / IntroSequence / Scoring / Abilities
-  ui/                  Hud / HudLayout / HudEffects / Minimap / Lobby / WeatherPanel / LiveMonitor(仅内部健康快照与赛道摘要)
-  fx/                  Effects / AmbientFX
-native/                .NET 8 WinForms + WebView2 原生宿主源码
-release/native/        编译产物 ApexOverflow.exe 与 dist/（由 build-native.ps1 生成，不纳入 Git）
-tests/ tools/ scripts/ 自动化测试、赛道验收、测功与原生构建脚本
-```
-
-## 许可与素材
-
-- **three.js / Rapier** — MIT / Apache-2.0；**Barlow / Barlow Condensed** — SIL OFL 1.1（`@fontsource` 本地打包）。
-- **Ferrari 458 GLB** — vicent091036，CC-BY 4.0（three.js 示例资源）；**天空 HDRI** — Poly Haven CC0；**Draco** — Apache-2.0。
-- 开源赛车项目（SuperTuxKart / VDrift / Stunt Rally / Speed Dreams / Trigger Rally）仅用于方法调研，未复制代码或素材，详见 `docs/OSS_AUDIT.md`。
-
+- 仅在 RTX 4060 Laptop + Vulkan Forward+ 上完成画面和高模性能验证，未做低配 GPU 基准。
+- Rocketbox 观众为写实烘焙姿态，不含逐帧骨骼动画。
+- Godot 导入部分第三方 glTF 时会输出 UV 通道差异警告（引擎回退到 base color UV）；不影响完整面数载入与自检，但属于已知导入提示。
+- 自动驾驶测试使用固定脚本与固定物理步长；真实玩家耗时受手动走线影响。

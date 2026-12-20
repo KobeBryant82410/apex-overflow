@@ -1,12 +1,11 @@
 @echo off
 setlocal
 set "ROOT=%~dp0"
-set "EXE=%ROOT%release\native\ApexOverflow.exe"
+set "EXE=%ROOT%release\godot\ApexOverflow.exe"
 if not exist "%EXE%" (
   echo ApexOverflow.exe not found: %EXE%
-  echo Run: pwsh -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\build-native.ps1"
   pause
   exit /b 1
 )
-start "" "%EXE%"
+start "" "%EXE%" %*
 exit /b 0

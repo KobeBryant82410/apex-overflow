@@ -1,0 +1,1211 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ApexOverflowNative;
+
+/// <summary>
+/// 载具视觉：优先以 GLTFDocument 运行时加载开源高模 GLB（Audi 90 / Supra / Raptor），
+/// 加载失败或 Draco 压缩资产（Ferrari 458）则使用 C# 高精度放样车身，保证原生版永不空缺。
+/// 同时负责四轮转向/滚动、车身侧倾与刹车灯增亮。
+/// </summary>
+public sealed partial class VehicleVisual : Node3D
+{
+    public VehicleDef Def { get; private set; } = GameData.Vehicles[0];
+    public Node3D BodyRoot { get; private set; } = null!;
+    public bool UsingGlb { get; private set; }
+    public string LoadInfo { get; private set; } = "";
+    public int RenderedTriangles { get; private set; }
+
+    private readonly List<Node3D> _frontSteer = new();
+    private readonly List<Node3D> _spinPivots = new();
+    private StandardMaterial3D? _brakeMat;
+    private float _roll;
+    private float _pitch;
+    private bool _showroom;
+
+    private static readonly Dictionary<string, Node3D> GlbCache = new();
+    private static readonly Dictionary<string, string> GlbFailure = new();
+
+    private readonly record struct ModelFit(
+        float RawLength,
+        float GroundMinY,
+        float CenterX,
+        float CenterZ,
+        Vector3 Scale,
+        float LiftY);
+
+    public static void ClearGlbCache()
+    {
+        foreach (var node in GlbCache.Values)
+        {
+            if (GodotObject.IsInstanceValid(node)) node.Free();
+        }
+        GlbCache.Clear();
+    }
+
+    public void Build(VehicleDef def, bool allowGlb = true)
+    {
+        Def = def;
+        foreach (Node child in GetChildren()) { RemoveChild(child); child.QueueFree(); }
+        _frontSteer.Clear();
+        _spinPivots.Clear();
+        _brakeMat = null;
+        RenderedTriangles = 0;
+        _showroom = DetectShowroomContext();
+        BodyRoot = new Node3D { Name = "BodyRoot" };
+        AddChild(BodyRoot);
+        UsingGlb = false;
+        LoadInfo = "";
+        if (allowGlb && !string.IsNullOrEmpty(def.ModelPath) && !GlbFailure.ContainsKey(def.Id))
+        {
+            UsingGlb = TryLoadGlb(def);
+        }
+        if (!UsingGlb)
+        {
+            BuildProcedural(def);
+        }
+        else
+        {
+            LoadInfo = $"{def.ModelPath} ({RenderedTriangles:N0} 面)";
+        }
+    }
+
+    public void Sync(VehiclePhysics physics, float dt)
+    {
+        GlobalPosition = physics.Position;
+        Rotation = new Vector3(0f, physics.Yaw, 0f);
+        if (BodyRoot == null) return;
+        float speedFrac = Mathf.Clamp(physics.SpeedKph / (physics.Def.TopSpeed * 3.6f), 0f, 1f);
+        float targetRoll = Mathf.Clamp(physics.LateralG * 0.0042f, -0.085f, 0.085f);
+        float targetPitch = Mathf.Clamp((physics.BrakeSmoothed - physics.ThrottleSmoothed * 0.55f) * (0.016f + speedFrac * 0.014f), -0.035f, 0.035f);
+        if (physics.ImpactThisFrame) targetRoll += (physics.ImpactStrength > 0 ? 0.03f : 0f);
+        _roll = Mathf.Lerp(_roll, targetRoll, 1f - Mathf.Exp(-dt * 7f));
+        _pitch = Mathf.Lerp(_pitch, targetPitch, 1f - Mathf.Exp(-dt * 6f));
+        BodyRoot.Rotation = new Vector3(_pitch, 0f, _roll);
+        foreach (var pivot in _frontSteer) pivot.Rotation = new Vector3(0f, physics.Steer * 0.92f, 0f);
+        foreach (var pivot in _spinPivots) pivot.Rotation = new Vector3(physics.WheelAngle, 0f, 0f);
+        if (_brakeMat != null)
+        {
+            _brakeMat.EmissionEnergyMultiplier = 2.2f + physics.BrakeSmoothed * 6.5f;
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* GLB 高模加载 + 归一化                                                */
+    /* ------------------------------------------------------------------ */
+
+    private bool TryLoadGlb(VehicleDef def)
+    {
+        try
+        {
+            ulong t0 = Time.GetTicksMsec();
+            if (!GlbCache.TryGetValue(def.Id, out var template))
+            {
+                string loadPath = RuntimeAssets.Resolve(def.ModelPath);
+                if (!FileAccess.FileExists(loadPath))
+                {
+                    GlbFailure[def.Id] = "文件不存在";
+                    GD.Print($"[VehicleVisual] {def.Id}: GLB 文件不存在 {def.ModelPath}，使用程序化车身");
+                    return false;
+                }
+                var doc = new GltfDocument();
+                var state = new GltfState();
+                Error err = doc.AppendFromFile(loadPath, state);
+                if (err != Error.Ok)
+                {
+                    GlbFailure[def.Id] = $"AppendFromFile {err}";
+                    GD.Print($"[VehicleVisual] {def.Id}: GLB 解析失败 {err}，使用程序化车身");
+                    return false;
+                }
+                template = doc.GenerateScene(state) as Node3D;
+                if (template == null)
+                {
+                    GlbFailure[def.Id] = "GenerateScene null";
+                    GD.Print($"[VehicleVisual] {def.Id}: GLB 场景为空，使用程序化车身");
+                    return false;
+                }
+                GlbCache[def.Id] = template;
+                GD.Print($"[VehicleVisual] {def.Id}: GLB 高模加载完成 {(Time.GetTicksMsec() - t0)}ms");
+            }
+            var inst = template.Duplicate() as Node3D;
+            if (inst == null) return false;
+
+            ModelFit fitData = GetModelFit(def, inst, out bool calibrated);
+            if (fitData.RawLength < 1e-4f) return false;
+            float yaw = def.ModelYawRad;
+            float uniform = def.CarLength / Mathf.Max(0.05f, fitData.RawLength);
+
+            var fit = new Node3D { Name = "GlbFit", Scale = fitData.Scale * uniform };
+            var rot = new Node3D { Name = "GlbRot", Rotation = new Vector3(0f, yaw, 0f) };
+            var rotX = new Node3D { Name = "GlbPitch", Rotation = new Vector3(def.ModelPitchRad, 0f, 0f) };
+            inst.Position = new Vector3(-fitData.CenterX, -fitData.GroundMinY, -fitData.CenterZ);
+            rotX.AddChild(inst);
+            rot.AddChild(rotX);
+            fit.AddChild(rot);
+            fit.Position = new Vector3(0f, fitData.LiftY, 0f);
+            BodyRoot.AddChild(fit);
+            RenderedTriangles = CountMeshTriangles(inst);
+            ConfigureGlbMaterials(inst, def, _showroom);
+            ulong loadMs = Time.GetTicksMsec() - t0;
+            GD.Print($"[VehicleVisual] {def.Id}: 使用开源高模 GLB，{RenderedTriangles:N0} 面，showroom={_showroom}，归一化 {loadMs}ms{(calibrated ? "（精确比例/落地校准）" : "")}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            GlbFailure[def.Id] = ex.Message;
+            GD.Print($"[VehicleVisual] {def.Id}: GLB 加载异常 {ex.Message}，使用程序化车身");
+            return false;
+        }
+    }
+
+    private static ModelFit GetModelFit(VehicleDef def, Node3D inst, out bool calibrated)
+    {
+        calibrated = true;
+        return def.Id switch
+        {
+            "apex-gt" => new ModelFit(4.534f, 0.000f, 0.000f, 0.000f, new Vector3(0.916f, 1.000f, 1.000f), 0.004f),
+            "redwood-r5" => new ModelFit(4.776f, 0.023f, 0.000f, -0.0235f, new Vector3(1.026f, 1.050f, 1.000f), 0.004f),
+            "dune-t4" => new ModelFit(5.217f, -0.516f, 0.1825f, 1.2415f, new Vector3(0.970f, 1.060f, 1.000f), 0.004f),
+            "neon-rs" => new ModelFit(5.236f, -0.002f, 0.000f, 0.1720f, new Vector3(0.944f, 1.000f, 1.000f), 0.004f),
+            _ => UncalibratedFit(def, inst, out calibrated),
+        };
+    }
+
+    private static ModelFit UncalibratedFit(VehicleDef def, Node3D inst, out bool calibrated)
+    {
+        calibrated = false;
+        Aabb raw = ComputeLocalAabb(inst);
+        if (raw.Size.Length() < 1e-4f) return new ModelFit(0f, 0f, 0f, 0f, Vector3.One, def.ModelLiftY + 0.015f);
+        bool pitched = Mathf.Abs(Mathf.Cos(def.ModelPitchRad)) < 0.7f;
+        bool xFront = Mathf.Abs(Mathf.Sin(def.ModelYawRad)) > 0.7f;
+        float rawLen = pitched ? raw.Size.Y : (xFront ? raw.Size.X : raw.Size.Z);
+        Vector3 center = raw.Position + raw.Size * 0.5f;
+        return new ModelFit(rawLen, raw.Position.Y, center.X, center.Z, def.ModelScale, def.ModelLiftY + 0.015f);
+    }
+
+    private static Aabb ComputeLocalAabb(Node3D root)
+    {
+        Aabb? acc = null;
+        void Walk(Node node, Transform3D parent)
+        {
+            Transform3D t = parent;
+            if (node is Node3D n3) t = parent * n3.Transform;
+            if (node is MeshInstance3D mi && mi.Mesh != null)
+            {
+                Aabb box = t * mi.GetAabb();
+                acc = acc.HasValue ? acc.Value.Merge(box) : box;
+            }
+            foreach (Node c in node.GetChildren()) Walk(c, t);
+        }
+        Walk(root, Transform3D.Identity);
+        return acc ?? new Aabb();
+    }
+
+    private static int CountMeshTriangles(Node node)
+    {
+        int total = 0;
+        if (node is MeshInstance3D mi && mi.Mesh != null)
+        {
+            int surfaces = mi.Mesh.GetSurfaceCount();
+            for (int s = 0; s < surfaces; s++)
+            {
+                var arrays = mi.Mesh.SurfaceGetArrays(s);
+                if (arrays.Count <= (int)Mesh.ArrayType.Index) continue;
+                var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                if (idx.Length > 0) total += idx.Length / 3;
+                else
+                {
+                    var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                    total += verts.Length / 3;
+                }
+            }
+        }
+        foreach (Node c in node.GetChildren()) total += CountMeshTriangles(c);
+        return total;
+    }
+
+    private bool DetectShowroomContext()
+    {
+        string own = Name.ToString();
+        if (own.Contains("Showcase", StringComparison.OrdinalIgnoreCase) ||
+            own.Contains("Lobby", StringComparison.OrdinalIgnoreCase))
+            return true;
+        Node? parent = GetParent();
+        while (parent != null)
+        {
+            string parentName = parent.Name.ToString();
+            if (parentName.Contains("Showcase", StringComparison.OrdinalIgnoreCase) ||
+                parentName.Contains("Turntable", StringComparison.OrdinalIgnoreCase) ||
+                parentName.Contains("Lobby", StringComparison.OrdinalIgnoreCase))
+                return true;
+            parent = parent.GetParent();
+        }
+        return false;
+    }
+
+    private static void ConfigureGlbMaterials(Node node, VehicleDef def, bool showroom)
+    {
+        if (node is MeshInstance3D mi)
+        {
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+            int surfaces = mi.Mesh?.GetSurfaceCount() ?? 0;
+            string nodeName = mi.Name.ToString().ToLowerInvariant();
+            bool anyOpaque = false;
+            for (int s = 0; s < surfaces; s++)
+            {
+                var mat = mi.GetActiveMaterial(s) ?? mi.GetSurfaceOverrideMaterial(s);
+                if (mat is BaseMaterial3D source)
+                {
+                    string materialName = source.ResourceName ?? "";
+                    var tuned = source.Duplicate(false) as BaseMaterial3D ?? source;
+                    ApplyMaterialProfile(tuned, materialName.ToLowerInvariant(), nodeName, def, showroom);
+                    mi.SetSurfaceOverrideMaterial(s, tuned);
+                    if (tuned.Transparency == BaseMaterial3D.TransparencyEnum.Disabled) anyOpaque = true;
+                }
+                else
+                {
+                    anyOpaque = true;
+                }
+            }
+            if (surfaces > 0 && !anyOpaque) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach (Node c in node.GetChildren()) ConfigureGlbMaterials(c, def, showroom);
+    }
+
+    private static void ApplyMaterialProfile(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        if (bm.AlbedoTexture != null || bm.MetallicTexture != null || bm.RoughnessTexture != null ||
+            bm.NormalTexture != null || bm.EmissionTexture != null)
+        {
+            bm.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        }
+
+        switch (def.Id)
+        {
+            case "apex-gt":
+                ApplyFerrariMaterial(bm, mat, node, def, showroom);
+                break;
+            case "redwood-r5":
+                ApplyAudiMaterial(bm, mat, node);
+                break;
+            case "dune-t4":
+                ApplyRaptorMaterial(bm, mat, node, showroom);
+                break;
+            case "neon-rs":
+                ApplySupraMaterial(bm, mat, node, def);
+                break;
+        }
+    }
+
+    private static void SetPaint(BaseMaterial3D bm, Color albedo, float metallic, float roughness, float clearcoat = 0.95f, float clearcoatRoughness = 0.045f, float rim = 0.14f)
+    {
+        bm.AlbedoColor = albedo;
+        bm.Metallic = metallic;
+        bm.Roughness = roughness;
+        bm.MetallicSpecular = 0.62f;
+        bm.ClearcoatEnabled = true;
+        bm.Clearcoat = clearcoat;
+        bm.ClearcoatRoughness = clearcoatRoughness;
+        bm.RimEnabled = true;
+        bm.Rim = rim;
+        bm.RimTint = 0.58f;
+    }
+
+    private static void SetMetal(BaseMaterial3D bm, Color albedo, float metallic, float roughness, float clearcoat = 0f, float clearcoatRoughness = 0.1f)
+    {
+        bm.AlbedoColor = albedo;
+        bm.Metallic = metallic;
+        bm.Roughness = roughness;
+        bm.MetallicSpecular = 0.55f;
+        bm.ClearcoatEnabled = clearcoat > 0f;
+        bm.Clearcoat = clearcoat;
+        bm.ClearcoatRoughness = clearcoatRoughness;
+    }
+
+    private static void SetMatte(BaseMaterial3D bm, Color albedo, float roughness, float metallic = 0f)
+    {
+        bm.AlbedoColor = albedo;
+        bm.Metallic = metallic;
+        bm.Roughness = roughness;
+        bm.MetallicSpecular = 0.38f;
+        bm.ClearcoatEnabled = false;
+        bm.RimEnabled = false;
+    }
+
+    private static void SetGlass(BaseMaterial3D bm, Color tint, float alpha, float metallic = 0.38f, float roughness = 0.045f)
+    {
+        Color c = tint;
+        c.A = alpha;
+        bm.AlbedoColor = c;
+        bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+        bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        bm.Metallic = metallic;
+        bm.Roughness = roughness;
+        bm.MetallicSpecular = 0.70f;
+        bm.ClearcoatEnabled = true;
+        bm.Clearcoat = 0.9f;
+        bm.ClearcoatRoughness = 0.025f;
+        bm.RimEnabled = true;
+        bm.Rim = 0.16f;
+        bm.RimTint = 0.38f;
+    }
+
+    private static void SetEmission(BaseMaterial3D bm, Color albedo, Color emission, float energy, float roughness = 0.16f)
+    {
+        bm.AlbedoColor = albedo;
+        bm.Metallic = 0.05f;
+        bm.Roughness = roughness;
+        bm.EmissionEnabled = true;
+        bm.Emission = emission;
+        bm.EmissionEnergyMultiplier = energy;
+        bm.ClearcoatEnabled = true;
+        bm.Clearcoat = 0.85f;
+        bm.ClearcoatRoughness = 0.04f;
+    }
+
+    private static void ApplyFerrariMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        switch (mat)
+        {
+            case "body_color":
+                if (showroom)
+                {
+                    SetPaint(bm, def.Primary, 0.40f, 0.28f, 0.45f, 0.14f, 0.09f);
+                    bm.MetallicSpecular = 0.50f;
+                }
+                else
+                {
+                    SetPaint(bm, def.Primary, 0.28f, 0.50f, 0.20f, 0.25f, 0.07f);
+                    bm.MetallicSpecular = 0.34f;
+                }
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                break;
+            case "glass_gray":
+                SetGlass(bm, new Color(0.035f, 0.065f, 0.09f), 0.32f, 0.42f, 0.035f);
+                bm.Metallic = 0.10f;
+                bm.Roughness = 0.16f;
+                bm.MetallicSpecular = 0.42f;
+                bm.Clearcoat = 0.22f;
+                bm.ClearcoatRoughness = 0.15f;
+                bm.Rim = 0.05f;
+                break;
+            case "projector_glass":
+                SetEmission(bm, new Color(0.78f, 0.88f, 1.0f), new Color(0.78f, 0.9f, 1.0f), 0.9f, 0.08f);
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+                bm.AlbedoColor = new Color(0.72f, 0.83f, 0.96f, 0.42f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                break;
+            case "taillight_glass":
+                if (node.Contains("steering"))
+                {
+                    SetEmission(bm, new Color("#5a080d"), new Color(1.0f, 0.08f, 0.1f), 0.65f, 0.22f);
+                }
+                else
+                {
+                    SetEmission(bm, new Color("#5d0307"), new Color(1.0f, 0.025f, 0.04f), 1.05f, 0.18f);
+                }
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                break;
+            case "turn_signal_led":
+                SetEmission(bm, new Color("#e4781c"), new Color(1.0f, 0.38f, 0.04f), 0.55f, 0.16f);
+                break;
+            case "tires":
+                if (node.Contains("tire"))
+                {
+                    SetMatte(bm, new Color("#0b0c0f"), 0.90f, 0f);
+                    bm.MetallicSpecular = 0.24f;
+                }
+                else
+                {
+                    SetMatte(bm, new Color("#15171b"), 0.56f, 0.05f);
+                }
+                break;
+            case "carbon_fiber":
+                SetPaint(bm, new Color("#12151a"), 0.36f, 0.25f, 0.75f, 0.075f, 0.08f);
+                bm.MetallicSpecular = 0.48f;
+                break;
+            case "metal_chrome":
+                SetMetal(bm, new Color("#b8c0ca"), 0.90f, 0.24f);
+                break;
+            case "metal_gray":
+                if (node.StartsWith("brake"))
+                    SetMetal(bm, new Color("#565d67"), 0.85f, 0.34f);
+                else if (node == "metal")
+                    SetMetal(bm, new Color("#3f4650"), 0.55f, 0.42f);
+                else
+                    SetMetal(bm, new Color("#b8c1cd"), 0.94f, 0.18f, 0.30f, 0.12f);
+                break;
+            case "leather_red":
+                SetMatte(bm, new Color("#5c171d"), 0.58f);
+                break;
+            case "leather":
+                SetMatte(bm, new Color("#1d1e22"), 0.68f);
+                break;
+            case "interior_dark":
+                SetMatte(bm, new Color("#14161a"), 0.76f);
+                break;
+            case "interior_light":
+                SetMatte(bm, new Color("#242830"), 0.64f, 0.04f);
+                break;
+            case "carpet":
+                SetMatte(bm, new Color("#101114"), 0.96f);
+                break;
+            case "plastic_gray":
+                SetMatte(bm, new Color("#21252b"), 0.48f, 0.06f);
+                break;
+            case "ferrari_yellow":
+                SetPaint(bm, new Color("#d7a500"), 0.45f, 0.21f, 0.9f, 0.055f, 0.10f);
+                break;
+            case "_0098_dodgerblue":
+                SetPaint(bm, new Color("#2b6fa8"), 0.38f, 0.24f, 0.8f, 0.06f, 0.08f);
+                break;
+        }
+    }
+
+    private static void ApplyAudiMaterial(BaseMaterial3D bm, string mat, string node)
+    {
+        if (mat == "audi_90_paint")
+        {
+            bm.Metallic = 0.50f;
+            bm.Roughness = 0.42f;
+            bm.MetallicSpecular = 0.62f;
+            bm.ClearcoatEnabled = true;
+            bm.Clearcoat = 1.0f;
+            bm.ClearcoatRoughness = 0.0f;
+            bm.RimEnabled = true;
+            bm.Rim = 0.10f;
+            bm.RimTint = 0.55f;
+        }
+        else if (mat == "audi_90_paint_black")
+        {
+            SetPaint(bm, new Color("#0e1013"), 0.35f, 0.13f, 0.95f, 0.045f, 0.12f);
+        }
+        else if (mat == "audi_90_paint_silver")
+        {
+            SetPaint(bm, new Color("#e4e8ef"), 0.78f, 0.25f, 0.90f, 0.075f, 0.10f);
+        }
+        else if (mat is "audi_90_lights" or "audi_90_taillights" or "audi_90_reverselights")
+        {
+            if (bm.EmissionEnabled) bm.EmissionEnergyMultiplier = Mathf.Max(bm.EmissionEnergyMultiplier, mat == "audi_90_taillights" ? 2.0f : 1.6f);
+            bm.Roughness = 0.12f;
+        }
+        else if (mat == "generic_windows")
+        {
+            SetGlass(bm, new Color(0.075f, 0.12f, 0.16f), 0.24f, 0.24f, 0.055f);
+            if (bm.AlbedoTexture != null) bm.AlbedoTexture = null;
+        }
+        else if (mat == "generic_gauge_glass.001")
+        {
+            SetGlass(bm, new Color(0.06f, 0.10f, 0.13f), 0.24f, 0.20f, 0.05f);
+        }
+        else if (mat is "generic_tire_goodyear" or "generic_tread_slick")
+        {
+            bm.Metallic = 0.12f;
+            bm.Roughness = 0.88f;
+            bm.MetallicSpecular = 0.25f;
+        }
+        else if (mat == "generic_mirror_skin")
+        {
+            SetMetal(bm, new Color("#cdd6e2"), 1.0f, 0.025f);
+        }
+        else if (mat == "carbon_fibre")
+        {
+            bm.Roughness = 0.32f;
+            bm.Metallic = 0.55f;
+            bm.ClearcoatEnabled = true;
+            bm.Clearcoat = 0.8f;
+            bm.ClearcoatRoughness = 0.07f;
+        }
+    }
+
+    private static void ApplyRaptorMaterial(BaseMaterial3D bm, string mat, string node, bool showroom)
+    {
+        switch (mat)
+        {
+            case "material.003":
+                if (showroom)
+                {
+                    SetPaint(bm, new Color("#b5410d"), 0.36f, 0.42f, 0.22f, 0.25f, 0.06f);
+                    bm.MetallicSpecular = 0.34f;
+                }
+                else
+                {
+                    SetPaint(bm, new Color("#c34a10"), 0.36f, 0.42f, 0.22f, 0.24f, 0.07f);
+                    bm.MetallicSpecular = 0.36f;
+                }
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                break;
+            case "material.001":
+                SetMatte(bm, new Color("#1a1d21"), 0.64f, 0.05f);
+                break;
+            case "material.002":
+                SetMatte(bm, new Color("#292e35"), 0.46f, 0.16f);
+                break;
+            case "material.004":
+                SetMatte(bm, new Color("#0d0f12"), 0.80f);
+                break;
+            case "material.005":
+                SetMetal(bm, new Color("#3f454d"), 0.68f, 0.34f);
+                break;
+            case "material.006":
+                SetMatte(bm, new Color("#090b0d"), 0.92f);
+                bm.MetallicSpecular = 0.22f;
+                break;
+            case "material.007":
+                SetMetal(bm, new Color("#7c8693"), 0.96f, 0.155f, 0.42f, 0.10f);
+                break;
+            case "material.008":
+                if (showroom)
+                {
+                    SetMatte(bm, new Color("#1d2025"), 0.80f, 0.04f);
+                    bm.MetallicSpecular = 0.22f;
+                }
+                else
+                {
+                    SetMatte(bm, new Color("#1d2025"), 0.50f, 0.14f);
+                }
+                break;
+            case "material.009":
+                SetMatte(bm, new Color("#111418"), 0.70f, 0.06f);
+                break;
+            case "material.010":
+                SetMetal(bm, new Color("#5d646e"), 0.88f, 0.27f);
+                break;
+            case "material.011":
+                SetPaint(bm, new Color("#a51d14"), 0.50f, 0.24f, 0.65f, 0.08f, 0.08f);
+                break;
+            case "material.012":
+                if (showroom) SetMetal(bm, new Color("#7d8590"), 0.40f, 0.42f, 0.10f, 0.20f);
+                else SetMetal(bm, new Color("#7d8590"), 0.78f, 0.23f);
+                break;
+            case "material.013":
+                if (showroom) SetMetal(bm, new Color("#8e98a6"), 0.70f, 0.32f, 0.12f, 0.18f);
+                else SetMetal(bm, new Color("#cfd6e0"), 1.0f, 0.07f, 0.4f, 0.05f);
+                break;
+            case "material.014":
+                if (showroom)
+                {
+                    SetMatte(bm, new Color("#cfd8e0"), 0.30f, 0.12f);
+                    bm.MetallicSpecular = 0.34f;
+                    bm.EmissionEnabled = false;
+                    bm.EmissionEnergyMultiplier = 0f;
+                }
+                else
+                {
+                    SetEmission(bm, new Color("#fff7ea"), new Color(1.0f, 0.91f, 0.78f), 1.9f, 0.12f);
+                    bm.Metallic = 0f;
+                }
+                break;
+            case "material.015":
+                if (showroom) SetMatte(bm, new Color("#b86a24"), 0.42f, 0.10f);
+                else SetEmission(bm, new Color("#ff8c22"), new Color(1.0f, 0.42f, 0.06f), 1.25f, 0.12f);
+                if (showroom) bm.EmissionEnabled = false;
+                break;
+            case "ayna":
+            case "fake_glass":
+                if (showroom)
+                {
+                    SetMatte(bm, new Color(0.018f, 0.03f, 0.045f), 0.52f, 0.10f);
+                    bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                }
+                else
+                {
+                    bm.AlbedoColor = new Color(0.018f, 0.03f, 0.045f, 1f);
+                    bm.Transparency = BaseMaterial3D.TransparencyEnum.Disabled;
+                    bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                    bm.Metallic = 0.55f;
+                    bm.Roughness = 0.07f;
+                    bm.MetallicSpecular = 0.60f;
+                    bm.ClearcoatEnabled = true;
+                    bm.Clearcoat = 0.82f;
+                    bm.ClearcoatRoughness = 0.055f;
+                    bm.RimEnabled = true;
+                    bm.Rim = 0.12f;
+                    bm.RimTint = 0.42f;
+                }
+                break;
+            case "glow_glass":
+                if (showroom) SetMatte(bm, new Color("#16222c"), 0.46f, 0.12f);
+                else SetPaint(bm, new Color("#16222c"), 0.56f, 0.11f, 0.82f, 0.045f, 0.14f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                break;
+            case "cyra":
+                if (showroom) SetMatte(bm, new Color("#cfd8e0"), 0.42f, 0.10f);
+                else SetEmission(bm, new Color("#fff1da"), new Color(1.0f, 0.92f, 0.78f), 2.1f, 0.10f);
+                if (showroom) bm.EmissionEnabled = false;
+                break;
+        }
+    }
+
+    private static void ApplySupraMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def)
+    {
+        if (mat.Contains("carpaint"))
+        {
+            SetPaint(bm, new Color("#0f7d84"), 0.44f, 0.22f, 0.68f, 0.095f, 0.14f);
+            bm.Rim = 0.22f;
+            bm.RimTint = 0.38f;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat.Contains("_tire."))
+        {
+            SetMatte(bm, new Color("#0a0c0f"), 0.90f, 0f);
+            bm.MetallicSpecular = 0.22f;
+        }
+        else if (mat.Contains("_rimdark."))
+        {
+            SetMetal(bm, new Color("#2c313a"), 0.96f, 0.18f, 0.42f, 0.10f);
+        }
+        else if (mat.Contains("_rimb."))
+        {
+            SetMetal(bm, new Color("#c4cad3"), 1.0f, 0.15f, 0.45f, 0.09f);
+        }
+        else if (mat.Contains("_chrome."))
+        {
+            float alpha = Mathf.Clamp(bm.AlbedoColor.A, 0.16f, 0.28f);
+            SetGlass(bm, new Color(0.45f, 0.53f, 0.62f), alpha, 0.88f, 0.075f);
+        }
+        else if (mat.EndsWith("_glass_clear.001") || mat.EndsWith("_glass_clear.002"))
+        {
+            if (mat.EndsWith(".002"))
+            {
+                SetEmission(bm, new Color("#ff8b1c"), new Color(1.0f, 0.38f, 0.03f), 0.85f, 0.07f);
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+                bm.AlbedoColor = new Color(0.9f, 0.36f, 0.06f, 0.44f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            }
+            else
+            {
+                SetGlass(bm, new Color(0.075f, 0.11f, 0.14f), 0.23f, 0.36f, 0.035f);
+            }
+        }
+        else if (mat.Contains("_glass_dark."))
+        {
+            SetGlass(bm, new Color(0.025f, 0.04f, 0.055f), 0.25f, 0.38f, 0.035f);
+        }
+        else if (mat.Contains("_glass_orange_bump"))
+        {
+            SetEmission(bm, new Color("#ff881d"), new Color(1.0f, 0.36f, 0.03f), 0.75f, 0.055f);
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.AlbedoColor = new Color(0.92f, 0.38f, 0.07f, 0.48f);
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        }
+        else if (mat.Contains("_lightingred."))
+        {
+            SetEmission(bm, new Color("#52050a"), new Color(1.0f, 0.035f, 0.055f), 2.4f, 0.11f);
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat.Contains("_reflectled.") || mat.Contains("_display_"))
+        {
+            if (bm.EmissionEnabled) bm.EmissionEnergyMultiplier = Mathf.Min(bm.EmissionEnergyMultiplier, 1.6f);
+        }
+        else if (mat.Contains("_plasticglossy."))
+        {
+            SetPaint(bm, new Color("#111419"), 0.28f, 0.22f, 0.70f, 0.065f, 0.10f);
+        }
+        else if (mat.Contains("_plasticblack."))
+        {
+            SetPaint(bm, new Color("#101317"), 0.22f, 0.30f, 0.58f, 0.085f, 0.08f);
+        }
+        else if (mat.Contains("_plasticblack_in.") || mat.Contains("_plastic_int.") || mat.Contains("_plasticblack_matt.") || mat.Contains("_plasticblackd.") || mat.Contains("_plasticblack_perf"))
+        {
+            SetMatte(bm, new Color("#121418"), mat.Contains("_matt.") ? 0.86f : 0.62f, 0.04f);
+        }
+        else if (mat.Contains("_plastic_int_tex."))
+        {
+            bm.Metallic = 0.08f;
+            bm.Roughness = 0.50f;
+        }
+        else if (mat == "color_a11.001")
+        {
+            SetPaint(bm, new Color("#b8111e"), 0.56f, 0.21f, 0.80f, 0.065f, 0.10f);
+        }
+        else if (mat == "gold.001")
+        {
+            SetMetal(bm, new Color("#c7a35d"), 0.92f, 0.22f);
+        }
+        else if (mat == "material.004")
+        {
+            SetMetal(bm, new Color("#b7bec8"), 0.86f, 0.18f, 0.65f, 0.065f);
+        }
+        else if (mat.Contains("_leatherred."))
+        {
+            SetMatte(bm, new Color("#4b0d12"), 0.63f);
+        }
+        else if (mat.Contains("_leather."))
+        {
+            SetMatte(bm, new Color("#18191c"), 0.67f);
+        }
+        else if (mat.Contains("_rim") && bm.AlbedoTexture == null)
+        {
+            bm.Metallic = Mathf.Max(bm.Metallic, 0.88f);
+            bm.Roughness = Mathf.Min(bm.Roughness, 0.22f);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* C# 高精度程序化车身（放样曲面）                                      */
+    /* ------------------------------------------------------------------ */
+
+    private static StandardMaterial3D Matte(Color c, float rough = 0.55f, float metal = 0.2f) => new()
+    {
+        AlbedoColor = c,
+        Roughness = rough,
+        Metallic = metal,
+    };
+
+    private void BuildProcedural(VehicleDef def)
+    {
+        float L = def.CarLength;
+        float halfLen = L * 0.5f;
+        float W = def.CarWidth;
+        float halfW = W * 0.5f;
+        float H = def.CarHeight;
+        bool suv = def.CarHeight > 1.6f;
+        float c0 = suv ? 0.30f : 0.125f;
+        float beltBase = suv ? 1.02f : Mathf.Min(0.80f, H * 0.60f);
+        float roofPeak = H;
+        float zF = def.WheelBase * 0.5f + 0.04f;
+        float zR = -def.WheelBase * 0.5f + 0.04f;
+        float wr = def.WheelRadius;
+
+        float ZRearBase = suv ? -halfLen * 0.90f : -halfLen * 0.64f;
+        float ZRoofRear = suv ? -halfLen * 0.72f : -halfLen * 0.30f;
+        float ZRoofFront = suv ? halfLen * 0.06f : halfLen * 0.10f;
+        float ZWindBase = suv ? halfLen * 0.38f : halfLen * 0.47f;
+
+        float SideW(float z)
+        {
+            float u = z / halfLen;
+            float profile;
+            if (u < -0.75f) profile = Mathf.Lerp(0.72f, 0.965f, Mathf.SmoothStep(0f, 1f, (u + 1f) / 0.25f));
+            else if (u < 0.62f) profile = 1.0f - 0.035f * Mathf.Pow(Mathf.Abs(u - 0.05f) / 0.6f, 1.6f);
+            else profile = Mathf.Lerp(0.96f, suv ? 0.82f : 0.70f, Mathf.SmoothStep(0f, 1f, (u - 0.62f) / 0.38f));
+            float fenderF = 0.032f * Mathf.Exp(-Mathf.Pow((z - zF) / 0.48f, 2f));
+            float fenderR = suv ? 0.03f : 0.048f;
+            float fender = fenderR * Mathf.Exp(-Mathf.Pow((z - zR) / 0.52f, 2f));
+            return halfW * (0.90f * profile) + fenderF + fender;
+        }
+        float BottomY(float z)
+        {
+            float u = Mathf.Abs(z / halfLen);
+            return c0 + 0.035f * u * u + (suv ? 0.06f : 0.02f) * Mathf.Exp(-Mathf.Pow((z - zF) / 0.4f, 2f));
+        }
+        float BeltY(float z)
+        {
+            float u = z / halfLen;
+            float y;
+            if (u < -0.55f) y = beltBase + (suv ? 0.02f : 0.075f) * Mathf.SmoothStep(0f, 1f, (-0.55f - u) / 0.35f);
+            else if (u < 0.35f) y = beltBase + 0.015f * Mathf.Sin((u + 0.55f) * Mathf.Pi);
+            else y = beltBase - (suv ? 0.05f : 0.14f) * Mathf.SmoothStep(0f, 1f, (u - 0.35f) / 0.65f);
+            return y + 0.035f * Mathf.Exp(-Mathf.Pow((z - zR) / 0.5f, 2f)) + 0.02f * Mathf.Exp(-Mathf.Pow((z - zF) / 0.5f, 2f));
+        }
+        float RoofY(float z)
+        {
+            float b = BeltY(z);
+            if (z >= ZWindBase) return b + 0.03f;
+            if (z >= ZRoofFront)
+            {
+                float t = Mathf.Clamp((ZWindBase - z) / Mathf.Max(0.05f, ZWindBase - ZRoofFront), 0f, 1f);
+                return Mathf.Lerp(b + 0.035f, roofPeak, Mathf.Pow(Mathf.SmoothStep(0f, 1f, t), 0.78f));
+            }
+            if (z >= ZRoofRear)
+            {
+                float t = (z - ZRoofRear) / Mathf.Max(0.05f, ZRoofFront - ZRoofRear);
+                return roofPeak - 0.015f * Mathf.Sin(t * Mathf.Pi);
+            }
+            if (z > ZRearBase)
+            {
+                float t = Mathf.Clamp((z - ZRearBase) / Mathf.Max(0.05f, ZRoofRear - ZRearBase), 0f, 1f);
+                return Mathf.Lerp(b + (suv ? 0.10f : 0.045f), roofPeak, Mathf.SmoothStep(0f, 1f, t));
+            }
+            return b + (suv ? 0.10f : 0.04f);
+        }
+        float RoofW(float z, float sideW, float beltY, float roofY)
+        {
+            float rise = roofY - beltY;
+            if (rise < 0.07f) return sideW * Mathf.Lerp(0.58f, 0.42f, Mathf.Clamp((z - ZWindBase) / Mathf.Max(0.2f, halfLen - ZWindBase), 0f, 1f));
+            return sideW * Mathf.Clamp(0.56f + 0.10f * Mathf.SmoothStep(0f, 1f, rise / 0.35f), 0.5f, 0.72f);
+        }
+
+        // 生成 21 点环形截面
+        Vector3[] Ring(float z)
+        {
+            float sw = SideW(z);
+            float bw = sw * 0.94f;
+            float by = BottomY(z);
+            float ty = BeltY(z);
+            float ry = Mathf.Max(ty + 0.02f, RoofY(z));
+            float rw = RoofW(z, sw, ty, ry);
+            float crown = 0.02f;
+            var pos = new Vector2[11]; // x, y
+            pos[0] = new Vector2(0f, by);
+            pos[1] = new Vector2(bw * 0.55f, by);
+            pos[2] = new Vector2(bw * 0.93f, by + 0.035f);
+            pos[3] = new Vector2(sw * 0.985f, by + (ty - by) * 0.42f);
+            pos[4] = new Vector2(sw, ty - 0.12f);
+            pos[5] = new Vector2(sw, ty);
+            pos[6] = new Vector2(Mathf.Lerp(sw, rw, 0.55f), Mathf.Lerp(ty, ry, 0.44f));
+            pos[7] = new Vector2(Mathf.Lerp(sw, rw, 0.92f), Mathf.Lerp(ty, ry, 0.82f));
+            pos[8] = new Vector2(rw, ry - 0.038f);
+            pos[9] = new Vector2(rw * 0.62f, ry - 0.012f - crown * 0.15f);
+            pos[10] = new Vector2(0f, ry - crown);
+            var ring = new Vector3[21];
+            for (int k = 0; k <= 10; k++) ring[k] = new Vector3(pos[k].X, pos[k].Y, z);
+            for (int k = 1; k <= 10; k++) ring[10 + k] = new Vector3(-pos[10 - k].X, pos[10 - k].Y, z);
+            return ring;
+        }
+
+        int ringCount = 48;
+        var rings = new Vector3[ringCount][];
+        for (int i = 0; i < ringCount; i++)
+        {
+            // 两端更密，中段稍疏
+            float a = i / (float)(ringCount - 1);
+            float z = Mathf.Lerp(-halfLen, halfLen, a);
+            rings[i] = Ring(z);
+        }
+        var stBody = new SurfaceTool();
+        stBody.Begin(Mesh.PrimitiveType.Triangles);
+        var stGlass = new SurfaceTool();
+        stGlass.Begin(Mesh.PrimitiveType.Triangles);
+
+        bool StripIsGlass(int j, int i)
+        {
+            // 侧窗条带：j=6,7（正 X）与镜像 j=11,12（负 X）；前后挡风：j=8,9,10
+            bool side = j == 6 || j == 7 || j == 11 || j == 12;
+            bool top = j == 8 || j == 9 || j == 10;
+            if (!side && !top) return false;
+            float zA = rings[i][0].Z, zB = rings[i + 1][0].Z;
+            float zc = (zA + zB) * 0.5f;
+            float rise = RoofY(zc) - BeltY(zc);
+            if (rise < 0.08f) return false;
+            if (side)
+            {
+                bool inCabin = zc > ZRoofRear + (ZRearBase - ZRoofRear) * 0.30f && zc < ZRoofFront + (ZWindBase - ZRoofFront) * 0.50f;
+                return inCabin;
+            }
+            bool windshield = zc >= ZRoofFront - 0.02f && zc <= ZWindBase + 0.02f;
+            bool rearGlass = zc >= ZRearBase - 0.02f && zc <= ZRoofRear + 0.02f;
+            return windshield || rearGlass;
+        }
+
+        Color paintCol = def.Primary;
+        for (int i = 0; i < ringCount - 1; i++)
+        {
+            for (int j = 0; j < 21; j++)
+            {
+                int jn = (j + 1) % 21;
+                Vector3 a = rings[i][j], b = rings[i][jn], c = rings[i + 1][j], d = rings[i + 1][jn];
+                bool glass = StripIsGlass(j, i);
+                if (glass)
+                {
+                    void V(Vector3 p)
+                    {
+                        stGlass.SetUV(new Vector2((p.X + halfW) / W, (p.Z + halfLen) / L));
+                        stGlass.SetColor(new Color(1f, 1f, 1f, 1f));
+                        stGlass.AddVertex(p);
+                    }
+                    V(a); V(b); V(c);
+                    V(b); V(d); V(c);
+                }
+                else
+                {
+                    float yAvg = (a.Y + b.Y + c.Y + d.Y) * 0.25f;
+                    Color col = paintCol;
+                    // 下部裙边略深，形成视觉重心。
+                    float shade = Mathf.Clamp(0.72f + 0.34f * Mathf.Clamp((yAvg - c0) / Mathf.Max(0.2f, H - c0), 0f, 1f), 0.72f, 1.08f);
+                    col = new Color(paintCol.R * shade, paintCol.G * shade, paintCol.B * shade, 1f);
+                    void V(Vector3 p)
+                    {
+                        stBody.SetUV(new Vector2((p.X + halfW) / W, (p.Z + halfLen) / L));
+                        stBody.SetColor(col);
+                        stBody.AddVertex(p);
+                    }
+                    V(a); V(b); V(c);
+                    V(b); V(d); V(c);
+                }
+            }
+        }
+        // 首尾封口
+        void Cap(int ringIdx, bool flip)
+        {
+            var ring = rings[ringIdx];
+            Vector3 center = Vector3.Zero;
+            for (int k = 0; k < 21; k++) center += ring[k];
+            center /= 21f;
+            center.Y = (ring[0].Y + ring[10].Y + ring[5].Y) / 3f;
+            for (int k = 0; k < 21; k++)
+            {
+                Vector3 a = ring[k], b = ring[(k + 1) % 21];
+                stBody.SetColor(paintCol * 0.75f);
+                stBody.SetUV(new Vector2(0.5f, 0.5f));
+                if (flip) { stBody.AddVertex(center); stBody.AddVertex(b); stBody.AddVertex(a); }
+                else { stBody.AddVertex(center); stBody.AddVertex(a); stBody.AddVertex(b); }
+            }
+        }
+        Cap(0, true);
+        Cap(ringCount - 1, false);
+        stBody.GenerateNormals();
+        stGlass.GenerateNormals();
+        Mesh bodyMesh = stBody.Commit();
+        Mesh glassMesh = stGlass.Commit();
+
+        var paintMat = new StandardMaterial3D
+        {
+            AlbedoColor = Colors.White,
+            VertexColorUseAsAlbedo = true,
+            Metallic = 0.58f,
+            Roughness = suv ? 0.32f : 0.22f,
+            ClearcoatEnabled = true,
+            Clearcoat = 0.9f,
+            ClearcoatRoughness = 0.07f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            RimEnabled = true,
+            Rim = 0.22f,
+        };
+        var glassMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.025f, 0.045f, 0.075f),
+            Metallic = 0.82f,
+            Roughness = 0.055f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        Material carbon = Matte(new Color("#111419"), 0.36f, 0.55f);
+        Material black = Matte(new Color("#08090c"), 0.62f, 0.15f);
+        Material chrome = Matte(new Color("#cfd6e0"), 0.16f, 0.96f);
+        Material paintSolid = new StandardMaterial3D
+        {
+            AlbedoColor = def.Primary,
+            Metallic = 0.55f,
+            Roughness = 0.24f,
+            ClearcoatEnabled = true,
+            Clearcoat = 0.9f,
+            ClearcoatRoughness = 0.08f,
+        };
+        Material accentPaint = new StandardMaterial3D
+        {
+            AlbedoColor = def.Accent,
+            Metallic = 0.45f,
+            Roughness = 0.3f,
+            ClearcoatEnabled = true,
+            Clearcoat = 0.7f,
+        };
+        var headMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.8f, 0.95f, 1f),
+            EmissionEnabled = true,
+            Emission = new Color(0.72f, 0.92f, 1f),
+            EmissionEnergyMultiplier = 6.5f,
+            Roughness = 0.2f,
+        };
+        _brakeMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.5f, 0.03f, 0.03f),
+            EmissionEnabled = true,
+            Emission = new Color(1f, 0.08f, 0.08f),
+            EmissionEnergyMultiplier = 2.4f,
+            Roughness = 0.25f,
+        };
+
+        var body = new MeshInstance3D { Name = "LoftBody", Mesh = bodyMesh, MaterialOverride = paintMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+        BodyRoot.AddChild(body);
+        if (glassMesh.GetSurfaceCount() > 0)
+        {
+            var gl = new MeshInstance3D { Name = "LoftGlass", Mesh = glassMesh, MaterialOverride = glassMat };
+            BodyRoot.AddChild(gl);
+        }
+
+        // 车顶/发动机盖中央拉花条纹
+        {
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            float stripeW = suv ? 0.20f : 0.13f;
+            float stripeOff = suv ? 0.22f : 0.17f;
+            int segs = 52;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    float z0 = Mathf.Lerp(-halfLen * 0.94f, halfLen * 0.95f, s / (float)segs);
+                    float z1 = Mathf.Lerp(-halfLen * 0.94f, halfLen * 0.95f, (s + 1) / (float)segs);
+                    float y0 = RoofY(z0) + 0.016f;
+                    float y1 = RoofY(z1) + 0.016f;
+                    float xc = side * stripeOff;
+                    float xa = xc - stripeW * 0.5f, xb = xc + stripeW * 0.5f;
+                    // 让条纹贴合车顶中央平面略微内收，不伸到侧面玻璃
+                    Vector3 p00 = new(xa, y0, z0), p01 = new(xb, y0, z0), p10 = new(xa, y1, z1), p11 = new(xb, y1, z1);
+                    st.SetColor(Colors.White);
+                    st.SetNormal(Vector3.Up);
+                    st.AddVertex(p00); st.AddVertex(p10); st.AddVertex(p01);
+                    st.AddVertex(p01); st.AddVertex(p10); st.AddVertex(p11);
+                }
+            }
+            Mesh stripeMesh = st.Commit();
+            var stripeMat = new StandardMaterial3D { AlbedoColor = def.Id == "apex-gt" ? def.Accent : def.Secondary, Metallic = 0.4f, Roughness = 0.3f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            if (def.Id == "dune-t4") stripeMat.AlbedoColor = def.Accent;
+            BodyRoot.AddChild(new MeshInstance3D { Name = "RacingStripes", Mesh = stripeMesh, MaterialOverride = stripeMat });
+        }
+
+        // 前唇 / 侧裙 / 后扩散器
+        float frontZ = halfLen - 0.10f;
+        float noseY = BottomY(frontZ);
+        void AddBox(string name, Vector3 size, Vector3 pos, Material mat, Vector3? rotDeg = null)
+        {
+            var mi = new MeshInstance3D { Name = name, Mesh = new BoxMesh { Size = size }, MaterialOverride = mat, Position = pos, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+            if (rotDeg.HasValue) mi.RotationDegrees = rotDeg.Value;
+            BodyRoot.AddChild(mi);
+        }
+        AddBox("FrontSplitter", new Vector3(W * 0.90f, 0.045f, 0.42f), new Vector3(0f, noseY - 0.005f, halfLen - 0.10f), carbon);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            AddBox("SideSkirt", new Vector3(0.075f, 0.065f, L * 0.50f), new Vector3(side * (halfW * 0.915f + 0.02f), c0 + 0.035f, 0.02f), carbon);
+        }
+        AddBox("RearDiffuser", new Vector3(W * 0.78f, 0.12f, 0.34f), new Vector3(0f, c0 + 0.08f, -halfLen + 0.11f), carbon);
+        for (int k = -2; k <= 2; k++)
+        {
+            AddBox("DiffuserFin", new Vector3(0.035f, 0.16f, 0.38f), new Vector3(k * 0.19f, c0 + 0.075f, -halfLen + 0.08f), black);
+        }
+
+        // 前脸格栅与头灯 / 尾灯
+        float noseBelt = BeltY(halfLen * 0.96f);
+        AddBox("FrontGrille", new Vector3(W * 0.46f, 0.13f, 0.08f), new Vector3(0f, noseBelt - 0.15f, halfLen - 0.02f), black);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            AddBox("HeadLamp", new Vector3(0.40f, 0.065f, 0.09f), new Vector3(side * halfW * 0.60f, BeltY(halfLen * 0.84f) - 0.035f, halfLen * 0.882f), headMat, new Vector3(0f, side * 18f, side * -8f));
+            AddBox("DrlStrip", new Vector3(0.30f, 0.028f, 0.05f), new Vector3(side * halfW * 0.62f, noseBelt - 0.095f, halfLen - 0.012f), headMat, new Vector3(0f, side * 12f, 0f));
+            // 侧后视镜
+            AddBox("Mirror", new Vector3(0.19f, 0.085f, 0.12f), new Vector3(side * (halfW + 0.08f), BeltY(ZWindBase - 0.10f) + 0.09f, ZWindBase - 0.14f), paintSolid);
+            AddBox("MirrorStalk", new Vector3(0.12f, 0.035f, 0.05f), new Vector3(side * (halfW - 0.01f), BeltY(ZWindBase - 0.10f) + 0.06f, ZWindBase - 0.14f), carbon);
+        }
+        float rearZ = -halfLen + 0.015f;
+        float rearBelt = BeltY(-halfLen * 0.93f);
+        AddBox("TailLightBar", new Vector3(W * 0.70f, 0.055f, 0.055f), new Vector3(0f, rearBelt - 0.055f, rearZ - 0.008f), _brakeMat);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            AddBox("TailLampCorner", new Vector3(0.24f, 0.085f, 0.07f), new Vector3(side * halfW * 0.66f, rearBelt - 0.05f, rearZ + 0.035f), _brakeMat);
+        }
+        AddBox("RearPlate", new Vector3(0.42f, 0.12f, 0.025f), new Vector3(0f, c0 + 0.10f, rearZ - 0.045f), Matte(new Color("#dfe6ee"), 0.5f, 0.1f));
+        // 排气尾管
+        for (int k = 0; k < 4; k++)
+        {
+            float x = (k < 2 ? -1f : 1f) * (0.34f + (k % 2) * 0.16f);
+            var ex = new MeshInstance3D
+            {
+                Name = "Exhaust",
+                Mesh = new CylinderMesh { TopRadius = 0.052f, BottomRadius = 0.058f, Height = 0.20f, RadialSegments = 20 },
+                MaterialOverride = chrome,
+                Position = new Vector3(x, c0 + 0.095f, -halfLen + 0.035f),
+                RotationDegrees = new Vector3(90f, 0f, 0f),
+            };
+            BodyRoot.AddChild(ex);
+        }
+
+        if (suv)
+        {
+            // 皮卡：车顶行李架 + 货斗防滚架 + 前防撞杠
+            AddBox("RoofRack", new Vector3(W * 0.62f, 0.045f, L * 0.30f), new Vector3(0f, H + 0.06f, -0.35f), carbon);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                AddBox("RackRail", new Vector3(0.045f, 0.07f, L * 0.34f), new Vector3(side * W * 0.29f, H + 0.075f, -0.35f), carbon);
+                AddBox("BedRollBar", new Vector3(0.07f, 0.42f, 0.09f), new Vector3(side * W * 0.37f, beltBase + 0.22f, -halfLen * 0.66f), carbon, new Vector3(-14f, 0f, 0f));
+            }
+            AddBox("RollBarTop", new Vector3(W * 0.78f, 0.06f, 0.09f), new Vector3(0f, beltBase + 0.42f, -halfLen * 0.70f), carbon);
+            AddBox("BullBar", new Vector3(W * 0.62f, 0.065f, 0.08f), new Vector3(0f, noseBelt - 0.09f, halfLen + 0.06f), carbon);
+            AddBox("SkidPlate", new Vector3(W * 0.62f, 0.04f, 0.5f), new Vector3(0f, c0 - 0.005f, halfLen - 0.25f), chrome);
+        }
+        else
+        {
+            // 超跑/跑车：固定式碳纤尾翼
+            float wingY = BeltY(-halfLen * 0.86f) + (def.Id == "neon-rs" ? 0.26f : 0.22f);
+            float wingZ = -halfLen + 0.24f;
+            AddBox("RearWing", new Vector3(W * 0.86f, 0.045f, 0.30f), new Vector3(0f, wingY, wingZ), carbon, new Vector3(8f, 0f, 0f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                AddBox("WingEndplate", new Vector3(0.035f, 0.17f, 0.34f), new Vector3(side * W * 0.43f, wingY + 0.015f, wingZ), carbon);
+                AddBox("WingPylon", new Vector3(0.055f, 0.24f, 0.14f), new Vector3(side * W * 0.27f, wingY - 0.125f, wingZ + 0.02f), carbon);
+            }
+            // 发动机盖进气口
+            AddBox("EngineVent", new Vector3(W * 0.26f, 0.028f, 0.42f), new Vector3(0f, BeltY(-halfLen * 0.66f) + 0.055f, -halfLen * 0.67f), black, new Vector3(-7f, 0f, 0f));
+        }
+
+        // 四轮：转向枢轴 → 滚动枢轴 → 轮胎/轮辋/辐条/刹车
+        float trackHalf = halfW * (suv ? 0.93f : 0.92f);
+        for (int axle = 0; axle < 2; axle++)
+        {
+            bool front = axle == 0;
+            float z = front ? zF : zR;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var steerPivot = new Node3D { Name = front ? $"FrontSteer{side}" : $"RearPivot{side}", Position = new Vector3(side * trackHalf, wr, z) };
+                AddChild(steerPivot);
+                var spin = new Node3D { Name = "Spin" };
+                steerPivot.AddChild(spin);
+                if (front) _frontSteer.Add(steerPivot);
+                _spinPivots.Add(spin);
+                float width = suv ? 0.34f : 0.29f;
+                var rubber = new StandardMaterial3D { AlbedoColor = new Color("#0b0c0f"), Roughness = 0.86f, Metallic = 0.05f };
+                var rim = new StandardMaterial3D { AlbedoColor = def.Id == "apex-gt" ? new Color("#b9bfc9") : def.Id == "redwood-r5" ? new Color("#d8dde4") : new Color("#2a2e36"), Roughness = 0.2f, Metallic = 0.94f };
+                var tire = new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = wr, BottomRadius = wr, Height = width, RadialSegments = 32, Rings = 3 },
+                    MaterialOverride = rubber,
+                    RotationDegrees = new Vector3(0f, 0f, 90f),
+                };
+                spin.AddChild(tire);
+                // 胎壁外圈凸缘（宽体视觉）
+                var sidewall = new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = wr * 0.86f, BottomRadius = wr * 0.86f, Height = width + 0.015f, RadialSegments = 28 },
+                    MaterialOverride = Matte(new Color("#17191e"), 0.8f, 0.1f),
+                    RotationDegrees = new Vector3(0f, 0f, 90f),
+                };
+                spin.AddChild(sidewall);
+                var rimCyl = new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = wr * 0.70f, BottomRadius = wr * 0.70f, Height = width + 0.022f, RadialSegments = 28 },
+                    MaterialOverride = rim,
+                    RotationDegrees = new Vector3(0f, 0f, 90f),
+                };
+                spin.AddChild(rimCyl);
+                var disc = new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = wr * 0.62f, BottomRadius = wr * 0.62f, Height = width + 0.03f, RadialSegments = 24 },
+                    MaterialOverride = Matte(new Color("#30343c"), 0.42f, 0.85f),
+                    RotationDegrees = new Vector3(0f, 0f, 90f),
+                };
+                spin.AddChild(disc);
+                var caliper = new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(width + 0.04f, 0.13f, 0.085f) },
+                    MaterialOverride = accentPaint,
+                    Position = new Vector3(side * (width * 0.5f + 0.012f), wr * 0.34f, -0.03f),
+                };
+                spin.AddChild(caliper);
+                // 10 辐轮毂（双面可见）
+                for (int sp = 0; sp < 10; sp++)
+                {
+                    float ang = sp / 10f * Mathf.Pi * 2f;
+                    var spoke = new MeshInstance3D
+                    {
+                        Mesh = new BoxMesh { Size = new Vector3(width * 0.55f, 0.032f, wr * 0.62f) },
+                        MaterialOverride = rim,
+                        Position = new Vector3(side * (width * 0.20f), Mathf.Cos(ang) * wr * 0.34f, Mathf.Sin(ang) * wr * 0.34f),
+                        Rotation = new Vector3(ang, 0f, 0f),
+                    };
+                    spin.AddChild(spoke);
+                }
+                var hub = new MeshInstance3D
+                {
+                    Mesh = new SphereMesh { Radius = wr * 0.17f, Height = wr * 0.34f, RadialSegments = 20, Rings = 10 },
+                    MaterialOverride = rim,
+                    Position = new Vector3(side * (width * 0.5f + 0.012f), 0f, 0f),
+                };
+                spin.AddChild(hub);
+            }
+        }
+        GD.Print($"[VehicleVisual] {def.Id}: 使用 C# 放样高精度车身（GLB 不可用：{LoadInfo}）");
+        LoadInfo = "C# 放样车身（GLB 不可用，已回退）";
+    }
+}

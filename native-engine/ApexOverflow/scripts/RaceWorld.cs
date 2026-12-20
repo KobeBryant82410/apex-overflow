@@ -1,0 +1,1338 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace ApexOverflowNative;
+
+/// <summary>
+/// Godot 原生 3D 赛道：程序化超长路线 + 合批道路/地形/植被/岩层/都会天际线 + 大气与无尽模式实时主题过渡。
+/// 所有真实资产（Poly Haven 扫描岩石/植物/街道件、Rocketbox 人物）均运行期由 glTF 读取。
+/// </summary>
+public sealed partial class RaceWorld : Node3D
+{
+    public TrackDef Def { get; }
+    public TrackRoute Route { get; }
+    public List<CheckpointGate> Gates { get; private set; } = new();
+    public List<TunnelInfo> Tunnels { get; private set; } = new();
+    public List<RouteJumpRamp> JumpRamps { get; private set; } = new();
+    public List<Node3D> Roadside { get; private set; } = new();
+    public ThemeStyle CurrentStyle { get; private set; }
+
+    private WorldEnvironment _worldEnv = null!;
+    private Godot.Environment _env = null!;
+    private SkyAtmosphere _skyAtmosphere = null!;
+    private WeatherFx _weatherFx = null!;
+    private DirectionalLight3D _sun = null!;
+    private ShaderMaterial _roadMat = null!;
+    private ShaderMaterial _markingMat = null!;
+    private ShaderMaterial _detailMat = null!;
+    private ShaderMaterial _terrainMat = null!;
+    private ShaderMaterial _groundMat = null!;
+    private float _lastAtmoS = -9999f;
+    private string _lastWeatherLog = "";
+    private readonly System.Random _rng;
+    private readonly Dictionary<TrackTheme, WeatherPreset> _weatherByTheme = new();
+    private static readonly Dictionary<string, ImageTexture?> GroundTextureCache = new();
+    private const float Tau = MathF.PI * 2f;
+
+    public RaceWorld(TrackDef def)
+    {
+        Def = def;
+        Route = new TrackRoute(def);
+        Name = "RaceWorld_" + def.Id;
+        _rng = new System.Random(def.Seed ^ 0x51A7);
+        CurrentStyle = GameData.Style(def.IsEndless ? TrackTheme.Alpine : def.Theme);
+        foreach (TrackTheme theme in Enum.GetValues<TrackTheme>())
+            _weatherByTheme[theme] = WeatherSystem.Pick(theme, def.Seed + (int)theme * 29);
+        DemMountainKit.ResetPlacementStats();
+        BuildAtmosphere();
+        BuildGroundPlane();
+        BuildRoadAndTerrain();
+        BuildBackdrop();
+        BuildTunnels();
+        BuildScenery();
+        BuildMidground();
+        BuildGates();
+        BuildRoadsideDressing();
+        BuildJumpRamps();
+    }
+
+    public void BuildCrowd()
+    {
+        var infos = new List<CheckpointGateInfo>(Gates.Count);
+        foreach (CheckpointGate gate in Gates) infos.Add(gate.Info);
+        CrowdSystem.BuildForGates(this, Route, CurrentStyle, infos, StyleAt);
+    }
+
+    public void SetWeatherVariant(int index)
+    {
+        if (index < 0) return;
+        foreach (TrackTheme theme in Enum.GetValues<TrackTheme>())
+            _weatherByTheme[theme] = WeatherSystem.PresetAt(theme, index);
+        _lastAtmoS = -9999f;
+        ApplyStyle(CurrentStyle);
+    }
+
+    public void UpdateAtmosphere(float s)
+    {
+        if (Mathf.Abs(s - _lastAtmoS) < 2.5f) return;
+        _lastAtmoS = s;
+        ApplyStyle(StyleAt(s));
+    }
+
+    public ThemeStyle StyleAt(float s)
+    {
+        if (!Def.IsEndless) return GameData.Style(Def.Theme);
+        float block = Route.BlockLength;
+        int n = Route.ZoneThemes.Length;
+        int z = Mathf.Clamp((int)(Mathf.Clamp(s, 0f, Route.Length - 0.01f) / block), 0, n - 1);
+        float f = (s - z * block) / block;
+        const float blend = 0.13f;
+        if (f > 1f - blend && z < n - 1)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, (f - (1f - blend)) / blend);
+            return BlendStyles(GameData.Style(Route.ZoneThemes[z]), GameData.Style(Route.ZoneThemes[z + 1]), t);
+        }
+        if (f < blend && z > 0)
+        {
+            float t = 0.5f + 0.5f * Mathf.SmoothStep(0f, 1f, f / blend);
+            return BlendStyles(GameData.Style(Route.ZoneThemes[z - 1]), GameData.Style(Route.ZoneThemes[z]), t);
+        }
+        return GameData.Style(Route.ZoneThemes[z]);
+    }
+
+    private static ThemeStyle BlendStyles(ThemeStyle a, ThemeStyle b, float t)
+    {
+        return new ThemeStyle
+        {
+            Theme = a.Theme,
+            Night = t < 0.5f ? a.Night : b.Night,
+            Wet = t < 0.5f ? a.Wet : b.Wet,
+            Snow = t < 0.5f ? a.Snow : b.Snow,
+            SkyTop = a.SkyTop.Lerp(b.SkyTop, t),
+            SkyHorizon = a.SkyHorizon.Lerp(b.SkyHorizon, t),
+            SkyGround = a.SkyGround.Lerp(b.SkyGround, t),
+            FogColor = a.FogColor.Lerp(b.FogColor, t),
+            SunColor = a.SunColor.Lerp(b.SunColor, t),
+            AmbientColor = a.AmbientColor.Lerp(b.AmbientColor, t),
+            SunEnergy = Mathf.Lerp(a.SunEnergy, b.SunEnergy, t),
+            AmbientEnergy = Mathf.Lerp(a.AmbientEnergy, b.AmbientEnergy, t),
+            Exposure = Mathf.Lerp(a.Exposure, b.Exposure, t),
+            GlowIntensity = Mathf.Lerp(a.GlowIntensity, b.GlowIntensity, t),
+            FogDensity = Mathf.Lerp(a.FogDensity, b.FogDensity, t),
+            Roughness = Mathf.Lerp(a.Roughness, b.Roughness, t),
+            TerrainDetail = Mathf.Lerp(a.TerrainDetail, b.TerrainDetail, t),
+            SunPitchDeg = Mathf.Lerp(a.SunPitchDeg, b.SunPitchDeg, t),
+            SunYawDeg = Mathf.LerpAngle(a.SunYawDeg, b.SunYawDeg, t),
+            GroundNear = a.GroundNear.Lerp(b.GroundNear, t),
+            GroundFar = a.GroundFar.Lerp(b.GroundFar, t),
+            RockColor = a.RockColor.Lerp(b.RockColor, t),
+            FoliageColor = a.FoliageColor.Lerp(b.FoliageColor, t),
+            FoliageAccent = a.FoliageAccent.Lerp(b.FoliageAccent, t),
+            RoadColor = a.RoadColor.Lerp(b.RoadColor, t),
+            RoadEdge = a.RoadEdge.Lerp(b.RoadEdge, t),
+            AccentA = a.AccentA.Lerp(b.AccentA, t),
+            AccentB = a.AccentB.Lerp(b.AccentB, t),
+            BuildingBody = a.BuildingBody.Lerp(b.BuildingBody, t),
+            WindowWarm = a.WindowWarm.Lerp(b.WindowWarm, t),
+            WindowCool = a.WindowCool.Lerp(b.WindowCool, t),
+            MountainColor = a.MountainColor.Lerp(b.MountainColor, t),
+            MountainSnow = a.MountainSnow.Lerp(b.MountainSnow, t),
+        };
+    }
+
+    private void BuildAtmosphere()
+    {
+        _skyAtmosphere = new SkyAtmosphere();
+        _env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = _skyAtmosphere.Sky,
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = CurrentStyle.AmbientColor,
+            AmbientLightEnergy = CurrentStyle.AmbientEnergy,
+            AmbientLightSkyContribution = 0.32f,
+            ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            TonemapExposure = CurrentStyle.Exposure,
+            TonemapAgxWhite = 6.0f,
+            TonemapAgxContrast = 1.18f,
+            GlowEnabled = true,
+            GlowIntensity = CurrentStyle.GlowIntensity,
+            GlowNormalized = true,
+            GlowBloom = 0.0f,
+            GlowStrength = 0.86f,
+            GlowHdrThreshold = 1.18f,
+            GlowHdrScale = 0.42f,
+            GlowHdrLuminanceCap = 8.0f,
+            SsaoEnabled = true,
+            SsaoIntensity = 1.9f,
+            SsrEnabled = true,
+            SsrMaxSteps = 160,
+            SsrFadeIn = 0.06f,
+            SsrFadeOut = 7.0f,
+            SsrDepthTolerance = 0.12f,
+            FogEnabled = true,
+            FogLightColor = CurrentStyle.FogColor,
+            FogDensity = CurrentStyle.FogDensity * 1.25f,
+            FogSunScatter = 0.34f,
+            FogAerialPerspective = 0.24f,
+            VolumetricFogEnabled = true,
+            VolumetricFogDensity = 0.00035f,
+            VolumetricFogAlbedo = new Color(0.88f, 0.91f, 0.96f),
+            VolumetricFogEmission = CurrentStyle.FogColor.Darkened(0.35f),
+            VolumetricFogEmissionEnergy = 0.16f,
+            VolumetricFogAnisotropy = 0.46f,
+            VolumetricFogLength = 190f,
+            VolumetricFogDetailSpread = 1.45f,
+            VolumetricFogAmbientInject = 0.55f,
+            VolumetricFogSkyAffect = 0.0f,
+            VolumetricFogTemporalReprojectionEnabled = true,
+            VolumetricFogTemporalReprojectionAmount = 0.72f,
+        };
+        _env.SetGlowLevel(0, 0.0f);
+        _env.SetGlowLevel(1, 0.12f);
+        _env.SetGlowLevel(2, 0.28f);
+        _env.SetGlowLevel(3, 0.27f);
+        _env.SetGlowLevel(4, 0.20f);
+        _env.SetGlowLevel(5, 0.10f);
+        _env.SetGlowLevel(6, 0.03f);
+        _skyAtmosphere.AttachToEnvironment(_env, CurrentStyle);
+        _worldEnv = new WorldEnvironment { Name = "Atmosphere", Environment = _env };
+        AddChild(_worldEnv);
+        var weatherFx = new WeatherFx { Name = "WeatherFx" };
+        _weatherFx = weatherFx;
+        AddChild(weatherFx);
+        _sun = new DirectionalLight3D
+        {
+            Name = "KeySun",
+            ShadowEnabled = true,
+            DirectionalShadowMaxDistance = 180f,
+            DirectionalShadowFadeStart = 0.82f,
+            LightVolumetricFogEnergy = 1.0f,
+        };
+        AddChild(_sun);
+        ApplyStyle(CurrentStyle);
+    }
+
+    private void ApplyStyle(ThemeStyle s)
+    {
+        CurrentStyle = s;
+        if (_skyAtmosphere == null) return;
+        WeatherPreset? weather = _weatherByTheme.TryGetValue(s.Theme, out var preset) ? preset : null;
+        _skyAtmosphere.Apply(s, s.AccentA, s.AccentB, weather);
+        _weatherFx.SetWeather(s.Theme, weather, s.Night);
+        string weatherSig = $"{s.Theme}|{weather?.Name ?? "none"}|{s.Night}|{s.Wet}";
+        if (weatherSig != _lastWeatherLog)
+        {
+            _lastWeatherLog = weatherSig;
+            GD.Print($"[Weather] theme={s.Theme} preset={weather?.Name ?? "none"} rain={weather?.Rain ?? 0f:0.00} wet={s.Wet}");
+        }
+        _env.AmbientLightColor = s.AmbientColor;
+        _env.AmbientLightEnergy = s.AmbientEnergy;
+        _env.TonemapExposure = s.Exposure * (weather?.ExposureScale ?? 1f);
+        _env.GlowIntensity = s.GlowIntensity;
+        _env.GlowHdrThreshold = s.Night ? 1.02f : 1.34f;
+        _env.GlowStrength = s.Night ? 0.98f : 0.72f;
+        _env.GlowHdrLuminanceCap = s.Night ? 6.5f : 10.0f;
+        _env.SsaoIntensity = s.Night ? 2.2f : 1.8f;
+        _env.FogLightColor = s.FogColor;
+        _env.FogDensity = s.FogDensity * 1.15f * (weather?.FogScale ?? 1f);
+        float hazeScale = 0.55f + (weather?.Haze ?? 0.20f) * 1.05f;
+        float volDensity = s.Theme switch
+        {
+            TrackTheme.Alpine => 0.00005f,
+            TrackTheme.Redwood => 0.00034f,
+            TrackTheme.Dune => 0.00011f,
+            TrackTheme.City => 0.00020f,
+            _ => 0.00012f,
+        };
+        _env.VolumetricFogEnabled = true;
+        _env.VolumetricFogDensity = volDensity * hazeScale;
+        _env.VolumetricFogAlbedo = s.Night
+            ? new Color(0.68f, 0.72f, 0.90f)
+            : new Color(0.88f, 0.91f, 0.96f);
+        _env.VolumetricFogEmission = s.FogColor.Darkened(s.Night ? 0.48f : 0.56f);
+        _env.VolumetricFogEmissionEnergy = s.Night ? 0.10f : 0.05f;
+        _env.VolumetricFogAnisotropy = s.Night ? 0.34f : 0.58f;
+        _env.VolumetricFogLength = 190f;
+        _env.VolumetricFogSkyAffect = 0.0f;
+        _env.FogSunScatter = s.Night ? 0.05f : 0.20f;
+        _env.FogAerialPerspective = s.Night ? 0.07f : 0.13f;
+        _sun.LightColor = s.SunColor;
+        _sun.LightEnergy = s.SunEnergy * (weather?.SunEnergyScale ?? 1f);
+        _sun.RotationDegrees = new Vector3(s.SunPitchDeg, s.SunYawDeg, 0f);
+        if (_roadMat != null)
+        {
+            SurfaceMaterials.SetRoadStyle(_roadMat, s, s.AccentA, s.AccentB, weather?.Rain ?? 0f);
+        }
+        if (_markingMat != null)
+        {
+            RoadMarkingMaterial.SetStyle(_markingMat, s, weather?.Rain ?? 0f);
+        }
+        if (_detailMat != null)
+        {
+            RoadDetailMaterial.SetStyle(_detailMat, s, weather?.Rain ?? 0f);
+        }
+        if (_terrainMat != null)
+        {
+            SurfaceMaterials.SetTerrainStyle(_terrainMat, s);
+        }
+        if (_groundMat != null)
+        {
+            SurfaceMaterials.SetTerrainStyle(_groundMat, s);
+        }
+    }
+
+    private void BuildGroundPlane()
+    {
+        float span = Def.WorldHalf * 2.6f + 2200f;
+        // The distant ground is single-sided: if an undulating circuit dips
+        // below its reference plane, the camera must never see the underside
+        // wrapped across the sky. Roadside strips remain double-sided.
+        _groundMat = SurfaceMaterials.CreateTerrainMaterial(GroundTextureId(CurrentStyle.Theme), CurrentStyle.Roughness, doubleSided: false);
+        SurfaceMaterials.SetTerrainStyle(_groundMat, CurrentStyle);
+        var plane = new MeshInstance3D
+        {
+            Name = "DistantGround",
+            Mesh = new PlaneMesh { Size = new Vector2(span, span) },
+            MaterialOverride = _groundMat,
+            Position = new Vector3(0f, -7.5f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(plane);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 道路、标线、路肩、护栏与贴路地形                                      */
+    /* ------------------------------------------------------------------ */
+
+    private void BuildRoadAndTerrain()
+    {
+        var n = Route.Samples.Length;
+        int segs = Route.Closed ? n : n - 1;
+        float halfW = Route.HalfWidth;
+        var road = new MeshBatch();
+        var lines = new MeshBatch();
+        var shoulders = new MeshBatch();
+        var curbs = new MeshBatch();
+        var rails = new MeshBatch();
+        var details = new MeshBatch();
+        var glowA = new MeshBatch();
+        var glowB = new MeshBatch();
+        _terrainMat = SurfaceMaterials.CreateTerrainMaterial(GroundTextureId(CurrentStyle.Theme), CurrentStyle.Roughness);
+        SurfaceMaterials.SetTerrainStyle(_terrainMat, CurrentStyle);
+
+        for (int i = 0; i < segs; i++)
+        {
+            var a = Route.Samples[i];
+            var b = Route.Samples[(i + 1) % n];
+            float s0 = i * Route.Ds, s1 = (i + 1) * Route.Ds;
+            ThemeStyle st = StyleAt((s0 + s1) * 0.5f);
+            Vector3 upA = a.Pos + Vector3.Up * 0.035f;
+            Vector3 upB = b.Pos + Vector3.Up * 0.035f;
+            float grain = 0.94f + 0.08f * Hash01(i * 13 + Def.Seed);
+            Color rc = st.RoadColor.Lightened((grain - 0.94f) * 0.8f);
+
+            Vector3 l0 = upA - a.Right * halfW, r0 = upA + a.Right * halfW;
+            Vector3 l1 = upB - b.Right * halfW, r1 = upB + b.Right * halfW;
+            // Road UVs encode normalized lateral position and longitudinal
+            // distance, letting the shader place worn wheel tracks, edge dust
+            // and puddles that follow the circuit instead of world axes.
+            float v0 = s0 / 3.6f;
+            float v1 = s1 / 3.6f;
+            road.QuadUV(
+                l0, l1, r1, r0,
+                new Vector2(0f, v0), new Vector2(0f, v1),
+                new Vector2(1f, v1), new Vector2(1f, v0),
+                rc.Lightened(0.68f), Vector3.Up);
+
+            void DetailQuad(float lat0, float lat1, Color color)
+            {
+                Vector3 dp0 = l0.Lerp(r0, (lat0 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
+                Vector3 dp1 = l1.Lerp(r1, (lat0 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
+                Vector3 dq0 = l0.Lerp(r0, (lat1 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
+                Vector3 dq1 = l1.Lerp(r1, (lat1 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
+                details.QuadUV(dp0, dp1, dq1, dq0,
+                    new Vector2(0f, 0f), new Vector2(0f, 1f),
+                    new Vector2(1f, 1f), new Vector2(1f, 0f), color, Vector3.Up);
+            }
+
+            // Tar repair seams: short runs of slightly darker resurfacing.
+            int repairCycle = i % 67;
+            if (repairCycle < 4)
+            {
+                int repairBlock = i / 67;
+                if (Hash01(repairBlock * 37 + Def.Seed) < 0.62f)
+                {
+                    float lane = Hash01(repairBlock * 19 + 11) > 0.5f ? 1f : -1f;
+                    float center = lane * (lane > 0f ? 2.85f + 4.9f * Hash01(repairBlock * 53 + 7) : 2.75f + 4.8f * Hash01(repairBlock * 53 + 7));
+                    float halfPatch = 0.62f + 0.48f * Hash01(repairBlock * 71 + 3);
+                    float shade = 0.030f + 0.014f * Hash01(repairBlock * 83 + 2);
+                    DetailQuad(center - halfPatch, center + halfPatch, new Color(shade, shade * 1.03f, shade * 1.10f, 0.42f));
+                }
+            }
+
+            // Oil weeping near the centre of a lane; sparse and elongated.
+            if (i % 43 == 17)
+            {
+                int oilBlock = i / 43;
+                float lane = Hash01(oilBlock * 29 + Def.Seed) > 0.5f ? 1f : -1f;
+                float center = lane * (3.0f + 4.8f * Hash01(oilBlock * 61 + 4));
+                float halfOil = 0.20f + 0.26f * Hash01(oilBlock * 47 + 9);
+                DetailQuad(center - halfOil, center + halfOil, new Color(0.018f, 0.016f, 0.015f, 0.62f));
+            }
+
+            // Braking rubber on the approach to / through tighter bends.
+            int look = Route.Closed ? (i + 2) % n : Mathf.Min(n - 1, i + 2);
+            float bend = Mathf.Max(Mathf.Abs(a.Curvature), Mathf.Abs(Route.Samples[look].Curvature));
+            if (bend > 0.0042f)
+            {
+                int skidBlock = i / 6;
+                if (Hash01(skidBlock * 17 + 5) < 0.74f)
+                {
+                    float side = a.Curvature >= 0f ? -1f : 1f;
+                    float laneCenter = side * (2.85f + 4.85f * Hash01((i / 97) * 41 + 8));
+                    float alpha = 0.62f + 0.18f * Hash01(skidBlock * 23 + 6);
+                    DetailQuad(laneCenter - 1.04f, laneCenter - 0.82f, new Color(0.016f, 0.016f, 0.019f, alpha));
+                    DetailQuad(laneCenter + 0.82f, laneCenter + 1.04f, new Color(0.016f, 0.016f, 0.019f, alpha * 0.88f));
+                }
+            }
+
+            // 路肩：道路两侧 3.2m 缓冲带。
+            Color shoulderColor = st.GroundNear.Lerp(st.RockColor, 0.3f).Darkened(0.08f);
+            Vector3 sl0 = upA - a.Right * (halfW + 3.2f), sl1 = upB - b.Right * (halfW + 3.2f);
+            Vector3 sr0 = upA + a.Right * (halfW + 3.2f), sr1 = upB + b.Right * (halfW + 3.2f);
+            shoulders.Quad(sl0, sl1, l1, l0, shoulderColor, Vector3.Up);
+            shoulders.Quad(r0, r1, sr1, sr0, shoulderColor, Vector3.Up);
+
+            // 标线整体抬高 2.5cm，避免与路面共面产生断线和闪烁。
+            Vector3 lineA = upA + Vector3.Up * 0.025f;
+            Vector3 lineB = upB + Vector3.Up * 0.025f;
+            void LineSegment(Vector3 c0, Vector3 c1, Vector3 t0, Vector3 t1, Vector3 right0, Vector3 right1, float lat, float width, Color col)
+            {
+                Vector3 p0 = c0 + right0 * lat, p1 = c1 + right1 * lat;
+                Vector3 q0 = c0 + right0 * (lat + width), q1 = c1 + right1 * (lat + width);
+                lines.Quad(p0, p1, q1, q0, col, Vector3.Up);
+            }
+            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -(halfW - 0.54f), 0.19f, st.RoadEdge);
+            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW - 0.73f, 0.19f, st.RoadEdge);
+            // 中央双实线 + 两侧车道虚线，干净利落且不会在透视下碎裂。
+            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -0.25f, 0.13f, st.RoadEdge.Lightened(0.06f));
+            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, 0.12f, 0.13f, st.RoadEdge.Lightened(0.06f));
+            if (i % 9 < 5)
+            {
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
+            }
+
+            // 赛道牙线：立体路缘块，受光面、立面与投影让边界不再像平面贴纸。
+            if (Route.ThemeAt((s0 + s1) * 0.5f) != TrackTheme.City)
+            {
+                bool hot = (i / 2) % 2 == 0;
+                Color kerbCol = hot ? new Color("#e8ecf2") : st.AccentA.Lerp(new Color("#d63b2f"), 0.72f);
+                Vector3 mid = (upA + upB) * 0.5f;
+                float segLen = a.Pos.DistanceTo(b.Pos) + 0.025f;
+                float segYaw = Mathf.Atan2(b.Pos.X - a.Pos.X, b.Pos.Z - a.Pos.Z);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 c = mid + a.Right * side * (halfW + 0.21f) + Vector3.Up * 0.035f;
+                    curbs.Box(c, new Vector3(0.5f, 0.075f, segLen), kerbCol, segYaw);
+                }
+            }
+
+            // 护栏：W 型三折受光截面 + 下横梁 + 立柱，接近真实赛道路侧钢板护栏。
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lat = halfW + 3.1f;
+                Vector3 base0 = upA + a.Right * side * lat;
+                Vector3 base1 = upB + b.Right * side * lat;
+                Vector3 outN = a.Right * side;
+                Color railCol = new Color("#8f9ba9").Lerp(st.RoadEdge, 0.10f);
+                Vector3 oA = a.Right * side, oB = b.Right * side;
+                Vector3 Profile(Vector3 baseP, Vector3 outDir, float y, float inset) => baseP + Vector3.Up * y - outDir * inset;
+                // 上唇外凸、中槽内凹、下唇外凸，形成 W 型高光折线。
+                rails.Quad(Profile(base0, oA, 0.86f, 0.06f), Profile(base1, oB, 0.86f, 0.06f),
+                           Profile(base1, oB, 0.73f, 0.0f), Profile(base0, oA, 0.73f, 0.0f), railCol.Lightened(0.16f), outN);
+                rails.Quad(Profile(base0, oA, 0.73f, 0.0f), Profile(base1, oB, 0.73f, 0.0f),
+                           Profile(base1, oB, 0.61f, 0.05f), Profile(base0, oA, 0.61f, 0.05f), railCol.Darkened(0.16f), outN);
+                rails.Quad(Profile(base0, oA, 0.61f, 0.05f), Profile(base1, oB, 0.61f, 0.05f),
+                           Profile(base1, oB, 0.51f, 0.0f), Profile(base0, oA, 0.51f, 0.0f), railCol.Lightened(0.08f), outN);
+                rails.Quad(base0 + Vector3.Up * 0.24f - oA * 0.02f, base1 + Vector3.Up * 0.24f - oB * 0.02f,
+                           base1 + Vector3.Up * 0.37f - oB * 0.02f, base0 + Vector3.Up * 0.37f - oA * 0.02f, railCol.Darkened(0.22f), outN);
+                if (i % 3 == 0)
+                {
+                    Vector3 postPos = base0 + Vector3.Up * 0.49f - oA * 0.08f;
+                    rails.Box(postPos, new Vector3(0.15f, 0.98f, 0.15f), railCol.Darkened(0.3f), Mathf.Atan2(a.Tan.X, a.Tan.Z));
+                    rails.Box(base0 + Vector3.Up * 0.74f - oA * 0.18f, new Vector3(0.07f, 0.07f, 0.07f), new Color("#d1dae4"), 0f);
+                }
+            }
+
+            // 霓虹都会/无尽都会段：路缘灯带与湿路反射。
+            TrackTheme midTheme = Route.ThemeAt((s0 + s1) * 0.5f);
+            if (midTheme == TrackTheme.City)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float lat = halfW + 0.28f;
+                    Vector3 p0 = upA + a.Right * side * lat + Vector3.Up * 0.1f;
+                    Vector3 p1 = upB + b.Right * side * lat + Vector3.Up * 0.1f;
+                    Vector3 q0 = p0 + a.Right * side * 0.24f;
+                    Vector3 q1 = p1 + b.Right * side * 0.24f;
+                    var batch = side < 0 ? glowA : glowB;
+                    batch.Quad(p0, p1, q1, q0, side < 0 ? st.AccentA : st.AccentB, Vector3.Up);
+                }
+            }
+        }
+
+        _roadMat = SurfaceMaterials.CreateRoadMaterial(Mathf.Clamp(CurrentStyle.Roughness * 0.86f, 0.15f, 0.9f), CurrentStyle.Wet ? 0.28f : 0.05f);
+        float initialRain = _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var initialWeather) ? initialWeather.Rain : 0f;
+        SurfaceMaterials.SetRoadStyle(_roadMat, CurrentStyle, CurrentStyle.AccentA, CurrentStyle.AccentB, initialRain);
+        _markingMat = RoadMarkingMaterial.Create();
+        RoadMarkingMaterial.SetStyle(_markingMat, CurrentStyle, initialRain);
+        _detailMat = RoadDetailMaterial.Create();
+        RoadDetailMaterial.SetStyle(_detailMat, CurrentStyle, initialRain);
+        road.Commit(this, "RoadSurface", _roadMat, false);
+        lines.Commit(this, "RoadMarkings", _markingMat, false);
+        details.Commit(this, "RoadHistoryOverlay", _detailMat, false);
+        shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
+        curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
+        rails.Commit(this, "GuardRails", MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f), true);
+        glowA.Commit(this, "NeonEdgeCyan", MeshBatch.EmissiveMaterial(new Color("#35e6ff"), 4.2f), false);
+        glowB.Commit(this, "NeonEdgeMagenta", MeshBatch.EmissiveMaterial(new Color("#ff3da0"), 4.2f), false);
+
+        BuildTerrainStrips();
+    }
+
+    private void BuildTerrainStrips()
+    {
+        int n = Route.Samples.Length;
+        int step = (Def.Theme == TrackTheme.City || Def.IsEndless) ? 8 : 4;
+        float halfW = Route.HalfWidth;
+        bool flat = Def.Theme == TrackTheme.City || Def.IsEndless;
+        float[] latOffsets = { 3.2f, 5f, 7.5f, 10.5f, 14.5f, 19.5f, 25.5f, 33f, 42f, 53f, 67f, 83f, 96f };
+        int ringCount = Route.Closed ? (n + step - 1) / step : ((n - 1) + step - 1) / step + 1;
+        int vx = latOffsets.Length;
+        int RingIndex(int ring) => Route.Closed ? (ring * step) % n : Mathf.Min(ring * step, n - 1);
+        int NextRing(int ring) => Route.Closed ? (ring + 1) % ringCount : Mathf.Min(ring + 1, ringCount - 1);
+        int PrevRing(int ring) => Route.Closed ? (ring - 1 + ringCount) % ringCount : Mathf.Max(ring - 1, 0);
+        Vector3 PointAt(int idx, int side, float lat, int ringIndex)
+        {
+            var smp = Route.Samples[(idx % n + n) % n];
+            Vector3 p = smp.Pos + smp.Right * side * (halfW + lat);
+            ThemeStyle st = StyleAt(idx * Route.Ds);
+            p.Y = smp.Pos.Y - 0.06f + TerrainRiseAt(idx, p, lat, flat, st);
+            return p;
+        }
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            int vertexCount = ringCount * vx;
+            var verts = new Vector3[vertexCount];
+            var normals = new Vector3[vertexCount];
+            var colors = new Color[vertexCount];
+            var uvs = new Vector2[vertexCount];
+            for (int ring = 0; ring < ringCount; ring++)
+            {
+                int idx = RingIndex(ring);
+                ThemeStyle st = StyleAt(idx * Route.Ds);
+                Color tint = st.Theme switch
+                {
+                    TrackTheme.Alpine => new Color("#e3eaed"),
+                    TrackTheme.Redwood => new Color("#b4c492"),
+                    TrackTheme.Dune => new Color("#e8ad83"),
+                    _ => new Color("#5b637b"),
+                };
+                for (int j = 0; j < vx; j++)
+                {
+                    Vector3 p = PointAt(idx, side, latOffsets[j], ring);
+                    float fj = j / (float)(vx - 1);
+                    float variation = 0.5f + 0.5f * Mathf.Sin(p.X * 0.026f + Mathf.Sin(p.Z * 0.019f) * 1.7f + fj * 1.6f);
+                    float rockMix = st.Theme == TrackTheme.Alpine ? 0.18f : st.Theme == TrackTheme.City ? 0.48f : 0.34f;
+                    Color col = tint.Lerp(st.RockColor.Lerp(tint, st.Theme == TrackTheme.Alpine ? 0.78f : 0.56f), fj * rockMix)
+                        .Darkened(0.008f + (st.Theme == TrackTheme.Alpine ? 0.022f : 0.048f) * variation);
+                    int vi = ring * vx + j;
+                    verts[vi] = p;
+                    colors[vi] = col;
+                    uvs[vi] = new Vector2(p.X / 10f, p.Z / 10f);
+                }
+            }
+            for (int ring = 0; ring < ringCount; ring++)
+            {
+                int rPrev = PrevRing(ring), rNext = NextRing(ring);
+                for (int j = 0; j < vx; j++)
+                {
+                    int jPrev = Mathf.Max(0, j - 1), jNext = Mathf.Min(vx - 1, j + 1);
+                    Vector3 along = verts[rNext * vx + j] - verts[rPrev * vx + j];
+                    Vector3 across = verts[ring * vx + jNext] - verts[ring * vx + jPrev];
+                    Vector3 normal = along.Cross(across);
+                    if (normal.Y < 0f) normal = -normal;
+                    normals[ring * vx + j] = normal.LengthSquared() > 1e-10f ? normal.Normalized() : Vector3.Up;
+                }
+            }
+            var indices = new int[(ringCount - 1) * (vx - 1) * 6];
+            int ptr = 0;
+            for (int ring = 0; ring < ringCount - 1; ring++)
+            {
+                for (int j = 0; j < vx - 1; j++)
+                {
+                    int a = ring * vx + j;
+                    int b = (ring + 1) * vx + j;
+                    int d = a + 1;
+                    int c = b + 1;
+                    indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = d;
+                    indices[ptr++] = b; indices[ptr++] = c; indices[ptr++] = d;
+                }
+            }
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.Color] = colors;
+            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.Index] = indices;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            var mi = new MeshInstance3D
+            {
+                Name = side < 0 ? "RoadsideTerrainLeft" : "RoadsideTerrainRight",
+                Mesh = mesh,
+                MaterialOverride = _terrainMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(mi);
+        }
+    }
+
+    private float TerrainRiseAt(int idx, Vector3 p, float dist, bool flat, ThemeStyle st)
+    {
+        float detail = st.TerrainDetail;
+        const float planeY = -7.5f;
+        float s = Route.WrapS(idx * Route.Ds);
+        float f = Mathf.Clamp((dist - 3.2f) / 92.8f, 0f, 1f);
+        float ease = f * f * (3f - 2f * f);
+        // 路肩外侧先保持平顺，再缓慢下沉到远景地面，形成开阔山谷而不是高墙。
+        float drop = planeY + 0.06f - p.Y;
+        float envelope = Mathf.Sin(f * Mathf.Pi);
+        float envelope2 = envelope * envelope;
+        float noise = Mathf.Sin(p.X * 0.013f + p.Z * 0.007f) * 0.52f
+                      + Mathf.Sin(p.Z * 0.021f - p.X * 0.004f) * 0.31f
+                      + Mathf.Sin((p.X + p.Z) * 0.043f) * 0.17f;
+        float rollAmp = flat ? 0.32f : 1.85f * detail;
+        float rise = drop * ease + envelope2 * noise * rollAmp;
+
+        // 赤漠路侧：在 96m 地形带内叠加顺路起伏的沙丘脊，让赛道两侧近景就是连绵沙丘而非平地。
+        if (st.Theme == TrackTheme.Dune)
+        {
+            float dEnv = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((dist - 9f) / 22f, 0f, 1f))
+                         * Mathf.SmoothStep(0f, 1f, Mathf.Clamp((93f - dist) / 26f, 0f, 1f));
+            float phase = s * 0.052f + p.X * 0.0038f + p.Z * 0.0031f;
+            float ridgeA = 0.5f + 0.5f * Mathf.Sin(phase);
+            float ridgeB = 0.5f + 0.5f * Mathf.Sin(phase * 2.17f + 1.4f + dist * 0.03f);
+            rise += dEnv * (Mathf.Pow(ridgeA, 1.7f) * 5.4f + ridgeB * ridgeB * 1.5f) * (0.88f + 0.24f * detail);
+            if (dist > 14f && dist < 96f)
+            {
+                RouteSample smp = Route.Samples[Mathf.Clamp(idx, 0, Route.Samples.Length - 1)];
+                int side = (p - smp.Pos).Dot(smp.Right) >= 0f ? 1 : -1;
+                rise += MidgroundKit.DuneOverlayRise(Route, s, side, dist, p);
+            }
+        }
+
+        // 起点看台范围保持平整，防止观众席和广告柱悬空；出看台后自然过渡。
+        float standAlong = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((s - 22f) / 10f, 0f, 1f))
+                           * Mathf.SmoothStep(0f, 1f, Mathf.Clamp((97f - s) / 12f, 0f, 1f));
+        if (standAlong > 0.001f)
+        {
+            float wide = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((dist - 13f) / 18f, 0f, 1f));
+            rise *= Mathf.Lerp(1f, wide, standAlong);
+        }
+        return rise;
+    }
+
+    private static string GroundTextureId(TrackTheme theme) => theme switch
+    {
+        TrackTheme.Alpine => "snow_02",
+        TrackTheme.Redwood => "forest_ground_04",
+        TrackTheme.Dune => "red_sand",
+        _ => "clean_asphalt",
+    };
+
+    private static ImageTexture? LoadGroundTexture(string fileName)
+    {
+        if (GroundTextureCache.TryGetValue(fileName, out var cached)) return cached;
+        string path = RuntimeAssets.Resolve($"res://assets/nature/ground_tex/{fileName}");
+        ImageTexture? texture = null;
+        if (FileAccess.FileExists(path))
+        {
+            byte[] bytes = FileAccess.GetFileAsBytes(path);
+            if (bytes != null && bytes.Length > 0)
+            {
+                var img = new Image();
+                if (img.LoadJpgFromBuffer(bytes) == Error.Ok)
+                {
+                    img.GenerateMipmaps();
+                    texture = ImageTexture.CreateFromImage(img);
+                }
+            }
+        }
+        GroundTextureCache[fileName] = texture;
+        return texture;
+    }
+
+    private static void ApplyGroundTexture(StandardMaterial3D material, string textureId)
+    {
+        var diff = LoadGroundTexture($"{textureId}_diff_2k.jpg");
+        var nor = LoadGroundTexture($"{textureId}_nor_gl_2k.jpg");
+        if (diff != null) material.AlbedoTexture = diff;
+        if (nor != null)
+        {
+            material.NormalEnabled = true;
+            material.NormalTexture = nor;
+            material.NormalScale = 1.55f;
+        }
+    }
+
+    private static StandardMaterial3D TexturedGroundMaterial(string textureId, float roughness, float metallic)
+    {
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = Colors.White,
+            Roughness = roughness,
+            Metallic = metallic,
+            VertexColorUseAsAlbedo = true,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        };
+        ApplyGroundTexture(mat, textureId);
+        return mat;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 背景山系 / 远景都会                                                   */
+    /* ------------------------------------------------------------------ */
+
+    private void BuildBackdrop()
+    {
+        Aabb bounds = RouteBounds();
+        Vector3 center = bounds.Position + bounds.Size * 0.5f;
+        float extent = Mathf.Max(bounds.Size.X, bounds.Size.Z) * 0.5f;
+        var towers = new MeshBatch();
+        var warm = new MeshBatch();
+        var cool = new MeshBatch();
+        var neonA = new MeshBatch();
+        var neonB = new MeshBatch();
+        var rng = new System.Random(Def.Seed + 991);
+
+        void SkylineRing(TrackTheme theme, int count, float baseY)
+        {
+            HighPolyCityTowerKit.Warmup(false);
+            int placed = 0;
+            for (int attempt = 0; attempt < count * 3 && placed < count; attempt++)
+            {
+                float ang = Tau * (placed + (float)rng.NextDouble() * 0.7f) / count;
+                float radius = extent * (1.05f + (float)rng.NextDouble() * 0.48f);
+                Vector3 pos = new(center.X + Mathf.Cos(ang) * radius, baseY, center.Z + Mathf.Sin(ang) * radius);
+                if (MinRouteDistXZ(pos) < Route.HalfWidth + 55f) continue;
+                float h = 110f + (float)rng.NextDouble() * 260f + (placed % 9 == 0 ? 115f : 0f);
+                float w = 28f + (float)rng.NextDouble() * 34f;
+                float d = 24f + (float)rng.NextDouble() * 30f;
+                float yaw = (float)rng.NextDouble() * Tau;
+                string profile = HighPolyCityTowerKit.Profiles[(placed + (theme == TrackTheme.City ? 3 : 0)) % HighPolyCityTowerKit.ProfileCount];
+                MeshInstance3D? inst = HighPolyCityTowerKit.CreateTower(profile, false, pos, w, h, d, yaw, this, false);
+                if (inst == null) continue;
+                inst.VisibilityRangeEnd = 2800f;
+                inst.VisibilityRangeEndMargin = 120f;
+                inst.ExtraCullMargin = 80f;
+                placed++;
+            }
+            GD.Print($"[RaceWorld] skyline high-poly theme={theme} requested={count} placed={placed} farMinTris={HighPolyCityTowerKit.PrototypeTriangles("low", false)}");
+        }
+
+        if (Def.IsEndless)
+        {
+            // 无尽模式：每种地貌均为真实 DEM 高模山系 + 都会天际线，不设任何圆锥山回退。
+            DemMountainKit.PlaceRing(
+                this, "AlpineDemRange", center, extent, rng, MinRouteDistXZ,
+                12, -10f, 380f, 760f, 0f, Tau, 1.06f, 1.40f, 1, null, GameData.Style(TrackTheme.Alpine));
+            DemMountainKit.PlaceRing(
+                this, "RedwoodDemRange", center, extent, rng, MinRouteDistXZ,
+                10, -14f, 170f, 420f, 0f, Tau, 1.08f, 1.46f, 2, null, GameData.Style(TrackTheme.Redwood));
+            DemMountainKit.PlaceRing(
+                this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
+                10, -18f, 160f, 410f, 0f, Tau, 1.10f, 1.52f, 1, null, GameData.Style(TrackTheme.Dune));
+            SkylineRing(TrackTheme.City, 38, -6f);
+        }
+        else if (Def.Theme == TrackTheme.City)
+        {
+            SkylineRing(TrackTheme.City, 118, -6f);
+        }
+        else if (Def.Theme == TrackTheme.Alpine)
+        {
+            // 天脊高原：Matterhorn / Eiger / Dolomites / Mont Blanc 真实 DEM 山系环绕。
+            DemMountainKit.PlaceRing(
+                this, "AlpineDemRange", center, extent, rng, MinRouteDistXZ,
+                26, -12f, 620f, 1280f, 0f, Tau, 1.0f, 1.42f, 0, null, GameData.Style(TrackTheme.Alpine));
+        }
+        else if (Def.Theme == TrackTheme.Redwood)
+        {
+            DemMountainKit.PlaceRing(
+                this, "RedwoodDemRange", center, extent, rng, MinRouteDistXZ,
+                30, -14f, 230f, 540f, 0f, Tau, 1.03f, 1.48f, 2, null, GameData.Style(TrackTheme.Redwood));
+        }
+        else if (Def.Theme == TrackTheme.Dune)
+        {
+            DemMountainKit.PlaceRing(
+                this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
+                30, -18f, 220f, 520f, 0f, Tau, 1.04f, 1.54f, 1, null, GameData.Style(TrackTheme.Dune));
+        }
+
+        towers.Commit(this, "DistantSkyline", MeshBatch.VertexColorMaterial(0.46f, 0.2f), false);
+        var st0 = GameData.Style(TrackTheme.City);
+        warm.Commit(this, "DistantWindowsWarm", MeshBatch.EmissiveMaterial(st0.WindowWarm, 1.95f), false);
+        cool.Commit(this, "DistantWindowsCool", MeshBatch.EmissiveMaterial(st0.WindowCool, 2.25f), false);
+        neonA.Commit(this, "DistantNeonCyan", MeshBatch.EmissiveMaterial(st0.AccentA, 3.5f), false);
+        neonB.Commit(this, "DistantNeonPink", MeshBatch.EmissiveMaterial(st0.AccentB, 3.8f), false);
+        GD.Print($"[RaceWorld] backdrop track={Def.Id} demMountains={DemMountainKit.LastPlacedCount} " +
+                 $"demTriangles={DemMountainKit.LastPlacedTriangles:N0} demVariants={DemMountainKit.LoadedCount}");
+    }
+
+    private void BuildTunnels()
+    {
+        Tunnels = TunnelKit.BuildAll(this, Route, Def, CurrentStyle, StyleAt);
+    }
+
+    private void BuildJumpRamps()
+    {
+        JumpRamps = JumpRampKit.PlanAll(Route, Def);
+        // 隧道壳体与警示翼墙占用整幅路宽，飞坡必须远离洞门与洞身。
+        JumpRamps.RemoveAll(r =>
+        {
+            float end = r.S + r.Length + 48f;
+            for (int i = 0; i < Tunnels.Count; i++)
+            {
+                TunnelInfo t = Tunnels[i];
+                if (r.S >= t.S0 - 45f && r.S <= t.S1 + 55f) return true;
+                if (end >= t.S0 - 25f && r.S <= t.S1 + 25f) return true;
+            }
+            return false;
+        });
+        JumpRampKit.BuildAll(this, Route, Def, StyleAt(0f), JumpRamps);
+        GD.Print($"[RaceWorld] jump ramps track={Def.Id} playable={JumpRamps.Count} " +
+                 $"tris={JumpRampKit.LastBuiltTriangles:N0} min={JumpRampKit.LastBuiltMinTriangles:N0} " +
+                 $"max={JumpRampKit.LastBuiltMaxTriangles:N0}");
+    }
+
+    public TunnelInfo? TunnelAt(float s)
+    {
+        float wrapped = Route.WrapS(s);
+        for (int i = 0; i < Tunnels.Count; i++)
+        {
+            TunnelInfo tunnel = Tunnels[i];
+            if (wrapped >= tunnel.S0 && wrapped <= tunnel.S1) return tunnel;
+        }
+        return null;
+    }
+
+    public bool IsInsideTunnel(float s) => TunnelAt(s) != null;
+
+    /* ------------------------------------------------------------------ */
+    /* 地貌与都会景观                                                       */
+    /* ------------------------------------------------------------------ */
+
+    private void BuildScenery()
+    {
+        if (Def.IsEndless)
+        {
+            for (int z = 0; z < Route.ZoneThemes.Length; z++)
+            {
+                float s0 = z * Route.BlockLength + 16f;
+                float s1 = (z + 1) * Route.BlockLength - 16f;
+                BuildThemeScenery(Route.ZoneThemes[z], s0, s1, z);
+            }
+        }
+        else
+        {
+            BuildThemeScenery(Def.Theme, 20f, Route.Length - 20f, 0);
+        }
+    }
+
+    private void BuildThemeScenery(TrackTheme theme, float s0, float s1, int zone)
+    {
+        switch (theme)
+        {
+            case TrackTheme.Alpine: BuildAlpine(s0, s1, zone); break;
+            case TrackTheme.Redwood: BuildRedwood(s0, s1, zone); break;
+            case TrackTheme.Dune: BuildDune(s0, s1, zone); break;
+            case TrackTheme.City: BuildCity(s0, s1, zone); break;
+        }
+    }
+
+    private readonly List<Vector3> _coarse = new();
+    private readonly Dictionary<(int, int), List<Vector3>> _coarseGrid = new();
+    private const float CoarseCell = 80f;
+    private void EnsureCoarse()
+    {
+        if (_coarse.Count > 0) return;
+        _coarseGrid.Clear();
+        int step = Mathf.Max(2, Route.Samples.Length / 2600);
+        for (int i = 0; i < Route.Samples.Length; i += step)
+        {
+            Vector3 p = Route.Samples[i].Pos;
+            _coarse.Add(p);
+            var key = ((int)MathF.Floor(p.X / CoarseCell), (int)MathF.Floor(p.Z / CoarseCell));
+            if (!_coarseGrid.TryGetValue(key, out var bucket))
+                _coarseGrid[key] = bucket = new List<Vector3>();
+            bucket.Add(p);
+        }
+    }
+
+    private float MinRouteDistXZ(Vector3 p)
+    {
+        EnsureCoarse();
+        float best = float.MaxValue;
+        int cx = (int)MathF.Floor(p.X / CoarseCell);
+        int cz = (int)MathF.Floor(p.Z / CoarseCell);
+        // 5×5 邻域覆盖 ≥80m，足以精确判定路侧净空/沙丘贴路掩膜；更远才回退全量搜索。
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dz = -2; dz <= 2; dz++)
+        {
+            if (!_coarseGrid.TryGetValue((cx + dx, cz + dz), out var bucket)) continue;
+            foreach (var q in bucket)
+            {
+                float ddx = q.X - p.X, ddz = q.Z - p.Z;
+                float d = ddx * ddx + ddz * ddz;
+                if (d < best) best = d;
+            }
+        }
+        if (best <= 72f * 72f) return MathF.Sqrt(best);
+        best = float.MaxValue;
+        foreach (var q in _coarse)
+        {
+            float dx = q.X - p.X, dz = q.Z - p.Z;
+            float d = dx * dx + dz * dz;
+            if (d < best) best = d;
+        }
+        return MathF.Sqrt(best);
+    }
+
+    private Vector3 RoadPoint(float s, float lateral, float up = 0f)
+    {
+        s = Route.WrapS(s);
+        int idx = Mathf.Clamp(Mathf.RoundToInt(s / Route.Ds), 0, Route.Samples.Length - 1);
+        var smp = Route.Samples[idx];
+        return smp.Pos + smp.Right * lateral + Vector3.Up * up;
+    }
+
+    private Vector3 RoadTangent(float s)
+    {
+        s = Route.WrapS(s);
+        int idx = Mathf.Clamp(Mathf.RoundToInt(s / Route.Ds), 0, Route.Samples.Length - 1);
+        return Route.Samples[idx].Tan;
+    }
+
+    private Vector3 RoadRight(float s)
+    {
+        s = Route.WrapS(s);
+        int idx = Mathf.Clamp(Mathf.RoundToInt(s / Route.Ds), 0, Route.Samples.Length - 1);
+        return Route.Samples[idx].Right;
+    }
+
+    private void BuildAlpine(float s0, float s1, int zone)
+    {
+        // 全量真实扫描植被：冷杉幼树 43 万面、冷杉 153 万面、松树 39.8 万面。
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+            Def.IsEndless ? 64 : 620, new Vector3(10f, 15.5f, 10f), zone, 12f, 0f, false, 400f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fir_sapling/fir_sapling_1k.gltf",
+            Def.IsEndless ? 120 : 2400, new Vector3(6.8f, 11f, 6.8f), zone, 6.2f, 0f, false, 360f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/pine_sapling_small/pine_sapling_small_1k.gltf",
+            Def.IsEndless ? 90 : 1600, new Vector3(5.8f, 9f, 5.8f), zone, 5.6f, 0f, false, 360f, false);
+        // 高密度地被与灌木，打破"空草地 + 贴纸树"的廉价感。
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fern_02/fern_02_2k.gltf",
+            Def.IsEndless ? 260 : 2800, new Vector3(2.2f, 1.05f, 2.2f), zone, 3.45f, 0f, false, 340f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
+            Def.IsEndless ? 200 : 1600, new Vector3(2.8f, 1.7f, 2.8f), zone, 3.7f, 0.1f, false, 360f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_02/shrub_02_2k.gltf",
+            Def.IsEndless ? 170 : 1100, new Vector3(2.35f, 1.45f, 2.35f), zone, 3.7f, 0.1f, false, 330f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf",
+            Def.IsEndless ? 300 : 3600, new Vector3(1.5f, 0.68f, 1.5f), zone, 3.4f, 0f, false, 310f, false);
+    }
+
+    private void BuildRedwood(float s0, float s1, int zone)
+    {
+        // 真实阔叶巨冠树 + 15-22m 冷杉混交林，配合蕨类/灌木/花草形成林下层次。
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/island_tree_02/island_tree_02_1k.gltf",
+            Def.IsEndless ? 34 : 330, new Vector3(12f, 10.5f, 12f), zone, 9.5f, 0f, true, 320f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+            Def.IsEndless ? 44 : 340, new Vector3(9.5f, 22f, 9.5f), zone, 8.5f, 0f, true, 400f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fern_02/fern_02_2k.gltf",
+            Def.IsEndless ? 320 : 2900, new Vector3(2.25f, 1.12f, 2.25f), zone, 3.45f, 0f, false, 340f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_02/shrub_02_2k.gltf",
+            Def.IsEndless ? 260 : 2000, new Vector3(2.5f, 1.55f, 2.5f), zone, 3.7f, 0.1f, false, 340f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/nettle_plant/nettle_plant_2k.gltf",
+            Def.IsEndless ? 200 : 1250, new Vector3(1.6f, 1.05f, 1.6f), zone, 3.45f, 0.08f, false, 300f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/flower_ursinia/flower_ursinia_2k.gltf",
+            Def.IsEndless ? 180 : 1350, new Vector3(0.78f, 0.55f, 0.78f), zone, 3.4f, 0f, false, 300f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf",
+            Def.IsEndless ? 300 : 3300, new Vector3(1.55f, 0.72f, 1.55f), zone, 3.4f, 0f, false, 310f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf",
+            Def.IsEndless ? 8 : 16, new Vector3(4.2f, 3f, 4.2f), zone, 24f, 6f, false, 520f, false);
+    }
+
+    private void BuildDune(float s0, float s1, int zone)
+    {
+        // 赛道两侧 96m 外的高低沙丘脊带：与路侧地形材质共用，远景不再是平地 + 孤山。
+        BuildDuneHills(s0, s1, zone);
+        // 真实扫描箭袋树、纳米夸兰悬崖、多肉与灌木，全线均匀铺设并延长可见距离。
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            Def.IsEndless ? 8 : 24, new Vector3(26f, 18f, 26f), zone, 34f, 12f, false, 1100f, false);
+        if (!Def.IsEndless)
+        {
+            PlacePolyHavenNearStations(18f, Mathf.Min(168f, s1), "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+                6, new Vector3(25f, 17f, 25f), zone, 29f, 11f, false, 900f, false, false);
+        }
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/quiver_tree_02/quiver_tree_02_2k.gltf",
+            Def.IsEndless ? 30 : 88, new Vector3(5.2f, 6.4f, 5.2f), zone, 11.5f, 0f, true, 430f, false, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/quiver_tree_01/quiver_tree_01_2k.gltf",
+            Def.IsEndless ? 26 : 68, new Vector3(4.6f, 4.8f, 4.6f), zone, 11.5f, 0f, true, 410f, false, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
+            Def.IsEndless ? 360 : 2300, new Vector3(1.8f, 1.35f, 1.8f), zone, 3.55f, 0f, false, 320f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf",
+            Def.IsEndless ? 380 : 2300, new Vector3(2.25f, 1.25f, 2.25f), zone, 3.5f, 0.1f, false, 340f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_03/shrub_03_1k.gltf",
+            Def.IsEndless ? 340 : 2100, new Vector3(2f, 1.05f, 2f), zone, 3.5f, 0f, false, 320f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf",
+            Def.IsEndless ? 10 : 28, new Vector3(5f, 3.2f, 5f), zone, 24f, 5f, false, 560f, false);
+    }
+
+    /// <summary>赤漠外围沙丘脊带：沿赛道两侧延伸的高程网格，与近景地形带无缝衔接。</summary>
+    private void BuildDuneHills(float s0, float s1, int zone)
+    {
+        if (s1 - s0 < 120f) return;
+        // 无尽模式蛇形排距约 90m，520m 外围沙丘必然压到相邻路段；只在经典赤漠环线构建。
+        if (Def.IsEndless) return;
+        var st = GameData.Style(TrackTheme.Dune);
+        const int step = 4;
+        float halfW = Route.HalfWidth;
+        float[] lats = { 96f, 108f, 122f, 140f, 162f, 188f, 218f, 252f, 292f, 338f, 390f, 450f, 520f };
+        int vx = lats.Length;
+        int rings = Mathf.Max(2, Mathf.CeilToInt((s1 - s0) / (Route.Ds * step)) + 1);
+        Color sandTint = new Color("#e8ad83");
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var verts = new Vector3[rings * vx];
+            var normals = new Vector3[rings * vx];
+            var colors = new Color[rings * vx];
+            var uvs = new Vector2[rings * vx];
+            for (int ring = 0; ring < rings; ring++)
+            {
+                float s = s0 + (s1 - s0) * ring / (rings - 1);
+                float alongS = Route.WrapS(s);
+                for (int j = 0; j < vx; j++)
+                {
+                    float latBeyond = lats[j];
+                    float u = (latBeyond - lats[0]) / (lats[vx - 1] - lats[0]);
+                    Vector3 p = RoadPoint(alongS, side * (halfW + latBeyond));
+                    float env = Mathf.Sin(Mathf.Pow(u, 0.82f) * Mathf.Pi);
+                    env = Mathf.Pow(Mathf.Clamp(env, 0f, 1f), 1.12f);
+                    float phase = alongS * 0.0115f + side * 0.55f + u * 2.1f;
+                    float ridgeA = 0.5f + 0.5f * Mathf.Sin(phase + Mathf.Sin(p.X * 0.0045f + p.Z * 0.0039f) * 1.8f);
+                    float ridgeB = 0.5f + 0.5f * Mathf.Sin(phase * 2.35f + 1.3f + side * 0.9f + u * 1.7f);
+                    float ridgeC = 0.5f + 0.5f * Mathf.Sin(phase * 5.3f + 0.4f + p.X * 0.012f - p.Z * 0.009f);
+                    float crest = Mathf.Pow(ridgeA, 1.65f);
+                    float h = env * (crest * 27f + ridgeB * ridgeB * 8.5f + ridgeC * 2.2f + 2.8f);
+                    if (ring == 0 || ring == rings - 1 || j == 0 || j == vx - 1) h = 0f;
+                    if (h > 0.01f)
+                    {
+                        float roadDist = MinRouteDistXZ(p);
+                        float maskStart = Route.HalfWidth + 14f;
+                        float maskEnd = Route.HalfWidth + 38f;
+                        h *= Mathf.Clamp((roadDist - maskStart) / Mathf.Max(1f, maskEnd - maskStart), 0f, 1f);
+                    }
+                    int vi = ring * vx + j;
+                    verts[vi] = new Vector3(p.X, -7.5f + h, p.Z);
+                    float shade = Mathf.Clamp(h / 30f, 0f, 1f);
+                    colors[vi] = sandTint.Lerp(st.RockColor, (1f - shade) * 0.46f).Lerp(new Color("#ffd3a4"), shade * 0.30f)
+                        .Darkened(0.02f * (1f - shade));
+                    uvs[vi] = new Vector2(p.X / 10f, p.Z / 10f);
+                }
+            }
+            for (int ring = 0; ring < rings; ring++)
+            {
+                int rPrev = Mathf.Max(0, ring - 1), rNext = Mathf.Min(rings - 1, ring + 1);
+                for (int j = 0; j < vx; j++)
+                {
+                    int jPrev = Mathf.Max(0, j - 1), jNext = Mathf.Min(vx - 1, j + 1);
+                    Vector3 along = verts[rNext * vx + j] - verts[rPrev * vx + j];
+                    Vector3 across = verts[ring * vx + jNext] - verts[ring * vx + jPrev];
+                    Vector3 normal = along.Cross(across);
+                    if (normal.Y < 0f) normal = -normal;
+                    normals[ring * vx + j] = normal.LengthSquared() > 1e-10f ? normal.Normalized() : Vector3.Up;
+                }
+            }
+            var indices = new int[(rings - 1) * (vx - 1) * 6];
+            int ptr = 0;
+            for (int ring = 0; ring < rings - 1; ring++)
+            {
+                for (int j = 0; j < vx - 1; j++)
+                {
+                    int a = ring * vx + j, b = (ring + 1) * vx + j, d = a + 1, c = b + 1;
+                    indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = d;
+                    indices[ptr++] = b; indices[ptr++] = c; indices[ptr++] = d;
+                }
+            }
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.Color] = colors;
+            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.Index] = indices;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            var mi = new MeshInstance3D
+            {
+                Name = side < 0 ? $"DuneHillsLeft_{zone}" : $"DuneHillsRight_{zone}",
+                Mesh = mesh,
+                MaterialOverride = _terrainMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(mi);
+        }
+        GD.Print($"[RaceWorld] dune hills zone={zone} span={s1 - s0:0}m tris={(rings - 1) * (vx - 1) * 4} peak=~35m");
+    }
+
+    private void BuildCity(float s0, float s1, int zone)
+    {
+        var rng = new System.Random(Def.Seed + 400 + zone * 53);
+        var st = GameData.Style(TrackTheme.City);
+        var city = new CityTowerKit.Batches();
+        HighPolyCityTowerKit.Warmup(false);
+        HighPolyCityTowerKit.SetFacadeLighting(st.Night ? 0.68f : 0.42f, st.Night ? 2.15f : 1.15f, st.Night ? 3.05f : 1.65f);
+        float len = s1 - s0;
+        int towers = Def.IsEndless ? Mathf.Clamp((int)(len / 42f), 46, 76) : Mathf.Clamp((int)(len / 72f), 300, 440);
+        int placed = 0;
+        int nearPlaced = 0;
+        int farPlaced = 0;
+        for (int attempt = 0; attempt < towers * 4 && placed < towers; attempt++)
+        {
+            float s = s0 + (float)rng.NextDouble() * len;
+            int side = rng.NextDouble() > 0.5 ? 1 : -1;
+            float latDist = 36f + (float)rng.NextDouble() * 86f;
+            float lat = side * (Route.HalfWidth + latDist);
+            Vector3 pos = RoadPoint(s, lat);
+            if (MinRouteDistXZ(pos) < Route.HalfWidth + 24f) continue;
+            int idx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s) / Route.Ds), 0, Route.Samples.Length - 1);
+            pos.Y = pos.Y - 0.06f + TerrainRiseAt(idx, pos, latDist, true, st);
+            float w = 14f + (float)rng.NextDouble() * 15f;
+            float d = 12.5f + (float)rng.NextDouble() * 12.5f;
+            float h = 34f + (float)rng.NextDouble() * (rng.NextDouble() > 0.72 ? 150f : 82f);
+            float yaw = Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z) + ((float)rng.NextDouble() - 0.5f) * 0.28f;
+            bool near = latDist <= 50f;
+            string profile = HighPolyCityTowerKit.Profiles[placed % HighPolyCityTowerKit.ProfileCount];
+            MeshInstance3D? inst = HighPolyCityTowerKit.CreateTower(profile, near, pos, w, h, d, yaw, this, near);
+            if (inst == null) continue;
+            inst.VisibilityRangeEnd = near ? 720f : 2800f;
+            inst.VisibilityRangeEndMargin = near ? 96f : 120f;
+            inst.ExtraCullMargin = near ? 48f : 80f;
+            if (near) nearPlaced++; else farPlaced++;
+            placed++;
+        }
+
+        // 街灯与道路设施：每约 56m 一对，灯头用冷色发光。
+        for (float s = s0 + 20f; s < s1; s += 56f)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 basePos = RoadPoint(s + side * 10f, side * (Route.HalfWidth + 4.2f));
+                Vector3 right = RoadRight(s);
+                Vector3 inward = -right * side;
+                float yaw = Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z);
+                city.Furniture.Cylinder(basePos, 0.14f, 0.08f, 7.2f, 7, new Color("#1d2432"), 0f, false);
+                city.Furniture.Box(basePos + Vector3.Up * 7.05f + inward * 1.15f, new Vector3(2.6f, 0.14f, 0.16f), new Color("#1d2432"), yaw);
+                city.Cool.Box(basePos + Vector3.Up * 6.94f + inward * 2.1f, new Vector3(0.7f, 0.12f, 0.42f), Colors.White, yaw);
+            }
+        }
+        city.Commit(this, zone, st);
+        GD.Print($"[RaceWorld] city high-poly zone={zone} placed={placed} near={nearPlaced} far={farPlaced} " +
+                 $"nearTarget={HighPolyCityTowerKit.NearTargetTriangles} farTarget={HighPolyCityTowerKit.FarTargetTriangles}");
+
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/street_lamp_02/street_lamp_02_1k.gltf", Def.IsEndless ? 24 : 72, new Vector3(1f, 8.2f, 1f), zone, 7.2f, 0.12f, useFixedHeight: true);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/planter_box_02/planter_box_02_1k.gltf", Def.IsEndless ? 28 : 96, new Vector3(2.3f, 1.1f, 1.1f), zone, 5.6f, 0.28f);
+        // 近景品牌招牌（真实发光字，增强都会纵深）。
+        string[] brands = { "NOVA", "APEX", "NEXUS", "夜行", "DRIFT", "KAIDO", "HYPER", "虹光" };
+        int signCount = Def.IsEndless ? 8 : 22;
+        for (int i = 0; i < signCount; i++)
+        {
+            float s = Mathf.Lerp(s0 + 55f, s1 - 55f, (i + 0.35f) / signCount);
+            int side = i % 2 == 0 ? 1 : -1;
+            Vector3 tan = RoadTangent(s);
+            Vector3 right = RoadRight(s);
+            float yaw = Mathf.Atan2(-tan.X, -tan.Z);
+            float latDist = 11.5f + (i % 3) * 1.8f;
+            Vector3 ground = RoadPoint(s, side * (Route.HalfWidth + latDist));
+            int sampleIdx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s) / Route.Ds), 0, Route.Samples.Length - 1);
+            ground.Y = ground.Y - 0.06f + TerrainRiseAt(sampleIdx, ground, latDist, true, st);
+            float signH = 6.8f + (i % 4) * 1.7f;
+            Vector3 p = ground + Vector3.Up * signH;
+            float yawBeam = Mathf.Atan2(tan.X, tan.Z);
+            // 从地面落到招牌的钢柱与横梁，不再出现悬空发光条。
+            city.Furniture.Box(ground + right * side * 0.35f + Vector3.Up * (signH * 0.48f),
+                new Vector3(0.24f, signH, 0.24f), new Color("#283247"), yawBeam);
+            city.Furniture.Box(p - Vector3.Up * 1.05f, new Vector3(4.8f, 0.18f, 0.28f), new Color("#263147"), yaw);
+            city.Body.Box(p, new Vector3(4.5f, 1.85f, 0.26f), new Color("#101728"), yaw);
+            var edge = i % 2 == 0 ? city.NeonA : city.NeonB;
+            edge.Box(p + Vector3.Up * 0.96f, new Vector3(4.65f, 0.08f, 0.12f), Colors.White, yaw);
+            edge.Box(p - Vector3.Up * 0.96f, new Vector3(4.65f, 0.08f, 0.12f), Colors.White, yaw);
+            var label = new Label3D
+            {
+                Text = brands[i % brands.Length],
+                Font = LabelFont,
+                FontSize = 110,
+                PixelSize = 0.0145f,
+                Modulate = i % 2 == 0 ? st.AccentA : st.AccentB,
+                OutlineSize = 16,
+                OutlineModulate = new Color(0.02f, 0.02f, 0.05f, 0.9f),
+                Position = p - tan * 0.17f,
+                Rotation = new Vector3(0f, yaw, 0f),
+            };
+            AddChild(label);
+        }
+    }
+
+    private static void AddFacadeWindow(MeshBatch batch, Vector3 center, Vector3 axis, Vector3 normal, float width, float height, float yaw)
+    {
+        Vector3 a = center - axis * (width * 0.5f) - Vector3.Up * (height * 0.5f);
+        Vector3 b = center + axis * (width * 0.5f) - Vector3.Up * (height * 0.5f);
+        Vector3 c = center + axis * (width * 0.5f) + Vector3.Up * (height * 0.5f);
+        Vector3 d = center - axis * (width * 0.5f) + Vector3.Up * (height * 0.5f);
+        batch.Quad(a, b, c, d, Colors.White, normal);
+    }
+
+    private void PlacePolyHavenNearStations(float s0, float s1, string resPath, int count, Vector3 targetSize, int zone,
+        float minClearance, float extraFromStations = 0f, bool useFixedHeight = false,
+        float visibilityEnd = 0f, bool castShadow = true, bool heroCorridor = true)
+    {
+        var rng = new System.Random(Def.Seed + 700 + zone * 59 + resPath.Length);
+        float span = s1 - s0;
+        int placed = 0;
+        bool flat = Def.Theme == TrackTheme.City || Def.IsEndless;
+        // 起点前后 360m 是玩家对画质的第一印象：把一部分密度集中到发车走廊，
+        // 其余按路线均匀铺开，避免整张图只有发车点孤零零几棵小树。
+        // 起跑走廊只保留少量额外配额，其余全部按弧长分层抖动铺满整条路线，避免“起步很密、后面秃掉”。
+        int heroQuota = heroCorridor ? Mathf.Min(count / 24, 10) : 0;
+        float heroSpan = Mathf.Min(span - 8f, 360f);
+        int regularCount = Mathf.Max(1, count - heroQuota);
+        for (int attempt = 0; attempt < count * 5 && placed < count; attempt++)
+        {
+            float s;
+            if (placed < heroQuota)
+            {
+                float slot = (placed + 0.15f + (float)rng.NextDouble() * 0.7f) / Mathf.Max(1, heroQuota);
+                s = s0 + 10f + slot * Mathf.Max(12f, heroSpan - 10f);
+            }
+            else
+            {
+                int slot = placed - heroQuota;
+                float u = Mathf.Clamp((slot + 0.1f + (float)rng.NextDouble() * 0.8f) / regularCount, 0f, 1f);
+                s = s0 + u * span;
+            }
+            int side = ((placed + (placed >= heroQuota ? rng.Next(2) : 0)) % 2 == 0) ? -1 : 1;
+            float latDist = Mathf.Clamp(minClearance + extraFromStations + (float)rng.NextDouble() * 9f, 3.45f, 62f);
+            float lat = side * (Route.HalfWidth + latDist);
+            Vector3 pos = RoadPoint(s, lat);
+            if (MinRouteDistXZ(pos) < Route.HalfWidth + Mathf.Min(minClearance * 0.72f, latDist - 1.2f)) continue;
+            var inst = RuntimeAssets.InstantiateFitted(resPath, targetSize, useFixedHeight, rng.Next(29));
+            if (inst == null) continue;
+            s = Route.WrapS(s);
+            if (s > 22f && s < 97f && latDist < 21.5f)
+            {
+                latDist = 21.5f + (float)rng.NextDouble() * 3f;
+                lat = side * (Route.HalfWidth + latDist);
+                pos = RoadPoint(s, lat);
+            }
+            int idx = Mathf.Clamp(Mathf.RoundToInt(s / Route.Ds), 0, Route.Samples.Length - 1);
+            ThemeStyle st = StyleAt(s);
+            float groundRise = TerrainRiseAt(idx, pos, latDist, flat, st);
+            float sink = Mathf.Min(0.8f, targetSize.Y * 0.14f);
+            inst.Position = new Vector3(pos.X, pos.Y - 0.06f + groundRise - sink, pos.Z);
+            inst.Rotation = new Vector3(0f, Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z) + (float)rng.NextDouble() * Tau, 0f);
+            ApplyAssetRenderRange(inst, visibilityEnd, castShadow);
+            AddChild(inst);
+            placed++;
+        }
+    }
+
+    private static void ApplyAssetRenderRange(Node node, float visibilityEnd, bool castShadow)
+    {
+        if (node is GeometryInstance3D gi)
+        {
+            gi.CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            if (visibilityEnd > 0f)
+            {
+                gi.VisibilityRangeEnd = Mathf.Max(visibilityEnd, 560f);
+                gi.VisibilityRangeEndMargin = 64f;
+                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                gi.ExtraCullMargin = 32f;
+            }
+        }
+        foreach (Node child in node.GetChildren()) ApplyAssetRenderRange(child, visibilityEnd, castShadow);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 起点门架与检查点                                                     */
+    /* ------------------------------------------------------------------ */
+
+    private static Font LabelFont => AppFonts.Display;
+
+    private void BuildGates()
+    {
+        Gates = CheckpointGateKit.BuildAll(this, Def, Route, CurrentStyle, StyleAt);
+    }
+
+    private void BuildRoadsideDressing()
+    {
+        var gateInfos = new List<CheckpointGateInfo>(Gates.Count);
+        foreach (CheckpointGate gate in Gates) gateInfos.Add(gate.Info);
+        Roadside = RoadsideKit.BuildAll(this, Route, Def, CurrentStyle, gateInfos);
+
+        var grid = new MeshBatch();
+
+        // 起跑格纹带，铺在发车线前方路面。
+        for (int row = 0; row < 2; row++)
+        {
+            const int cells = 24;
+            for (int c = 0; c < cells; c++)
+            {
+                float lat = Mathf.Lerp(-(Route.HalfWidth - 0.35f), Route.HalfWidth - 0.35f, (c + 0.5f) / cells);
+                float s = 3.55f + row * 0.66f;
+                Vector3 p = RoadPoint(s, lat, 0.065f);
+                float yaw = Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z);
+                Color col = ((c + row) % 2 == 0) ? new Color("#f1f2ee") : new Color("#080b11");
+                grid.Box(p, new Vector3((Route.HalfWidth * 2f - 0.65f) / cells, 0.025f, 0.64f), col, yaw);
+            }
+        }
+        grid.Commit(this, "StartGridChecker", MeshBatch.VertexColorMaterial(0.5f), false);
+    }
+
+    private Aabb RouteBounds()
+    {
+        Vector3 min = Route.Samples[0].Pos, max = min;
+        foreach (var s in Route.Samples)
+        {
+            min = min.Min(s.Pos);
+            max = max.Max(s.Pos);
+        }
+        return new Aabb(min, max - min);
+    }
+
+    private static float Hash01(int v)
+    {
+        unchecked
+        {
+            uint x = (uint)v * 747796405u + 2891336453u;
+            x = ((x >> ((int)(x >> 28) + 4)) ^ x) * 277803737u;
+            x = (x >> 22) ^ x;
+            return (x & 0xFFFFFFu) / 16777215f;
+        }
+    }
+}
