@@ -1,0 +1,17 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+
+[JumpAudit] ===== jump ramp placement / build / flight =====
+[JumpRampKit] built=14 tris=466,172 min=32,010 max=34,902 track=apex-grand theme=Alpine laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK apex-grand planned=14 playable=14 tunnels=2 tris=466,172 minTris=32,010 maxTris=34,902 rampFreeCity=False staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=833m curv=0.0087 slope=0.037 flights=70 launch=70 land=70 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=1.1 guardExcess=0.0 airHigh=[2.02s,143.6m,peak=6.0m,curv=0.0247] airLow=[1.12s,minPeak=1.91m] PASS
+[JumpRampKit] built=14 tris=462,960 min=30,818 max=34,902 track=redwood-rally theme=Redwood laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK redwood-rally planned=14 playable=14 tunnels=1 tris=462,960 minTris=30,818 maxTris=34,902 rampFreeCity=False staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=1435m curv=0.0000 slope=0.023 flights=70 launch=70 land=70 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=1.4 guardExcess=0.0 airHigh=[1.87s,133.2m,peak=5.4m,curv=0.0155] airLow=[1.17s,minPeak=2.09m] PASS
+[JumpRampKit] built=14 tris=473,760 min=31,946 max=35,354 track=dune-canyon theme=Dune laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK dune-canyon planned=14 playable=14 tunnels=1 tris=473,760 minTris=31,946 maxTris=35,354 rampFreeCity=False staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=692m curv=0.0041 slope=0.035 flights=70 launch=70 land=70 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=0.9 guardExcess=0.0 airHigh=[1.72s,122.8m,peak=4.5m,curv=0.0105] airLow=[1.04s,minPeak=1.92m] PASS
+[JumpRampKit] built=0 tris=0 min=0 max=0 track=neon-metropolis theme=City laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK neon-metropolis planned=0 playable=0 tunnels=1 tris=0 minTris=0 maxTris=0 rampFreeCity=True staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=0m curv=0.0000 slope=0.000 flights=0 launch=0 land=0 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=0.0 guardExcess=0.0 airHigh=[0.00s,0.0m,peak=0.0m,curv=0.0000] airLow=[0.00s,minPeak=99.00m] PASS
+[JumpRampKit] built=16 tris=524,828 min=30,818 max=34,902 track=endless-horizon theme=Endless laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK endless-horizon planned=16 playable=16 tunnels=7 tris=524,828 minTris=30,818 maxTris=34,902 rampFreeCity=False staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=1811m curv=0.0023 slope=0.015 flights=80 launch=80 land=80 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=0.7 guardExcess=0.0 airHigh=[1.76s,125.1m,peak=4.8m,curv=0.0047] airLow=[1.18s,minPeak=2.12m] PASS
+[JumpRampKit] built=14 tris=456,676 min=31,946 max=33,862 track=workshop theme=Alpine laneHalfWidth=2.25 laneCenter=±2.80
+[JumpAudit] TRACK workshop planned=14 playable=14 tunnels=2 tris=456,676 minTris=31,946 maxTris=33,862 rampFreeCity=False staticOk=True gates=True fields=True alternate=True tunnelClear=True build=True minGap=1250m curv=0.0036 slope=0.006 flights=70 launch=70 land=70 flightFails=0 nonFinite=0 burst(70%)Fails=0 outsideGuard=0 maxRawLat=0.9 guardExcess=0.0 airHigh=[1.65s,117.4m,peak=4.3m,curv=0.0032] airLow=[1.11s,minPeak=2.04m] PASS
+[JumpAudit] RESULT PASS failures=0
+[ApexSelfTest] exit=0

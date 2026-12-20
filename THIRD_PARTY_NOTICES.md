@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-> **当前交付说明**：`release/godot/` 与 `APEX-OVERFLOW-v1.0-win64.zip` 是 Godot 4.8 Mono 原生桌面版，不包含下列 Three.js / Rapier / Vite 网页运行时。本节保留用于追溯仍在工作区的历史网页工程；原生包实际使用的 Godot、字体、车辆、素材、DEM 与录音见本文件后续各节。
+> **当前交付说明**：`release/godot/` 与 `APEX-OVERFLOW-v1.0-win64.zip` 是 Godot 4.8 Mono 原生桌面版，不包含下列 Three.js / Rapier / Vite 网页运行时。历史网页源码与临时目录已从工作树清理、保留在 Git 历史中；下列提及 `public/`、`src/`、`.collab/` 的条目仅用于历史溯源，当前原生资产统一位于 `engine/ApexOverflow/assets/`。
 
 ## 历史网页工程依赖（不随 Godot 原生包分发）
 
@@ -20,7 +20,7 @@
 ## three.js example model — Ferrari 458 Italia (CC-BY-4.0)
 
 - Asset: 历史网页 `public/models/ferrari.glb`；Godot 原生包使用
-  `native-engine/ApexOverflow/assets/models/ferrari_decoded.glb`（**Ferrari 458 Italia**，
+  `engine/ApexOverflow/assets/models/ferrari_decoded.glb`（**Ferrari 458 Italia**，
   实测 358,788 三角面），作为 `apex-gt` 的完整高模视觉。
 - Author: **vicent091036** (as credited by the three.js project).
 - Upstream file: https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb
@@ -37,8 +37,7 @@
 
 ## Poly Haven — sky HDRIs (CC0-1.0)
 
-The four 1K pure-sky HDRIs in `public/sky/` and their 4K native-engine copies in
-`native-engine/ApexOverflow/assets/sky/` are redistributed under Poly Haven's
+The four 4K Pure Sky HDRIs in `engine/ApexOverflow/assets/sky/` are redistributed under Poly Haven's
 CC0-1.0 dedication (https://polyhaven.com/license):
 `kloofendal_48d_partly_cloudy_puresky_1k.hdr`,
 `kloofendal_overcast_puresky_1k.hdr`, `qwantani_night_puresky_1k.hdr` and
@@ -112,8 +111,9 @@ and authors are retained here and in each asset's `asset.json`.
 - `flower_ursinia` — Jenelle van Heerden, Rico Cilliers — https://polyhaven.com/a/flower_ursinia
 - `flower_gazania` — James Ray Cock, Jenelle van Heerden — https://polyhaven.com/a/flower_gazania
 
-Source files live in `public/models/nature/plants/<id>/` (`<id>_2k.gltf`, `<id>.bin`,
-2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyNatureKit.js`
+Current native copies live under `engine/ApexOverflow/assets/nature/plants/<id>/`.
+Historical web source files lived in `public/models/nature/plants/<id>/` (`<id>_2k.gltf`,
+`<id>.bin`, 2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyNatureKit.js`
 only normalizes scale/pivot, splits already-separated plants into instanced variants,
 prunes sparse seedlings / unflowered growth-stage variants from multi-variant sets
 via `keepVariants`, and upgrades the materials to `MeshStandardMaterial` with
@@ -130,13 +130,14 @@ CC0-1.0 and carry their own `asset.json` metadata in their asset folders.
 ## Poly Haven — native high-poly rocks and outcrops (CC0-1.0)
 
 - **Mountainside** — 153,472 tris, 2K PBR. Authors: Dario Barresi, Rico Cilliers.
-  Source: https://polyhaven.com/a/mountainside — CC0-1.0. Local asset:
-  `public/models/nature/rocks/mountainside/`.
+  Source: https://polyhaven.com/a/mountainside — CC0-1.0. Current native asset:
+  `engine/ApexOverflow/assets/nature/rocks/mountainside/`.
 
 The following 2K glTF + PBR texture sets are redistributed unmodified as geometry
 and textures from Poly Haven under the **CC0-1.0** public-domain dedication
 (https://polyhaven.com/license). Sources and authors are retained here and in each
-asset's `asset.json`; `tools/fetch_polyhaven_rocks.mjs` reproduces the downloads.
+asset's `asset.json`; the historical download helper was retired with the Web workflow
+and remains in Git history.
 
 - `namaqualand_cliff_01` — Jenelle van Heerden, Rico Cilliers — https://polyhaven.com/a/namaqualand_cliff_01
 - `namaqualand_cliff_02` — Dario Barresi, Rico Cilliers — https://polyhaven.com/a/namaqualand_cliff_02
@@ -148,8 +149,9 @@ asset's `asset.json`; `tools/fetch_polyhaven_rocks.mjs` reproduces the downloads
 - `rock_face_01` — Dario Barresi — https://polyhaven.com/a/rock_face_01
 - `rock_face_02` — Dario Barresi, Rico Cilliers — https://polyhaven.com/a/rock_face_02
 
-Source files live in `public/models/nature/rocks/<id>/` (`<id>_2k.gltf`, `<id>.bin`,
-2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyTerrainKit.js`
+Current native copies live under `engine/ApexOverflow/assets/nature/rocks/<id>/`.
+Historical web source files lived in `public/models/nature/rocks/<id>/`
+(`<id>_2k.gltf`, `<id>.bin`, 2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyTerrainKit.js`
 loads the native meshes, normalizes scale/pivot to a 1 m tall base-centered form,
 upgrades materials to `MeshStandardMaterial` with the original PBR textures, and
 instances them in frustum-culled spatial chunks. No decimation or texture
@@ -165,7 +167,7 @@ The following native high-poly GLB models are redistributed under the
 (https://creativecommons.org/licenses/by/4.0/legalcode). Attribution and change
 notices:
 
-- `public/models/vehicles/gr_supra.glb` — **Toyota GR Supra** by **thelightning**
+- `engine/ApexOverflow/assets/models/gr_supra.glb` — **Toyota GR Supra** by **thelightning**
   - Source: https://sketchfab.com/3d-models/toyota-gr-supra-9231f2d5e71a43dd87603dc0b339d99d
   - Objaverse 1.0 mirror path: `glbs/000-033/9231f2d5e71a43dd87603dc0b339d99d.glb`
     (https://objaverse.allenai.org/)
@@ -180,7 +182,7 @@ notices:
     all seven embedded textures are preserved. No decimation is applied: all
     1,443,726 source triangles remain.
 
-- `public/models/vehicles/ranger_raptor.glb` — **Ford Ranger Raptor** by **haraldina**
+- `engine/ApexOverflow/assets/models/ranger_raptor.glb` — **Ford Ranger Raptor** by **haraldina**
   - Source: https://sketchfab.com/3d-models/ford-ranger-raptor-fffd6f07668a467095718c5e062348e2
   - Objaverse 1.0 mirror path: `glbs/000-139/fffd6f07668a467095718c5e062348e2.glb`
     (https://objaverse.allenai.org/)
@@ -196,14 +198,14 @@ notices:
     disabled. Chassis, bed, wheels, rims, brakes, lamps and trim geometry are
     preserved. No decimation is applied: all 983,460 source triangles remain.
 
-- `public/models/vehicles/audi_a90.glb` — **Audi A90** by **Tiaan.Pretorius**
+- `engine/ApexOverflow/assets/models/audi_a90.glb` — **Audi A90** by **Tiaan.Pretorius**
   - Source: https://sketchfab.com/3d-models/audi-a90-3c21f5beb34345bc834227d708e4d830
   - Objaverse 1.0 mirror path: `glbs/000-028/3c21f5beb34345bc834227d708e4d830.glb`
     (https://objaverse.allenai.org/)
   - License: CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/
   - Changes: the redistributed `audi_a90.glb` is the unmodified Objaverse GLB
     (57 meshes, 31 materials, 48 embedded PBR textures, 199,748 triangles). In
-    `src/vehicle/HighPolyCar.js` it is rotated to the game's `-Z` forward axis
+    the historical Web adapter it was rotated to the game's `-Z` forward axis
     (`yaw = π`) and normalized with `bodyScale = { x: 1.026, y: 1.05, z: 1.0 }`
     plus `bodyLiftY = -0.10` so the wheel arches align with the physics rig. The
     four native wheel nodes (`Wheel Fl_13`, `Wheel Fr_12`, `Wheel Rl_14`,
@@ -216,9 +218,9 @@ notices:
     Interior, roll cage, carbon details, lights, brakes, rims and suspension
     geometry are preserved. No decimation is applied: all 199,748 triangles remain.
 
-`src/vehicle/HighPolyCar.js` is the in-project adapter for these three assets;
-it only handles orientation, wheel extraction, physics dimension matching and
-runtime livery materials without altering the original source geometry.
+`engine/ApexOverflow/scripts/VehicleModel.cs` is the current native adapter for
+these assets; it handles orientation, wheel extraction, physics dimension matching
+and runtime livery materials without altering the original source geometry.
 
 ## OpenGameArt — Hyundai i20 WRC (evaluated legacy source, not redistributed)
 
@@ -243,10 +245,9 @@ runtime livery materials without altering the original source geometry.
     derivatives). No decimation is applied to the car geometry: 102,743
     triangles, 8 meshes / 14 primitives, 3 embedded 2K textures.
 
-This source was previously evaluated for `redwood-r5`; its GLB and old livery
-JPEGs are archived outside the build under
-`.collab/highpoly_staging/vehicles/legacy_assets/` and are no longer shipped in
-`public/` or loaded by the vehicle catalog (which now loads `audi_a90.glb`).
+This source was previously evaluated for `redwood-r5`; its GLB, old livery JPEGs
+and temporary evaluation workspace were removed from the current tree and are no
+longer shipped or loaded (the vehicle catalog now loads `audi_a90.glb`).
 
 ## Microsoft Rocketbox / rocketbox-threejs — high-poly crowd avatars (MIT-1.0)
 
@@ -262,17 +263,17 @@ the MIT License (https://github.com/ch-bas/rocketbox-threejs/blob/main/LICENSE).
 - Source repository: https://github.com/ch-bas/rocketbox-threejs
 - Upstream library: https://github.com/microsoft/Microsoft-Rocketbox
 - Live reference demo: https://ch-bas.github.io/rocketbox-threejs/
-- Local licence and credits: `public/models/crowd/LICENSE-ROCKETBOX.md`,
-  `public/models/crowd/CREDITS.md`
-- npm package declared in `package.json`: `rocketbox-threejs@0.1.5` (MIT)
+- Current native licence and credits: `engine/ApexOverflow/assets/crowd/LICENSE-ROCKETBOX.md`,
+  `engine/ApexOverflow/assets/crowd/CREDITS.md`
+- Historical npm package: `rocketbox-threejs@0.1.5` (MIT; Web workflow removed)
 
 Files added:
 
-- `public/models/crowd/<Avatar>.mid.glb` — 12 selected variant files, 1024 px
+- `engine/ApexOverflow/assets/crowd/<Avatar>.mid.glb` — 12 selected variant files, 1024 px
   textures, full source triangle counts (6,434–9,208 triangles per avatar).
-- `public/models/crowd/<Avatar>.low.glb` — the matching 12 simplified LOD
+- `engine/ApexOverflow/assets/crowd/<Avatar>.low.glb` — the matching 12 simplified LOD
   files, 512 px textures, 50–75% of the source triangles retained.
-- `public/models/crowd/animations/rocketbox-anims-{female,male}.glb` — the two
+- `engine/ApexOverflow/assets/crowd/animations/rocketbox-anims-{female,male}.glb` — the two
   shared animation sets used only to bake natural idle/gesture poses at load time.
 
 Selected avatar IDs:
@@ -289,7 +290,7 @@ the `mid` files (their triangle counts match the library's `high` meshes); the
 `low` files are the library's own crowd LODs. The old procedural capsule/sphere
 crowd and Canvas impostor atlas are removed from `src/world/Crowd.js`.
 
-Godot migration note: `native-engine/ApexOverflow/assets/crowd/` contains the
+Godot migration note: `engine/ApexOverflow/assets/crowd/` contains the
 12 corresponding baked-pose crowd GLBs and the two upstream Rocketbox animation
 sets (`rocketbox-anims-{female,male}.glb`) under the same Microsoft Rocketbox /
 rocketbox-threejs MIT terms described above. The Godot project does not play
@@ -297,7 +298,7 @@ these clips at runtime; it uses statically baked poses.
 
 ## Mapzen / AWS Open Data Terrain Tiles — Godot DEM mountains
 
-The Godot 4.8 native migration (`native-engine/ApexOverflow/assets/nature/mountains/`)
+The Godot 4.8 native migration (`engine/ApexOverflow/assets/nature/mountains/`)
 ships four procedurally assembled heightfield mountains (`matterhorn`, `eiger`,
 `dolomites`, `montblanc`), each a 512 × 320 quad grid (327,680 triangles) with
 512 px baked albedo/height textures. They were generated from zoom-13 **Mapzen /
@@ -306,7 +307,7 @@ AWS Open Data Terrain Tiles** in Terrarium encoding:
 - Registry: https://registry.opendata.aws/terrain-tiles/
 - Tile URLs: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
 - Attribution source: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
-- Local provenance: `native-engine/ApexOverflow/assets/nature/mountains/index.json`
+- Local provenance: `engine/ApexOverflow/assets/nature/mountains/index.json`
   and each `<site>/meta.json` (source, attribution URL, 3 × 3 source tile IDs,
   center coordinates, crop pixel origin/size, valley-floor percentile, base /
   summit elevations, height encoding and grid topology).
@@ -317,9 +318,8 @@ valley-floor elevation percentile, clipped by an irregular superellipse apron,
 re-meshed to a regular 512 × 320 heightfield, and shaded into rock/strata/snow
 albedo and uint16 height textures from true slope and curvature. These are
 derived datasets, not the original tiles; the files are used only by the Godot
-migration. The web runtime does not ship or load any DEM terrain (its
-`public/models/nature/mountains/` directory is absent; experiments are archived
-outside the build under `.collab/root_qa/dem_mountains_experiment/`).
+migration. The retired web runtime did not ship or load any DEM terrain, and its
+temporary experiment workspace was removed during repository cleanup.
 
 Required attribution (reproduced from the upstream Tilezen Joerd attribution
 guide for the Terrain Tiles product):
@@ -355,7 +355,7 @@ to all of those providers.
 
 - Source: https://github.com/kS222138/TCA_Weather_System
 - License: MIT
-- Use: `native-engine/ApexOverflow/scripts/WeatherSystem.cs` references only the
+- Use: `engine/ApexOverflow/scripts/WeatherSystem.cs` references only the
   upstream preset decomposition (double-layer cloud cover, cloud speed, fog
   density, rain intensity) when defining its own C# `WeatherPreset` fields. No
   GDScript, shader, scene, texture or other upstream file is bundled or
@@ -377,14 +377,14 @@ metadata for future cloud-density work.
 
 ## Godot Engine
 
-`release/godot/ApexOverflow.exe` and `native-engine/ApexOverflow/` are built with
+`release/godot/ApexOverflow.exe` and `engine/ApexOverflow/` are built with
 **Godot Engine 4.8** (MIT — https://godotengine.org/license). Godot's own license
 and third-party notices are bundled by its export templates.
 
 ## Freesound engine recordings — shipped engine sample banks (CC0-1.0)
 
 The high-poly vehicle engine banks at
-`native-engine/ApexOverflow/assets/audio/engines/*.gab.gz` are offline-sliced,
+`engine/ApexOverflow/assets/audio/engines/*.gab.gz` are offline-sliced,
 pitch-resampled and loop-crossfaded derivatives of the following **CC0-1.0**
 public-domain recordings on Freesound (https://freesound.org/help/faq/#licenses).
 CC0 does not require attribution; authors and source URLs are documented in
@@ -398,8 +398,27 @@ CC0 does not require attribution; authors and source URLs are documented in
 - `857147` — jtvdb, “Ferrari_motor_idle”
 - `536281` — eklensounds, “Rally Bohemia V2 / Opel Ascona passby”
 
-The legacy generator `tools/render_engine_audio_bank.cjs` references
+The legacy generator `engine/ApexOverflow/tools/render_engine_audio_bank.cjs` and
+the superseded Python generator reference
 `rawcommit-dev/engine-sound-synth` (MIT); it is not used to build the shipped
 banks. All runtime resampling, load blending and event mixing code in
-`scripts/GameAudio.cs` and `scripts/EngineSampleBank.cs` is original to this
+`engine/ApexOverflow/scripts/GameAudio.cs` and `engine/ApexOverflow/scripts/EngineSampleBank.cs` is original to this
 project.
+
+## Background music — Scott Buckley (CC-BY 4.0)
+
+Three unmodified official MP3 mixes are bundled at
+`engine/ApexOverflow/assets/audio/music/` for lobby and race background
+music. They are licensed under **Creative Commons Attribution 4.0
+International** (https://creativecommons.org/licenses/by/4.0/) and are credited
+as requested by the composer:
+
+- **“Simulacra”** by Scott Buckley — released under CC-BY 4.0.
+  www.scottbuckley.com.au — https://www.scottbuckley.com.au/library/simulacra/
+- **“Race The Sun”** by Scott Buckley — released under CC-BY 4.0.
+  www.scottbuckley.com.au — https://www.scottbuckley.com.au/library/race-the-sun/
+- **“Terminus”** by Scott Buckley — released under CC-BY 4.0.
+  www.scottbuckley.com.au — https://www.scottbuckley.com.au/library/terminus/
+
+File-level provenance, download links, sizes and SHA-256 hashes are recorded in
+`engine/ApexOverflow/assets/audio/music/SOURCES.md`.

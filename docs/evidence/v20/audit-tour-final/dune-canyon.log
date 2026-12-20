@@ -1,0 +1,127 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+Vulkan 1.3.280 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+[GameAudio] playback=ready bufferFrames=4095 rate=44100
+[GameAudio] initialized sampleRate=44100 vehicles=apex-gt,redwood-r5,dune-t4,neon-rs master=0.68 playback=on bank=apex-gt/5anchors/44100Hz/17640f
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[GameMusic] load track=1/3 "Simulacra" — Scott Buckley enabled=True muted=False playing=False
+[GameMusic] ready [GameMusic] enabled=True muted=False playing=True loaded=True track=1/3 "Simulacra" gain=0.29
+[Weather] theme=Dune preset=风成沙霭 rain=0.00 wet=False
+[DemMountainKit] 载入 matterhorn: 164,673 顶点 / 327,680 面 / peakY=0.999 / 84ms
+[DemMountainKit] 载入 eiger: 164,673 顶点 / 327,680 面 / peakY=0.999 / 58ms
+[DemMountainKit] 载入 dolomites: 164,673 顶点 / 327,680 面 / peakY=0.998 / 67ms
+[DemMountainKit] 载入 montblanc: 164,673 顶点 / 327,680 面 / peakY=0.999 / 63ms
+[RaceWorld] backdrop track=dune-canyon demMountains=30 demTriangles=9,830,400 demVariants=4
+[RuntimeAssets] 载入 res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf 94,369 面 / 237ms
+[Tunnel] theme=Dune s=5180-5322 len=142m clearance=8.60m halfSpan=15.85m tris=1,021,146 name="风蚀岩廊 · WIND CARVED GALLERY"
+[TunnelKit] tunnels=1 totalTris=1,021,146 routes=dune-canyon
+[RaceWorld] dune hills zone=0 span=23460m tris=151165 trimmed=103646 peak=~35m
+[RuntimeAssets] 载入 res://assets/nature/plants/quiver_tree_02/quiver_tree_02_2k.gltf 82,074 面 / 206ms
+[RuntimeAssets] 载入 res://assets/nature/plants/quiver_tree_01/quiver_tree_01_2k.gltf 150,124 面 / 426ms
+[RuntimeAssets] 载入 res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf 82,438 面 / 246ms
+[RuntimeAssets] 载入 res://assets/nature/plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf 27,519 面 / 221ms
+[RuntimeAssets] 载入 res://assets/nature/plants/shrub_03/shrub_03_1k.gltf 8,287 面 / 48ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf 29,566 面 / 177ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/sand_rocks_small_01/sand_rocks_small_01_2k.gltf 739,469 面 / 463ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf 85,716 面 / 199ms
+[RuntimeAssets] 载入 res://assets/nature/plants/dead_tree_trunk_02/dead_tree_trunk_02_2k.gltf 83,128 面 / 217ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf 194,080 面 / 226ms
+[MidgroundKit] high-poly midground instances=21,479 clusters=593 tris=956,659,032 chunks=1,368 terrainMeshes=58 terrainTris=470,960 assets=16 minVariantTris=1193 Dune=21479
+[RaceWorld] midground high-poly instances=21,479 clusters=593 tris=956,659,032 chunks=1,368 terrainMeshes=58 terrainTris=470,960 assets=16 minVariantTris=1193 Dune=21479
+[CheckpointGate] Dune index=0 start=True span=14.45 postH=9.80 r=0.60 clearance=7.94 tris=34,316 title="START · 落日峡谷"
+[CheckpointGate] Dune index=1 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="01 · 峡谷发车区"
+[CheckpointGate] Dune index=2 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="02 · 红岩拱门"
+[CheckpointGate] Dune index=3 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="03 · 风蚀 S 弯"
+[CheckpointGate] Dune index=4 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="04 · 落日台地"
+[CheckpointGate] Dune index=5 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="05 · 马蹄弯"
+[CheckpointGate] Dune index=6 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="06 · 沙丘飞坡"
+[CheckpointGate] Dune index=7 start=False span=14.45 postH=9.48 r=0.60 clearance=7.94 tris=34,316 title="07 · 赤焰直道"
+[CheckpointGateKit] built=8 theme=Dune totalTris=274,528 min=34,316 max=34,316
+[RoadsideKit] theme=Dune posts=711 billboards=226 tris=1,430,856
+[RoadsideKit] track=dune-canyon totalPosts=711 totalBillboards=226 labels=361 totalTris=1,430,856
+[JumpRampKit] built=14 tris=473,760 min=31,946 max=35,354 track=dune-canyon theme=Dune laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=dune-canyon playable=14 tris=473,760 min=31,946 max=35,354
+[Weather] theme=Dune preset=赤漠晴霞 rain=0.00 wet=False
+[WeatherFx] preset=赤漠晴霞 theme=Dune night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_06.glb 7,456 面 / 210ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_01.glb 8,732 面 / 155ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Child_01.glb 7,102 面 / 129ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_20.glb 7,120 面 / 137ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_12.glb 8,774 面 / 151ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_09.glb 7,426 面 / 135ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_03.glb 9,208 面 / 165ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Child_01.glb 6,660 面 / 112ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_17.glb 8,516 面 / 132ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_01.glb 7,440 面 / 132ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_17.glb 7,084 面 / 117ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_08.glb 8,276 面 / 153ms
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=219 variants=12 tris=1,707,550 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: GLB 高模加载完成 188ms
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 293ms（精确比例/落地校准）
+[ApexNative] race ready track=dune-canyon vehicle=apex-gt length=23500.0m glb=True tris=358788 crowd=219 crowdTris=1707550 gates=8 obstacles=16
+[TrackInspectionTour] shot=1/64 s=734m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_00_s00734_chase.png
+[TrackInspectionTour] shot=2/64 s=734m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_00_s00734_elevated.png
+[TrackInspectionTour] shot=3/64 s=734m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_00_s00734_left.png
+[TrackInspectionTour] shot=4/64 s=734m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_00_s00734_right.png
+[TrackInspectionTour] shot=5/64 s=2203m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_01_s02203_chase.png
+[TrackInspectionTour] shot=6/64 s=2203m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_01_s02203_elevated.png
+[TrackInspectionTour] shot=7/64 s=2203m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_01_s02203_left.png
+[TrackInspectionTour] shot=8/64 s=2203m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_01_s02203_right.png
+[TrackInspectionTour] shot=9/64 s=3672m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_02_s03672_chase.png
+[TrackInspectionTour] shot=10/64 s=3672m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_02_s03672_elevated.png
+[TrackInspectionTour] shot=11/64 s=3672m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_02_s03672_left.png
+[TrackInspectionTour] shot=12/64 s=3672m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_02_s03672_right.png
+[TrackInspectionTour] shot=13/64 s=5141m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_03_s05141_chase.png
+[TrackInspectionTour] shot=14/64 s=5141m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_03_s05141_elevated.png
+[TrackInspectionTour] shot=15/64 s=5141m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_03_s05141_left.png
+[TrackInspectionTour] shot=16/64 s=5141m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_03_s05141_right.png
+[TrackInspectionTour] shot=17/64 s=6609m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_04_s06609_chase.png
+[TrackInspectionTour] shot=18/64 s=6609m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_04_s06609_elevated.png
+[TrackInspectionTour] shot=19/64 s=6609m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_04_s06609_left.png
+[TrackInspectionTour] shot=20/64 s=6609m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_04_s06609_right.png
+[TrackInspectionTour] shot=21/64 s=8078m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_05_s08078_chase.png
+[TrackInspectionTour] shot=22/64 s=8078m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_05_s08078_elevated.png
+[TrackInspectionTour] shot=23/64 s=8078m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_05_s08078_left.png
+[TrackInspectionTour] shot=24/64 s=8078m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_05_s08078_right.png
+[TrackInspectionTour] shot=25/64 s=9547m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_06_s09547_chase.png
+[TrackInspectionTour] shot=26/64 s=9547m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_06_s09547_elevated.png
+[TrackInspectionTour] shot=27/64 s=9547m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_06_s09547_left.png
+[TrackInspectionTour] shot=28/64 s=9547m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_06_s09547_right.png
+[TrackInspectionTour] shot=29/64 s=11016m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_07_s11016_chase.png
+[TrackInspectionTour] shot=30/64 s=11016m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_07_s11016_elevated.png
+[TrackInspectionTour] shot=31/64 s=11016m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_07_s11016_left.png
+[TrackInspectionTour] shot=32/64 s=11016m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_07_s11016_right.png
+[TrackInspectionTour] shot=33/64 s=12484m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_08_s12484_chase.png
+[TrackInspectionTour] shot=34/64 s=12484m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_08_s12484_elevated.png
+[TrackInspectionTour] shot=35/64 s=12484m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_08_s12484_left.png
+[TrackInspectionTour] shot=36/64 s=12484m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_08_s12484_right.png
+[TrackInspectionTour] shot=37/64 s=13953m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_09_s13953_chase.png
+[TrackInspectionTour] shot=38/64 s=13953m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_09_s13953_elevated.png
+[TrackInspectionTour] shot=39/64 s=13953m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_09_s13953_left.png
+[TrackInspectionTour] shot=40/64 s=13953m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_09_s13953_right.png
+[TrackInspectionTour] shot=41/64 s=15422m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_10_s15422_chase.png
+[TrackInspectionTour] shot=42/64 s=15422m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_10_s15422_elevated.png
+[TrackInspectionTour] shot=43/64 s=15422m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_10_s15422_left.png
+[TrackInspectionTour] shot=44/64 s=15422m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_10_s15422_right.png
+[TrackInspectionTour] shot=45/64 s=16891m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_11_s16891_chase.png
+[TrackInspectionTour] shot=46/64 s=16891m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_11_s16891_elevated.png
+[TrackInspectionTour] shot=47/64 s=16891m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_11_s16891_left.png
+[TrackInspectionTour] shot=48/64 s=16891m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_11_s16891_right.png
+[TrackInspectionTour] shot=49/64 s=18359m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_12_s18359_chase.png
+[TrackInspectionTour] shot=50/64 s=18359m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_12_s18359_elevated.png
+[TrackInspectionTour] shot=51/64 s=18359m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_12_s18359_left.png
+[TrackInspectionTour] shot=52/64 s=18359m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_12_s18359_right.png
+[TrackInspectionTour] shot=53/64 s=19828m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_13_s19828_chase.png
+[TrackInspectionTour] shot=54/64 s=19828m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_13_s19828_elevated.png
+[TrackInspectionTour] shot=55/64 s=19828m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_13_s19828_left.png
+[TrackInspectionTour] shot=56/64 s=19828m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_13_s19828_right.png
+[TrackInspectionTour] shot=57/64 s=21297m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_14_s21297_chase.png
+[TrackInspectionTour] shot=58/64 s=21297m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_14_s21297_elevated.png
+[TrackInspectionTour] shot=59/64 s=21297m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_14_s21297_left.png
+[TrackInspectionTour] shot=60/64 s=21297m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_14_s21297_right.png
+[TrackInspectionTour] shot=61/64 s=22766m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_15_s22766_chase.png
+[TrackInspectionTour] shot=62/64 s=22766m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_15_s22766_elevated.png
+[TrackInspectionTour] shot=63/64 s=22766m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_15_s22766_left.png
+[TrackInspectionTour] shot=64/64 s=22766m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon\dune-canyon_15_s22766_right.png
+[TrackInspectionTour] DONE shots=64 prefix=dune-canyon dir=D:\RACING GAME\.preview-tmp\audit-tour-final\dune-canyon

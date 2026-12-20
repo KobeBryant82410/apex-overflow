@@ -1,0 +1,107 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+Vulkan 1.3.280 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+[GameAudio] playback=ready bufferFrames=4095 rate=44100
+[GameAudio] initialized sampleRate=44100 vehicles=apex-gt,redwood-r5,dune-t4,neon-rs master=0.68 playback=on bank=apex-gt/5anchors/44100Hz/17640f
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[GameMusic] load track=1/3 "Simulacra" — Scott Buckley enabled=True muted=False playing=False
+[GameMusic] ready [GameMusic] enabled=True muted=False playing=True loaded=True track=1/3 "Simulacra" gain=0.29
+[Weather] theme=City preset=午后金雨 rain=0.24 wet=False
+[CityVisionPreview] road built segs=9300 halfWidth=12.5 length=18600m
+[CityVisionPreview] route ground guard cells=410714 guard=23.2m stamp=24.9m grid=4262x2411
+[CityTreeKit] loaded baked tree_small_02 L2=419,651 L3=178,506 L4=15,359 L5=2,499
+[CityTreeKit] loaded baked fir_sapling_medium L2=83,828 L3=6,602 L4=2,767 L5=1,024
+[CityTreeKit] ready FULL-SCAN trees assets=8 species=4 fullDetail=yes runtimeLods=0 totalPrototypeTris=2,747,533
+[CityVisionPreview] harbor lake center=(2157,48) rx=351 rz=465
+[CityVisionPreview] grid street guard runs=19428 dashes=12821 clippedSlices=48549
+[CityStreetfrontKit] loaded prototypes=24 variants=flagship_slate/flagship_sand/flagship_teal/flagship_plaza/flagship_crown/flagship_indigo/flagship_copper/awning_brown/awning_cream/awning_brick/izakaya_wood/izakaya_brick/izakaya_cream/residential_grey/residential_cream/residential_sage/residential_rose/residential_blue/residential_sand_tower/residential_brick_tower/residential_sage_tower/market_slate/market_brick/market_ochre totalTris=153812 raw=10302KiB manifest=23ms
+[HighPolyCityTowerKit] loaded manifest prototypes=16 far=132090..160982 near=339270..428150 tris compressed=35.3MiB raw=356.2MiB manifest=4ms
+[HighPolyCityTowerKit] mesh slab/far tris=149312 verts=298692 raw=12.53MiB gz=1.24MiB io=14ms total=57ms
+[HighPolyCityTowerKit] mesh cantilever/far tris=152488 verts=305004 raw=12.80MiB gz=1.26MiB io=14ms total=59ms
+[HighPolyCityTowerKit] mesh spire/far tris=153302 verts=306632 raw=12.87MiB gz=1.29MiB io=15ms total=48ms
+[HighPolyCityTowerKit] mesh mid/far tris=144112 verts=288292 raw=12.10MiB gz=1.22MiB io=11ms total=41ms
+[HighPolyCityTowerKit] mesh tall/far tris=150642 verts=301352 raw=12.64MiB gz=1.25MiB io=9ms total=39ms
+[HighPolyCityTowerKit] mesh twin/far tris=160982 verts=322032 raw=13.51MiB gz=1.32MiB io=14ms total=58ms
+[HighPolyCityTowerKit] mesh terraces/far tris=145254 verts=290576 raw=12.19MiB gz=1.22MiB io=13ms total=45ms
+[CityVisionPreview] route streetfront kit placed=1825 rows=1825
+[HighPolyCityTowerKit] mesh mid/near tris=353680 verts=707928 raw=29.70MiB gz=2.96MiB io=27ms total=115ms
+[HighPolyCityTowerKit] mesh low/far tris=132090 verts=264248 raw=11.09MiB gz=1.12MiB io=8ms total=46ms
+[HighPolyCityTowerKit] mesh tall/near tris=403198 verts=807124 raw=33.86MiB gz=3.36MiB io=35ms total=151ms
+[HighPolyCityTowerKit] mesh low/near tris=339270 verts=678988 raw=28.49MiB gz=2.83MiB io=20ms total=116ms
+[HighPolyCityTowerKit] mesh slab/near tris=384376 verts=769480 raw=32.28MiB gz=3.19MiB io=35ms total=170ms
+[CityStreetfrontKit] mesh residential_sand_tower tris=10588 verts=21306 raw=706.8KiB gz=92.3KiB parse=12ms
+[CityStreetfrontKit] mesh residential_sage tris=7880 verts=15890 raw=527.0KiB gz=69.8KiB parse=1ms
+[CityStreetfrontKit] mesh awning_brown tris=3366 verts=6846 raw=226.8KiB gz=32.4KiB parse=0ms
+[CityStreetfrontKit] mesh residential_rose tris=8302 verts=16734 raw=555.0KiB gz=73.8KiB parse=2ms
+[CityStreetfrontKit] mesh residential_grey tris=6854 verts=13838 raw=458.8KiB gz=61.1KiB parse=1ms
+[CityStreetfrontKit] mesh residential_cream tris=7722 verts=15574 raw=516.5KiB gz=68.8KiB parse=2ms
+[CityStreetfrontKit] mesh awning_brick tris=3958 verts=8030 raw=266.1KiB gz=37.3KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_copper tris=7104 verts=14280 raw=473.8KiB gz=63.1KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_crown tris=8032 verts=16136 raw=535.5KiB gz=70.9KiB parse=1ms
+[CityStreetfrontKit] mesh residential_sage_tower tris=9906 verts=19942 raw=661.5KiB gz=86.8KiB parse=2ms
+[CityStreetfrontKit] mesh awning_cream tris=4120 verts=8354 raw=276.8KiB gz=38.6KiB parse=1ms
+[CityStreetfrontKit] mesh residential_blue tris=8036 verts=16202 raw=537.3KiB gz=70.8KiB parse=2ms
+[CityStreetfrontKit] mesh izakaya_wood tris=4880 verts=9936 raw=329.0KiB gz=44.8KiB parse=1ms
+[CityStreetfrontKit] mesh market_brick tris=3788 verts=7804 raw=257.9KiB gz=36.9KiB parse=1ms
+[CityStreetfrontKit] mesh residential_brick_tower tris=13346 verts=26822 raw=889.9KiB gz=114.6KiB parse=3ms
+[CityStreetfrontKit] mesh izakaya_cream tris=4938 verts=10052 raw=332.8KiB gz=45.2KiB parse=1ms
+[CityStreetfrontKit] mesh market_ochre tris=3996 verts=8220 raw=271.7KiB gz=38.7KiB parse=1ms
+[CityStreetfrontKit] mesh izakaya_brick tris=5898 verts=11972 raw=396.6KiB gz=52.2KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_plaza tris=4630 verts=9332 raw=309.5KiB gz=42.2KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_slate tris=4124 verts=8320 raw=275.9KiB gz=38.2KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_indigo tris=9506 verts=19084 raw=633.3KiB gz=83.5KiB parse=2ms
+[CityStreetfrontKit] mesh flagship_teal tris=4752 verts=9576 raw=317.6KiB gz=43.1KiB parse=1ms
+[CityStreetfrontKit] mesh flagship_sand tris=4260 verts=8592 raw=285.0KiB gz=39.3KiB parse=1ms
+[CityVisionPreview] streetfront high-detail instances=6201 variants=23 multimeshNodes=2191 highRiseCrowns=511
+[CityVisionPreview] towers highPoly=691 planned=14 canyon=8 detailSites=117 field=158 skyline=0
+[RuntimeAssets] 载入 res://assets/models/city_furniture/street_lamp_01/street_lamp_01_1k.gltf 30,610 面 / 62ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/modular_street_seating/modular_street_seating_1k.gltf 25,156 面 / 144ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/metal_trash_can/metal_trash_can_1k.gltf 13,960 面 / 82ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/planter_box_02/planter_box_02_1k.gltf 10,944 面 / 38ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/potted_plant_02/potted_plant_02_1k.gltf 69,806 面 / 57ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/fire_hydrant/fire_hydrant_1k.gltf 86,316 面 / 93ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/korean_public_payphone_01/korean_public_payphone_01_1k.gltf 48,132 面 / 83ms
+[RuntimeAssets] 载入 res://assets/models/city_furniture/utility_box_01/utility_box_01_1k.gltf 4,404 面 / 36ms
+[CityVisionPreview] boulevard furniture lamps=864 full3D=2779
+[CityTreeKit] layered Hero specs=118 nodes=76 L2=37 L3=20 L4=11 L5=8
+[CityTreeKit] layered Street specs=16915 nodes=4594 L4=3679 L5=713 L5=202
+[CityTreeKit] layered Far specs=211 nodes=187 L4=104 L5=83
+[CityTreeKitProfile] assets=0 hero=5 street=123 far=3 total=131
+[CityVisionPreview] high-detail city trees hero=118/76 nodes street=16915/4594 nodes far=211/187 nodes
+[ROAD_CLEARANCE_AUDIT] PASS laneHalf=12.5m furniture=2779 minEdge=1.13m worst=Furniture_fire_hydrant_2516 gates=0 minGateEdge=n/a worstGate=none trees=17244 minCanopyEdge=0.85m worstTree=Redwood@(-2081,-811) r=2.33 thresholds=furniture/gate>=0.45m,canopy>=0.50m violations=0
+[ROAD_CLEARANCE_AUDIT_GROUND] PASS layers=2/2 vertices=768762 minCenterDist=23.84m worst=VisionCityStreetNetwork threshold>=21.95m violations=0
+[CloudBayCityProfile] commit trees=131 batches=129 audits=449
+[CloudBayCity] race-ready buildings=8439 blocks=1727 trees=17244 towers=691 streetfront=6201 crowns=511
+[CloudBayCityProfile] ground=129 road=193 reserve=50 harbor=299 parks=4 streetfront=1544 towers=731 landmarks=4 furniture=903 commit=710 total=4567
+[CheckpointGate] City index=0 start=True span=15.45 postH=10.24 r=0.50 clearance=7.67 tris=40,298 title="START · 云湾都会"
+[CheckpointGate] City index=1 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="01 · 梧桐里"
+[CheckpointGate] City index=2 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="02 · 云脊商务带"
+[CheckpointGate] City index=3 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="03 · 云湾港"
+[CheckpointGate] City index=4 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="04 · 中城回廊"
+[CheckpointGate] City index=5 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="05 · 峡谷大道"
+[CheckpointGate] City index=6 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="06 · 南站枢纽"
+[CheckpointGate] City index=7 start=False span=15.45 postH=9.92 r=0.50 clearance=7.67 tris=40,298 title="07 · 西岸回环"
+[CheckpointGateKit] built=8 theme=City totalTris=322,384 min=40,298 max=40,298
+[ROAD_CLEARANCE_AUDIT_GATES] PASS checkpointGates=8 minEdge=4.43m worst=CheckpointGate_03_City threshold>=0.45m violations=0
+[JumpRampKit] built=0 tris=0 min=0 max=0 track=neon-metropolis theme=City laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=neon-metropolis playable=0 tris=0 min=0 max=0
+[Weather] theme=City preset=云湾晴空 rain=0.00 wet=False
+[WeatherFx] preset=云湾晴空 theme=City night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_06.glb 7,456 面 / 109ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_01.glb 8,732 面 / 103ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Child_01.glb 7,102 面 / 89ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_20.glb 7,120 面 / 96ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_12.glb 8,774 面 / 106ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_09.glb 7,426 面 / 102ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_03.glb 9,208 面 / 107ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_01.glb 7,440 面 / 106ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Child_01.glb 6,660 面 / 78ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_17.glb 8,516 面 / 109ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_17.glb 7,084 面 / 95ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_08.glb 8,276 面 / 103ms
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=220 variants=12 tris=1,734,206 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: GLB 高模加载完成 132ms
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 193ms（精确比例/落地校准）
+[ApexNative] race ready track=neon-metropolis vehicle=apex-gt length=18600.0m glb=True tris=358788 crowd=220 crowdTris=1734206 gates=8 obstacles=16
+[ApexNative] screenshot frame=240 err=Ok path=D:/perf-auto.png size=1600x900 avgFrameMs=43.9 totalAvgFrameMs=40.2 steadyStart=120

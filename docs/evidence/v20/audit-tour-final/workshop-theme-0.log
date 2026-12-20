@@ -1,0 +1,125 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+Vulkan 1.3.280 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+[GameAudio] playback=ready bufferFrames=4095 rate=44100
+[GameAudio] initialized sampleRate=44100 vehicles=apex-gt,redwood-r5,dune-t4,neon-rs master=0.68 playback=on bank=apex-gt/5anchors/44100Hz/17640f
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[GameMusic] load track=1/3 "Simulacra" — Scott Buckley enabled=True muted=False playing=False
+[GameMusic] ready [GameMusic] enabled=True muted=False playing=True loaded=True track=1/3 "Simulacra" gain=0.29
+[Workshop] roll reason=cli-race seed=7701 theme=Alpine(雪峰高原) length=23800m halfWidth=11.9m target=1200s name="创意工坊 · 失重回廊"
+[Weather] theme=Alpine preset=雪峰晴空 rain=0.00 wet=False
+[DemMountainKit] 载入 matterhorn: 164,673 顶点 / 327,680 面 / peakY=0.999 / 70ms
+[DemMountainKit] 载入 eiger: 164,673 顶点 / 327,680 面 / peakY=0.999 / 64ms
+[DemMountainKit] 载入 dolomites: 164,673 顶点 / 327,680 面 / peakY=0.998 / 72ms
+[DemMountainKit] 载入 montblanc: 164,673 顶点 / 327,680 面 / peakY=0.999 / 59ms
+[RaceWorld] backdrop track=workshop demMountains=26 demTriangles=8,519,680 demVariants=4
+[RuntimeAssets] 载入 res://assets/nature/rocks/mountainside/mountainside_2k.gltf 153,472 面 / 333ms
+[Tunnel] theme=Alpine s=7350-7482 len=132m clearance=8.60m halfSpan=16.29m tris=1,608,388 name="冰川岩隧 · GLACIER ARCH"
+[Tunnel] theme=Alpine s=18170-18328 len=158m clearance=8.60m halfSpan=16.29m tris=1,620,512 name="北坡隧道 · NORTH PASS"
+[TunnelKit] tunnels=2 totalTris=3,228,900 routes=workshop
+[RuntimeAssets] 载入 res://assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf 1,533,513 面 / 1951ms
+[RuntimeAssets] 载入 res://assets/nature/plants/fir_sapling/fir_sapling_1k.gltf 433,021 面 / 571ms
+[RuntimeAssets] 载入 res://assets/nature/plants/pine_sapling_small/pine_sapling_small_1k.gltf 398,144 面 / 439ms
+[RuntimeAssets] 载入 res://assets/nature/plants/fern_02/fern_02_2k.gltf 6,232 面 / 162ms
+[RuntimeAssets] 载入 res://assets/nature/plants/shrub_04/shrub_04_2k.gltf 27,327 面 / 162ms
+[RuntimeAssets] 载入 res://assets/nature/plants/shrub_02/shrub_02_2k.gltf 27,254 面 / 170ms
+[RuntimeAssets] 载入 res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf 24,730 面 / 81ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf 29,566 面 / 257ms
+[MidgroundKit] high-poly midground instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[RaceWorld] midground high-poly instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[CheckpointGate] Alpine index=0 start=True span=14.89 postH=10.04 r=0.50 clearance=7.95 tris=44,404 title="START · 创意工坊"
+[CheckpointGate] Alpine index=1 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="01 · 冰川发车台"
+[CheckpointGate] Alpine index=2 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="02 · 雪线一号弯"
+[CheckpointGate] Alpine index=3 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="03 · 冰湖回旋"
+[CheckpointGate] Alpine index=4 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="04 · 雪崩 S 弯"
+[CheckpointGate] Alpine index=5 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="05 · 云顶高架"
+[CheckpointGate] Alpine index=6 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="06 · 冰舌折返"
+[CheckpointGate] Alpine index=7 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="07 · 鹰嘴发卡弯"
+[CheckpointGateKit] built=8 theme=Alpine totalTris=355,232 min=44,404 max=44,404
+[RoadsideKit] theme=Alpine posts=720 billboards=227 tris=1,426,660
+[RoadsideKit] track=workshop totalPosts=720 totalBillboards=227 labels=366 totalTris=1,426,660
+[JumpRampKit] built=14 tris=456,676 min=31,946 max=33,862 track=workshop theme=Alpine laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=workshop playable=14 tris=456,676 min=31,946 max=33,862
+[WeatherFx] preset=雪峰晴空 theme=Alpine night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_06.glb 7,456 面 / 242ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_01.glb 8,732 面 / 180ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Child_01.glb 7,102 面 / 130ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_20.glb 7,120 面 / 133ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_12.glb 8,774 面 / 177ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_09.glb 7,426 面 / 171ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_03.glb 9,208 面 / 179ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_01.glb 7,440 面 / 141ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Child_01.glb 6,660 面 / 109ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_17.glb 8,516 面 / 144ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_17.glb 7,084 面 / 130ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_08.glb 8,276 面 / 144ms
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=221 variants=12 tris=1,729,032 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: GLB 高模加载完成 189ms
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 292ms（精确比例/落地校准）
+[ApexNative] race ready track=workshop vehicle=apex-gt length=23800.0m glb=True tris=358788 crowd=221 crowdTris=1729032 gates=8 obstacles=16
+[TrackInspectionTour] shot=1/64 s=744m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_00_s00744_chase.png
+[TrackInspectionTour] shot=2/64 s=744m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_00_s00744_elevated.png
+[TrackInspectionTour] shot=3/64 s=744m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_00_s00744_left.png
+[TrackInspectionTour] shot=4/64 s=744m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_00_s00744_right.png
+[TrackInspectionTour] shot=5/64 s=2231m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_01_s02231_chase.png
+[TrackInspectionTour] shot=6/64 s=2231m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_01_s02231_elevated.png
+[TrackInspectionTour] shot=7/64 s=2231m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_01_s02231_left.png
+[TrackInspectionTour] shot=8/64 s=2231m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_01_s02231_right.png
+[TrackInspectionTour] shot=9/64 s=3719m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_02_s03719_chase.png
+[TrackInspectionTour] shot=10/64 s=3719m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_02_s03719_elevated.png
+[TrackInspectionTour] shot=11/64 s=3719m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_02_s03719_left.png
+[TrackInspectionTour] shot=12/64 s=3719m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_02_s03719_right.png
+[TrackInspectionTour] shot=13/64 s=5206m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_03_s05206_chase.png
+[TrackInspectionTour] shot=14/64 s=5206m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_03_s05206_elevated.png
+[TrackInspectionTour] shot=15/64 s=5206m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_03_s05206_left.png
+[TrackInspectionTour] shot=16/64 s=5206m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_03_s05206_right.png
+[TrackInspectionTour] shot=17/64 s=6694m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_04_s06694_chase.png
+[TrackInspectionTour] shot=18/64 s=6694m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_04_s06694_elevated.png
+[TrackInspectionTour] shot=19/64 s=6694m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_04_s06694_left.png
+[TrackInspectionTour] shot=20/64 s=6694m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_04_s06694_right.png
+[TrackInspectionTour] shot=21/64 s=8181m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_05_s08181_chase.png
+[TrackInspectionTour] shot=22/64 s=8181m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_05_s08181_elevated.png
+[TrackInspectionTour] shot=23/64 s=8181m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_05_s08181_left.png
+[TrackInspectionTour] shot=24/64 s=8181m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_05_s08181_right.png
+[TrackInspectionTour] shot=25/64 s=9669m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_06_s09669_chase.png
+[TrackInspectionTour] shot=26/64 s=9669m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_06_s09669_elevated.png
+[TrackInspectionTour] shot=27/64 s=9669m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_06_s09669_left.png
+[TrackInspectionTour] shot=28/64 s=9669m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_06_s09669_right.png
+[TrackInspectionTour] shot=29/64 s=11156m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_07_s11156_chase.png
+[TrackInspectionTour] shot=30/64 s=11156m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_07_s11156_elevated.png
+[TrackInspectionTour] shot=31/64 s=11156m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_07_s11156_left.png
+[TrackInspectionTour] shot=32/64 s=11156m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_07_s11156_right.png
+[TrackInspectionTour] shot=33/64 s=12644m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_08_s12644_chase.png
+[TrackInspectionTour] shot=34/64 s=12644m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_08_s12644_elevated.png
+[TrackInspectionTour] shot=35/64 s=12644m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_08_s12644_left.png
+[TrackInspectionTour] shot=36/64 s=12644m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_08_s12644_right.png
+[TrackInspectionTour] shot=37/64 s=14131m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_09_s14131_chase.png
+[TrackInspectionTour] shot=38/64 s=14131m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_09_s14131_elevated.png
+[TrackInspectionTour] shot=39/64 s=14131m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_09_s14131_left.png
+[TrackInspectionTour] shot=40/64 s=14131m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_09_s14131_right.png
+[TrackInspectionTour] shot=41/64 s=15619m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_10_s15619_chase.png
+[TrackInspectionTour] shot=42/64 s=15619m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_10_s15619_elevated.png
+[TrackInspectionTour] shot=43/64 s=15619m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_10_s15619_left.png
+[TrackInspectionTour] shot=44/64 s=15619m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_10_s15619_right.png
+[TrackInspectionTour] shot=45/64 s=17106m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_11_s17106_chase.png
+[TrackInspectionTour] shot=46/64 s=17106m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_11_s17106_elevated.png
+[TrackInspectionTour] shot=47/64 s=17106m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_11_s17106_left.png
+[TrackInspectionTour] shot=48/64 s=17106m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_11_s17106_right.png
+[TrackInspectionTour] shot=49/64 s=18594m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_12_s18594_chase.png
+[TrackInspectionTour] shot=50/64 s=18594m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_12_s18594_elevated.png
+[TrackInspectionTour] shot=51/64 s=18594m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_12_s18594_left.png
+[TrackInspectionTour] shot=52/64 s=18594m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_12_s18594_right.png
+[TrackInspectionTour] shot=53/64 s=20081m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_13_s20081_chase.png
+[TrackInspectionTour] shot=54/64 s=20081m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_13_s20081_elevated.png
+[TrackInspectionTour] shot=55/64 s=20081m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_13_s20081_left.png
+[TrackInspectionTour] shot=56/64 s=20081m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_13_s20081_right.png
+[TrackInspectionTour] shot=57/64 s=21569m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_14_s21569_chase.png
+[TrackInspectionTour] shot=58/64 s=21569m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_14_s21569_elevated.png
+[TrackInspectionTour] shot=59/64 s=21569m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_14_s21569_left.png
+[TrackInspectionTour] shot=60/64 s=21569m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_14_s21569_right.png
+[TrackInspectionTour] shot=61/64 s=23056m mode=chase err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_15_s23056_chase.png
+[TrackInspectionTour] shot=62/64 s=23056m mode=elevated err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_15_s23056_elevated.png
+[TrackInspectionTour] shot=63/64 s=23056m mode=left err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_15_s23056_left.png
+[TrackInspectionTour] shot=64/64 s=23056m mode=right err=Ok path=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0\workshop_15_s23056_right.png
+[TrackInspectionTour] DONE shots=64 prefix=workshop dir=D:\RACING GAME\.preview-tmp\audit-tour-final\workshop-theme-0

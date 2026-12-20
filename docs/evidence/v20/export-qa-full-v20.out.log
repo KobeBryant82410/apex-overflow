@@ -1,0 +1,292 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+Vulkan 1.3.280 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+[GameAudio] playback=ready bufferFrames=4095 rate=44100
+[GameAudio] initialized sampleRate=44100 vehicles=apex-gt,redwood-r5,dune-t4,neon-rs master=0.68 playback=on bank=apex-gt/5anchors/44100Hz/17640f
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[GameMusic] load track=1/3 "Simulacra" — Scott Buckley enabled=True muted=False playing=False
+[GameMusic] ready [GameMusic] enabled=True muted=False playing=True loaded=True track=1/3 "Simulacra" gain=0.29
+[VehicleVisual] apex-gt: GLB 高模加载完成 147ms
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=True，归一化 223ms（精确比例/落地校准）
+[QaFlow] PASS boot-into-lobby · screen=Lobby
+[QaFlow] PASS lobby-visible
+[QaFlow] PASS catalog-counts · tracks=6 vehicles=4
+[QaFlow] PASS ui-card-counts · trackCards=6(design=6/legacy=0) vehicleCards=4(design=4/legacy=0)
+[QaFlow] PASS card-1-inside-viewport · rect=(26,687 193x184)
+[QaFlow] PASS card-2-inside-viewport · rect=(224,694 188x178)
+[QaFlow] PASS card-3-inside-viewport · rect=(420,694 188x178)
+[QaFlow] PASS card-4-inside-viewport · rect=(616,694 188x178)
+[QaFlow] PASS card-5-inside-viewport · rect=(812,694 188x178)
+[QaFlow] PASS card-6-inside-viewport · rect=(1008,694 188x178)
+[QaFlow] PASS track-cards-no-overlap
+[QaFlow] PASS track-cards-clear-of-start-button · start=(1246,744 312x56)
+[QaFlow] shot 01-lobby-initial err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\01-lobby-initial.png
+[QaFlow] PASS select-track-1-apex-grand · name=天脊大奖赛环线
+[QaFlow] PASS track-desc-apex-grand
+[QaFlow] PASS select-track-2-redwood-rally · name=赤杉拉力赛段
+[QaFlow] PASS track-desc-redwood-rally
+[QaFlow] PASS select-track-3-dune-canyon · name=落日峡谷冲刺
+[QaFlow] PASS track-desc-dune-canyon
+[QaFlow] PASS select-track-4-neon-metropolis · name=云湾都会环线
+[QaFlow] PASS track-desc-neon-metropolis
+[QaFlow] PASS select-track-5-endless-horizon · name=无尽地平线
+[QaFlow] PASS track-desc-endless-horizon
+[Workshop] roll reason=select seed=271305162 theme=City(云湾都会) length=25500m halfWidth=11.9m target=1200s name="创意工坊 · 巨浪环线"
+[QaFlow] PASS select-track-6-workshop · name=创意工坊 · 巨浪环线
+[QaFlow] PASS track-desc-workshop
+[QaFlow] PASS workshop-selected · seed=271305162 theme=City name="创意工坊 · 巨浪环线"
+[QaFlow] PASS workshop-lobby-sync · mode="创意工坊  ·  云湾都会  ·  种子 5162" tags="云湾都会|巨型发卡|连续 S 弯|种子 5162"
+[QaFlow] PASS workshop-hints · SEED 5162  ·  R 重掷
+[QaFlow] PASS workshop-card-sync · def=创意工坊 selected=True best=--:--.-
+[Workshop] roll reason=reroll seed=480192328 theme=Alpine(雪峰高原) length=11300m halfWidth=12.7m target=1152s name="创意工坊 · 失重回廊"
+[QaFlow] PASS workshop-reroll-key-r · seed 271305162->480192328 theme City->Alpine name "创意工坊 · 巨浪环线"->"创意工坊 · 失重回廊"
+[QaFlow] PASS workshop-card-sync-after-reroll · def=创意工坊 · 失重回廊 len=11300m
+[Workshop] roll reason=select seed=1997339709 theme=City(云湾都会) length=19300m halfWidth=11.3m target=1200s name="创意工坊 · 发卡风暴"
+[QaFlow] PASS key6-selects-workshop · track=workshop
+[Workshop] roll reason=reroll seed=188860902 theme=Dune(赤漠峡谷) length=20900m halfWidth=11.3m target=1200s name="创意工坊 · 回旋狂想"
+[Workshop] roll reason=reroll seed=1009287194 theme=City(云湾都会) length=14600m halfWidth=11.9m target=1200s name="创意工坊 · 巨浪环线"
+[Workshop] roll reason=reroll seed=247897233 theme=Dune(赤漠峡谷) length=19700m halfWidth=11.5m target=1200s name="创意工坊 · S 弯迷宫"
+[Workshop] roll reason=reroll seed=781144549 theme=Redwood(红木雨林) length=25500m halfWidth=12.6m target=1200s name="创意工坊 · 折返蛇形"
+[Workshop] roll reason=reroll seed=1324129275 theme=Dune(赤漠峡谷) length=16400m halfWidth=11.8m target=1200s name="创意工坊 · S 弯迷宫"
+[Workshop] roll reason=reroll seed=1640291797 theme=Alpine(雪峰高原) length=20100m halfWidth=11.6m target=1200s name="创意工坊 · 蜂腰狂飙"
+[Workshop] roll reason=reroll seed=446792597 theme=Redwood(红木雨林) length=22000m halfWidth=11.8m target=1200s name="创意工坊 · 蜂腰狂飙"
+[Workshop] roll reason=reroll seed=678143181 theme=Dune(赤漠峡谷) length=24800m halfWidth=11.9m target=1200s name="创意工坊 · 蜂腰狂飙"
+[Workshop] roll reason=reroll seed=35661389 theme=Alpine(雪峰高原) length=21300m halfWidth=13.0m target=1200s name="创意工坊 · 失重回廊"
+[Workshop] roll reason=reroll seed=1645854273 theme=Redwood(红木雨林) length=15900m halfWidth=12.0m target=1200s name="创意工坊 · 闪电回环"
+[Workshop] roll reason=reroll seed=523610102 theme=Alpine(雪峰高原) length=23200m halfWidth=12.9m target=1200s name="创意工坊 · 失重回廊"
+[Workshop] roll reason=reroll seed=690712866 theme=Dune(赤漠峡谷) length=14200m halfWidth=12.6m target=1200s name="创意工坊 · 折返蛇形"
+[QaFlow] PASS workshop-12-rerolls-valid · uniqueSeeds=12 len=14200-25500m
+[QaFlow] shot 02-lobby-workshop err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\02-lobby-workshop.png
+[QaFlow] PASS select-vehicle-1-apex-gt · 458 Apex GT
+[GameAudio] vehicle=redwood-r5 profile=Inline-5 Turbo Group B bank=redwood-r5/5anchors/44100Hz/39690f
+[VehicleVisual] redwood-r5: GLB 高模加载完成 1302ms
+[VehicleVisual] redwood-r5: 使用开源高模 GLB，199,748 面，showroom=True，归一化 1391ms（精确比例/落地校准）
+[QaFlow] PASS select-vehicle-2-redwood-r5 · Audi 90 quattro GTO
+[GameAudio] vehicle=dune-t4 profile=3.0L V6 Twin-Turbo Raptor bank=dune-t4/5anchors/44100Hz/31752f
+[VehicleVisual] dune-t4: GLB 高模加载完成 2011ms
+[VehicleVisual] dune-t4: 使用开源高模 GLB，983,460 面，showroom=True，归一化 2181ms（精确比例/落地校准）
+[QaFlow] PASS select-vehicle-3-dune-t4 · Ranger Raptor T4
+[GameAudio] vehicle=neon-rs profile=2JZ-GTE Inline-6 Turbo bank=neon-rs/5anchors/44100Hz/31752f
+[VehicleVisual] neon-rs: GLB 高模加载完成 3519ms
+[VehicleVisual] neon-rs: 使用开源高模 GLB，1,443,726 面，showroom=True，归一化 3789ms（精确比例/落地校准）
+[QaFlow] PASS select-vehicle-4-neon-rs · GR Supra 霓虹漂移
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=True，归一化 104ms（精确比例/落地校准）
+[QaFlow] PASS settings-open-hotkey-o
+[QaFlow] PASS settings-slider-initial-sync · slider=68 profile=0.68
+[QaFlow] PASS settings-volume-55 · profile=0.55 label=55%
+[QaFlow] PASS settings-sensitivity-120 · profile=1.20 live=1.20 label=120%
+[QaFlow] PASS settings-weather-hotkey-q · 0->1 label=多云  ·  风成沙霭
+[GameMusic] load track=2/3 "Race The Sun" — Scott Buckley enabled=True muted=False playing=True
+[QaFlow] PASS music-next-hotkey-n · 0->1 Race The Sun
+[QaFlow] PASS music-toggle-hotkey-b · enabled=False
+[QaFlow] shot 03-settings-lobby err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\03-settings-lobby.png
+[QaFlow] PASS settings-close-esc
+[QaFlow] PASS music-on-playing-before-race · [GameMusic] enabled=True muted=False playing=True loaded=True track=2/3 "Race The Sun" gain=0.23
+[QaFlow] PASS settings-return-lobby-disabled-in-lobby · 已在车库大厅
+[Workshop] roll reason=select seed=7701 theme=Alpine(雪峰高原) length=23800m halfWidth=11.9m target=1200s name="创意工坊 · 失重回廊"
+[QaFlow] PASS workshop-deterministic-preview · seed=7701 theme=Alpine len=23800m name="创意工坊 · 失重回廊"
+[QaFlow] shot 04-lobby-workshop-ready err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\04-lobby-workshop-ready.png
+[Weather] theme=Alpine preset=雪线薄雾 rain=0.00 wet=False
+[DemMountainKit] 载入 matterhorn: 164,673 顶点 / 327,680 面 / peakY=0.999 / 50ms
+[DemMountainKit] 载入 eiger: 164,673 顶点 / 327,680 面 / peakY=0.999 / 39ms
+[DemMountainKit] 载入 dolomites: 164,673 顶点 / 327,680 面 / peakY=0.998 / 42ms
+[DemMountainKit] 载入 montblanc: 164,673 顶点 / 327,680 面 / peakY=0.999 / 36ms
+[RaceWorld] backdrop track=workshop demMountains=26 demTriangles=8,519,680 demVariants=4
+[RuntimeAssets] 载入 res://assets/nature/rocks/mountainside/mountainside_2k.gltf 153,472 面 / 204ms
+[Tunnel] theme=Alpine s=7350-7482 len=132m clearance=8.60m halfSpan=16.29m tris=1,608,388 name="冰川岩隧 · GLACIER ARCH"
+[Tunnel] theme=Alpine s=18170-18328 len=158m clearance=8.60m halfSpan=16.29m tris=1,620,512 name="北坡隧道 · NORTH PASS"
+[TunnelKit] tunnels=2 totalTris=3,228,900 routes=workshop
+[RuntimeAssets] 载入 res://assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf 1,533,513 面 / 1065ms
+[RuntimeAssets] 载入 res://assets/nature/plants/fir_sapling/fir_sapling_1k.gltf 433,021 面 / 338ms
+[RuntimeAssets] 载入 res://assets/nature/plants/pine_sapling_small/pine_sapling_small_1k.gltf 398,144 面 / 299ms
+[RuntimeAssets] 载入 res://assets/nature/plants/fern_02/fern_02_2k.gltf 6,232 面 / 134ms
+[RuntimeAssets] 载入 res://assets/nature/plants/shrub_04/shrub_04_2k.gltf 27,327 面 / 123ms
+[RuntimeAssets] 载入 res://assets/nature/plants/shrub_02/shrub_02_2k.gltf 27,254 面 / 134ms
+[RuntimeAssets] 载入 res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf 24,730 面 / 62ms
+[RuntimeAssets] 载入 res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf 29,566 面 / 185ms
+[MidgroundKit] high-poly midground instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[RaceWorld] midground high-poly instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[CheckpointGate] Alpine index=0 start=True span=14.89 postH=10.04 r=0.50 clearance=7.95 tris=44,404 title="START · 创意工坊"
+[CheckpointGate] Alpine index=1 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="01 · 冰川发车台"
+[CheckpointGate] Alpine index=2 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="02 · 雪线一号弯"
+[CheckpointGate] Alpine index=3 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="03 · 冰湖回旋"
+[CheckpointGate] Alpine index=4 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="04 · 雪崩 S 弯"
+[CheckpointGate] Alpine index=5 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="05 · 云顶高架"
+[CheckpointGate] Alpine index=6 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="06 · 冰舌折返"
+[CheckpointGate] Alpine index=7 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="07 · 鹰嘴发卡弯"
+[CheckpointGateKit] built=8 theme=Alpine totalTris=355,232 min=44,404 max=44,404
+[RoadsideKit] theme=Alpine posts=720 billboards=227 tris=1,426,660
+[RoadsideKit] track=workshop totalPosts=720 totalBillboards=227 labels=366 totalTris=1,426,660
+[JumpRampKit] built=14 tris=456,676 min=31,946 max=33,862 track=workshop theme=Alpine laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=workshop playable=14 tris=456,676 min=31,946 max=33,862
+[Weather] theme=Alpine preset=高原流云 rain=0.00 wet=False
+[WeatherFx] preset=高原流云 theme=Alpine night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_06.glb 7,456 面 / 129ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_01.glb 8,732 面 / 117ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Child_01.glb 7,102 面 / 95ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_20.glb 7,120 面 / 94ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_12.glb 8,774 面 / 124ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_09.glb 7,426 面 / 115ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_03.glb 9,208 面 / 125ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_01.glb 7,440 面 / 120ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Child_01.glb 6,660 面 / 95ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_17.glb 8,516 面 / 116ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Male_Adult_17.glb 7,084 面 / 116ms
+[RuntimeAssets] 载入 res://assets/crowd/baked/Female_Adult_08.glb 8,276 面 / 121ms
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=221 variants=12 tris=1,729,032 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 61ms（精确比例/落地校准）
+[ApexNative] race ready track=workshop vehicle=apex-gt length=23800.0m glb=True tris=358788 crowd=221 crowdTris=1729032 gates=8 obstacles=16
+[QaFlow] PASS race-start-by-enter · screen=Racing fade=0
+[QaFlow] PASS race-world-uses-preview-def · seed=7701 theme=Alpine len=23800.0m
+[QaFlow] PASS race-route-length-matches-preview · 23800.0/23800.0m
+[QaFlow] PASS race-route-closed-8-gates · closed=True gates=8
+[QaFlow] PASS race-ui-switched
+[QaFlow] PASS audio-race-mode · [GameAudio] vehicle=apex-gt race=True lobby=False muted=False playback=on sr=44100 rms=0.0463 peak=0.137 engineGain=0.98 turbo=0.00 bank=apex-gt/5anchors/44100Hz/17640f
+[QaFlow] PASS autopilot-moving · t=14.01s s=714.1m speed=272kph
+[QaFlow] shot 05-race-workshop-start err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\05-race-workshop-start.png
+[VehicleVisual] redwood-r5: 使用开源高模 GLB，199,748 面，showroom=False，归一化 65ms（精确比例/落地校准）
+[GameAudio] vehicle=redwood-r5 profile=Inline-5 Turbo Group B bank=redwood-r5/5anchors/44100Hz/39690f
+[QaFlow] PASS midrace-switch-vehicle-1 · redwood-r5
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 132ms（精确比例/落地校准）
+[QaFlow] PASS midrace-switch-vehicle-back · apex-gt
+[QaFlow] PASS pause-open-esc · paused=True
+[QaFlow] PASS pause-freezes-time-and-car · dt=0.0000 ds=0.0000
+[QaFlow] shot 06-pause err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\06-pause.png
+[QaFlow] PASS settings-open-from-pause
+[QaFlow] PASS race-settings-volume-live · profile=0.60 audio=0.60
+[WeatherFx] preset=雪线薄雾 theme=Alpine night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[Weather] theme=Alpine preset=雪线薄雾 rain=0.00 wet=False
+[QaFlow] PASS race-settings-weather-live · 1->2 preset=雪线薄雾
+[QaFlow] shot 07-settings-in-race err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\07-settings-in-race.png
+[QaFlow] PASS close-settings-back-to-pause
+[QaFlow] PASS resume-race-esc
+[QaFlow] PASS race-time-resumes · 17.05->18.98
+[QaFlow] PASS race-reset-r-bookkeeping · triggers=0 last=0 s=828.8m
+[ApexNative] result title=冲线完成 track=workshop theme=Alpine seed=7701 time=339.2s km=23.77 fuel=68.2 drift=0 score=16027 record_new_best=True runs=1
+[QaFlow] PASS race-finish-results-visible · screen=Results frames=1068 real=39.9s sim=339.2s km=23.77 fuel=68.25 offroad=0.00% guard=0 obst=0
+[QaFlow] PASS autopilot-clean-lap · guardrailHits=0 obstacleHits=0 offroad=0.00%
+[QaFlow] PASS results-title-finish · 冲线完成
+[QaFlow] PASS results-workshop-identity · 赛道  创意工坊 · 失重回廊|主题  雪峰高原  ·  种子 7701  ·  23.8 km|载具  458 Apex GT|用时  05:39.2      里程  23.77 km|剩余燃油 68.2 L      漂移  0|极速  278 km/h      最终评分  16,027|个人最佳已刷新  ·  05:39.2
+[QaFlow] PASS record-first-finish · runs=1 best=339.2s vehicle=apex-gt
+[QaFlow] PASS results-shows-best-time · 05:39.2
+[QaFlow] shot 08-results err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\08-results.png
+[QaFlow] PASS config-record-workshop-s7701-t0-l23800 · file=D:\RACING GAME\.preview-tmp\export-qa-profile-v20.cfg runs=1 best=339.2s
+[QaFlow] PASS config-volume-after-race · 0.60
+[Weather] theme=Alpine preset=高原流云 rain=0.00 wet=False
+[RaceWorld] backdrop track=workshop demMountains=26 demTriangles=8,519,680 demVariants=4
+[Tunnel] theme=Alpine s=7350-7482 len=132m clearance=8.60m halfSpan=16.29m tris=1,608,388 name="冰川岩隧 · GLACIER ARCH"
+[Tunnel] theme=Alpine s=18170-18328 len=158m clearance=8.60m halfSpan=16.29m tris=1,620,512 name="北坡隧道 · NORTH PASS"
+[TunnelKit] tunnels=2 totalTris=3,228,900 routes=workshop
+[MidgroundKit] high-poly midground instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[RaceWorld] midground high-poly instances=14,756 clusters=0 tris=708,476,957 chunks=624 terrainMeshes=0 terrainTris=0 assets=6 minVariantTris=28 Alpine=14756
+[CheckpointGate] Alpine index=0 start=True span=14.89 postH=10.04 r=0.50 clearance=7.95 tris=44,404 title="START · 创意工坊"
+[CheckpointGate] Alpine index=1 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="01 · 冰川发车台"
+[CheckpointGate] Alpine index=2 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="02 · 雪线一号弯"
+[CheckpointGate] Alpine index=3 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="03 · 冰湖回旋"
+[CheckpointGate] Alpine index=4 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="04 · 雪崩 S 弯"
+[CheckpointGate] Alpine index=5 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="05 · 云顶高架"
+[CheckpointGate] Alpine index=6 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="06 · 冰舌折返"
+[CheckpointGate] Alpine index=7 start=False span=14.89 postH=9.72 r=0.50 clearance=7.95 tris=44,404 title="07 · 鹰嘴发卡弯"
+[CheckpointGateKit] built=8 theme=Alpine totalTris=355,232 min=44,404 max=44,404
+[RoadsideKit] theme=Alpine posts=720 billboards=227 tris=1,426,660
+[RoadsideKit] track=workshop totalPosts=720 totalBillboards=227 labels=366 totalTris=1,426,660
+[JumpRampKit] built=14 tris=456,676 min=31,946 max=33,862 track=workshop theme=Alpine laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=workshop playable=14 tris=456,676 min=31,946 max=33,862
+[Weather] theme=Alpine preset=雪线薄雾 rain=0.00 wet=False
+[WeatherFx] preset=雪线薄雾 theme=Alpine night=off rain=0.00 layers=3 maxParticles=2340 state=idle
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=221 variants=12 tris=1,729,032 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 66ms（精确比例/落地校准）
+[ApexNative] race ready track=workshop vehicle=apex-gt length=23800.0m glb=True tris=358788 crowd=221 crowdTris=1729032 gates=8 obstacles=16
+[QaFlow] PASS results-retry-enter · screen=Racing fade=0
+[QaFlow] PASS results-retry-replays-preview · seed=7701 t=1.97s
+[QaFlow] PASS second-race-paused
+[QaFlow] PASS second-race-settings-open
+[QaFlow] PASS settings-return-lobby-enabled-in-race · 返回大厅
+[Workshop] roll reason=lobby-return seed=496338738 theme=Redwood(红木雨林) length=13300m halfWidth=12.8m target=1200s name="创意工坊 · 折返蛇形"
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=True，归一化 58ms（精确比例/落地校准）
+[QaFlow] PASS settings-return-to-lobby · screen=Lobby world=False physics=False
+[QaFlow] PASS lobby-state-clean-after-return
+[QaFlow] PASS lobby-return-rolls-new-preview · seed=496338738 theme=Redwood name="创意工坊 · 折返蛇形"
+[QaFlow] PASS lobby-old-seed-record-retained · runs=1 best=339.2s
+[QaFlow] PASS lobby-record-strip-new-preview-empty · 创意工坊  ·  尚无战绩  ·  完成首跑后自动写入个人最佳
+[QaFlow] PASS lobby-card-new-preview-empty · PB --:--.-
+[QaFlow] PASS lobby-completed-count · 自动存档  ·  已完成 1/6 项个人记录
+[QaFlow] PASS audio-back-to-lobby-mode · [GameAudio] vehicle=apex-gt race=False lobby=True muted=False playback=on sr=44100 rms=0.0223 peak=0.072 engineGain=0.77 turbo=0.00 bank=apex-gt/5anchors/44100Hz/17640f
+[QaFlow] shot 09-lobby-after-race err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\09-lobby-after-race.png
+[Weather] theme=Redwood preset=金叶透光 rain=0.00 wet=False
+[RaceWorld] backdrop track=workshop demMountains=30 demTriangles=9,830,400 demVariants=4
+[Tunnel] theme=Redwood s=8120-8248 len=128m clearance=8.60m halfSpan=17.16m tris=1,606,028 name="红杉根隧 · REDWOOD ROOTWAY"
+[TunnelKit] tunnels=1 totalTris=1,606,028 routes=workshop
+[RuntimeAssets] 载入 res://assets/nature/plants/island_tree_02/island_tree_02_1k.gltf 1,072,213 面 / 674ms
+[RuntimeAssets] 载入 res://assets/nature/plants/nettle_plant/nettle_plant_2k.gltf 31,304 面 / 140ms
+[RuntimeAssets] 载入 res://assets/nature/plants/flower_ursinia/flower_ursinia_2k.gltf 24,933 面 / 137ms
+[MidgroundKit] high-poly midground instances=7,989 clusters=0 tris=411,840,268 chunks=412 terrainMeshes=0 terrainTris=0 assets=7 minVariantTris=784 Redwood=7989
+[RaceWorld] midground high-poly instances=7,989 clusters=0 tris=411,840,268 chunks=412 terrainMeshes=0 terrainTris=0 assets=7 minVariantTris=784 Redwood=7989
+[CheckpointGate] Redwood index=0 start=True span=15.76 postH=9.94 r=0.56 clearance=8.04 tris=34,560 title="START · 创意工坊"
+[CheckpointGate] Redwood index=1 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="01 · 林场发车区"
+[CheckpointGate] Redwood index=2 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="02 · 苔藓发卡弯"
+[CheckpointGate] Redwood index=3 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="03 · 倒木折返"
+[CheckpointGate] Redwood index=4 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="04 · 巨杉拱门"
+[CheckpointGate] Redwood index=5 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="05 · 树根 S 弯"
+[CheckpointGate] Redwood index=6 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="06 · 护林站弯"
+[CheckpointGate] Redwood index=7 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="07 · 终点林道"
+[CheckpointGateKit] built=8 theme=Redwood totalTris=276,480 min=34,560 max=34,560
+[RoadsideKit] theme=Redwood posts=403 billboards=127 tris=745,436
+[RoadsideKit] track=workshop totalPosts=403 totalBillboards=127 labels=205 totalTris=745,436
+[JumpRampKit] built=14 tris=463,280 min=30,818 max=34,386 track=workshop theme=Redwood laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=workshop playable=14 tris=463,280 min=30,818 max=34,386
+[Weather] theme=Redwood preset=雨林层云 rain=0.30 wet=False
+[WeatherFx] preset=雨林层云 theme=Redwood night=off rain=0.30 layers=3 maxParticles=2340 state=gpu-rain
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=221 variants=12 tris=1,732,878 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 58ms（精确比例/落地校准）
+[ApexNative] race ready track=workshop vehicle=apex-gt length=13300.0m glb=True tris=358788 crowd=221 crowdTris=1732878 gates=8 obstacles=16
+[QaFlow] PASS start-fresh-preview-enter · seed=496338738
+[Weather] theme=Redwood preset=林间晨雾 rain=0.00 wet=False
+[RaceWorld] backdrop track=workshop demMountains=30 demTriangles=9,830,400 demVariants=4
+[Tunnel] theme=Redwood s=8120-8248 len=128m clearance=8.60m halfSpan=17.16m tris=1,606,028 name="红杉根隧 · REDWOOD ROOTWAY"
+[TunnelKit] tunnels=1 totalTris=1,606,028 routes=workshop
+[MidgroundKit] high-poly midground instances=7,989 clusters=0 tris=411,840,268 chunks=412 terrainMeshes=0 terrainTris=0 assets=7 minVariantTris=784 Redwood=7989
+[RaceWorld] midground high-poly instances=7,989 clusters=0 tris=411,840,268 chunks=412 terrainMeshes=0 terrainTris=0 assets=7 minVariantTris=784 Redwood=7989
+[CheckpointGate] Redwood index=0 start=True span=15.76 postH=9.94 r=0.56 clearance=8.04 tris=34,560 title="START · 创意工坊"
+[CheckpointGate] Redwood index=1 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="01 · 林场发车区"
+[CheckpointGate] Redwood index=2 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="02 · 苔藓发卡弯"
+[CheckpointGate] Redwood index=3 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="03 · 倒木折返"
+[CheckpointGate] Redwood index=4 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="04 · 巨杉拱门"
+[CheckpointGate] Redwood index=5 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="05 · 树根 S 弯"
+[CheckpointGate] Redwood index=6 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="06 · 护林站弯"
+[CheckpointGate] Redwood index=7 start=False span=15.76 postH=9.62 r=0.56 clearance=8.04 tris=34,560 title="07 · 终点林道"
+[CheckpointGateKit] built=8 theme=Redwood totalTris=276,480 min=34,560 max=34,560
+[RoadsideKit] theme=Redwood posts=403 billboards=127 tris=745,436
+[RoadsideKit] track=workshop totalPosts=403 totalBillboards=127 labels=205 totalTris=745,436
+[JumpRampKit] built=14 tris=463,280 min=30,818 max=34,386 track=workshop theme=Redwood laneHalfWidth=2.25 laneCenter=±2.80
+[RaceWorld] jump ramps track=workshop playable=14 tris=463,280 min=30,818 max=34,386
+[Weather] theme=Redwood preset=雨林层云 rain=0.30 wet=False
+[WeatherFx] preset=雨林层云 theme=Redwood night=off rain=0.30 layers=3 maxParticles=2340 state=gpu-rain
+[CrowdSystem] gates=8 startSeats=100 checkpointStands=14 checkpointSeats=140 spawned=221 variants=12 tris=1,732,878 ranges=225m/190m
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=False，归一化 46ms（精确比例/落地校准）
+[ApexNative] race ready track=workshop vehicle=apex-gt length=13300.0m glb=True tris=358788 crowd=221 crowdTris=1732878 gates=8 obstacles=16
+[QaFlow] PASS pause-restart-same-preview · seed=496338738 t=2.20s (before=11.44s)
+[Workshop] roll reason=lobby-return seed=756922993 theme=Alpine(雪峰高原) length=11400m halfWidth=11.4m target=1200s name="创意工坊 · 失重回廊"
+[GameAudio] vehicle=apex-gt profile=4.5L V8 Naturally Aspirated bank=apex-gt/5anchors/44100Hz/17640f
+[VehicleVisual] apex-gt: 使用开源高模 GLB，358,788 面，showroom=True，归一化 90ms（精确比例/落地校准）
+[QaFlow] PASS pause-return-to-lobby · screen=Lobby
+[QaFlow] PASS lobby-second-return-rerolls · seed 496338738->756922993
+[QaFlow] PASS aborted-races-do-not-write-record · runs=1
+[QaFlow] PASS final-settings-open
+[QaFlow] PASS final-settings-volume-55 · 0.55 / 55%
+[QaFlow] PASS final-settings-sensitivity-120 · 1.20 / 120%
+[QaFlow] PASS final-settings-weather-cloudy · 多云  ·  高原流云
+[QaFlow] PASS final-settings-music-off · [GameMusic] enabled=False muted=False playing=False loaded=True track=2/3 "Race The Sun" gain=0.23
+[QaFlow] shot 10-settings-final err=Ok path=D:/RACING GAME/.preview-tmp/export-qa-full-shots-v20\10-settings-final.png
+[QaFlow] PASS final-settings-closed
+[QaFlow] PASS config-volume-persisted · 0.55
+[QaFlow] PASS config-sensitivity-persisted · 1.20
+[QaFlow] PASS config-weather-persisted · 1
+[QaFlow] PASS config-music-persisted-off
+[QaFlow] RESULT PASS flow=full pass=101 fail=0

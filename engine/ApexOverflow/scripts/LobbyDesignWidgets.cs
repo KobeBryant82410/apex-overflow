@@ -1,0 +1,859 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace ApexOverflowNative;
+
+/// <summary>
+/// 赛事转播级大厅的唯一色彩体系：深空墨蓝底、极光青主强调、熔岩橙仅用于难度与警示。
+/// 其余均为中性文字/分隔线，不允许再混入旧版霓虹粉紫或赛道主题色。
+/// </summary>
+public static class LobbyPalette
+{
+    public static readonly Color Bg = new("#0A0F1A");
+    public static readonly Color BgDeep = new("#060A12");
+    public static readonly Color Cyan = new("#2EE6D6");
+    public static readonly Color CyanBright = new("#7CF4EA");
+    public static readonly Color CyanDim = new("#1AA9A0");
+    public static readonly Color Orange = new("#FF6A2B");
+    public static readonly Color Text = new("#EAF2FF");
+    public static readonly Color Muted = new("#8FA3BF");
+    public static readonly Color MutedDim = new("#5F7592");
+
+    public static Color A(Color color, float alpha) => new(color.R, color.G, color.B, alpha);
+}
+
+/// <summary>随包字体的大厅专用字重与字距变体（全部来自现有 OFL 字体）。</summary>
+public static class LobbyFonts
+{
+    private static Font? _cjkHeavy;
+    private static Font? _cjkMedium;
+    private static Font? _barlowBold;
+    private static Font? _barlowSemi;
+    private static Font? _caps;
+    private static Font? _capsWide;
+    private static Font? _numericCaps;
+    private static Font? _titleMixed;
+
+    private static Font LoadFile(string file, Font fallback)
+    {
+        string path = RuntimeAssets.Resolve("res://assets/fonts/" + file);
+        if (!FileAccess.FileExists(path)) return fallback;
+        var font = new FontFile();
+        if (font.LoadDynamicFont(path) != Error.Ok) return fallback;
+        var variation = new FontVariation { BaseFont = font };
+        variation.Fallbacks = new Godot.Collections.Array<Font> { AppFonts.Sans };
+        return variation;
+    }
+
+    public static Font CjkRegular => AppFonts.Sans;
+
+    public static Font CjkMedium => _cjkMedium ??= new FontVariation
+    {
+        BaseFont = AppFonts.Sans,
+        VariationEmbolden = 0.30f,
+    };
+
+    public static Font CjkHeavy => _cjkHeavy ??= new FontVariation
+    {
+        BaseFont = AppFonts.Sans,
+        VariationEmbolden = 0.92f,
+    };
+
+    public static Font BarlowBold => _barlowBold ??= LoadFile("BarlowCondensed-Bold.ttf", AppFonts.Display);
+
+    public static Font BarlowSemi => _barlowSemi ??= LoadFile("BarlowCondensed-SemiBold.ttf", AppFonts.Display);
+
+    public static Font Numeric => AppFonts.Numeric;
+
+    /// <summary>小字号 + 大写英文副标 + 字距加宽。</summary>
+    public static Font Caps => _caps ??= new FontVariation
+    {
+        BaseFont = BarlowSemi,
+        SpacingGlyph = 2,
+        Fallbacks = new Godot.Collections.Array<Font> { AppFonts.Sans },
+    };
+
+    public static Font CapsWide => _capsWide ??= new FontVariation
+    {
+        BaseFont = BarlowSemi,
+        SpacingGlyph = 3,
+        Fallbacks = new Godot.Collections.Array<Font> { AppFonts.Sans },
+    };
+
+    public static Font NumericCaps => _numericCaps ??= new FontVariation
+    {
+        BaseFont = AppFonts.Numeric,
+        SpacingGlyph = 1,
+        Fallbacks = new Godot.Collections.Array<Font> { AppFonts.Sans },
+    };
+
+    /// <summary>英文/数字采用 Barlow Condensed，中文自动回退到重字重思源黑体。</summary>
+    public static Font TitleMixed => _titleMixed ??= new FontVariation
+    {
+        BaseFont = BarlowBold,
+        Fallbacks = new Godot.Collections.Array<Font> { CjkHeavy },
+    };
+}
+
+/// <summary>CanvasItem 文本与图形的统一排版工具，保证基线与对齐一致。</summary>
+public static class LobbyDraw
+{
+    public static float Measure(Font font, string text, int size)
+        => font.GetStringSize(text, HorizontalAlignment.Left, -1f, size).X;
+
+    public static float LineHeight(Font font, int size) => font.GetAscent(size) + font.GetDescent(size);
+
+    public static void Text(CanvasItem item, Font font, string text, float x, float top, int size, Color color,
+        float width = -1f, HorizontalAlignment align = HorizontalAlignment.Left)
+    {
+        float baseline = top + font.GetAscent(size);
+        item.DrawString(font, new Vector2(x, baseline), text, align, width, size, color);
+    }
+
+    public static void TextCenteredV(CanvasItem item, Font font, string text, float x, float centerY, int size,
+        Color color, float width = -1f, HorizontalAlignment align = HorizontalAlignment.Left)
+    {
+        float height = LineHeight(font, size);
+        Text(item, font, text, x, centerY - height * 0.5f, size, color, width, align);
+    }
+
+    public static string Fit(Font font, string text, int size, float maxWidth)
+    {
+        if (string.IsNullOrEmpty(text) || Measure(font, text, size) <= maxWidth) return text;
+        string ell = "…";
+        float ellW = Measure(font, ell, size);
+        int lo = 0, hi = text.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) / 2;
+            if (Measure(font, text[..mid], size) + ellW <= maxWidth) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo <= 0 ? ell : text[..lo].TrimEnd() + ell;
+    }
+
+    public static void Tracked(CanvasItem item, Font font, string text, float x, float top, int size, Color color,
+        float width = -1f, HorizontalAlignment align = HorizontalAlignment.Left)
+        => Text(item, font, text, x, top, size, color, width, align);
+
+    public static StyleBoxFlat Rounded(Color fill, Color border, float borderWidth, int radius, float padH = 0f, float padV = 0f)
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = border,
+            BorderWidthLeft = (int)MathF.Round(borderWidth),
+            BorderWidthRight = (int)MathF.Round(borderWidth),
+            BorderWidthTop = (int)MathF.Round(borderWidth),
+            BorderWidthBottom = (int)MathF.Round(borderWidth),
+            CornerRadiusTopLeft = radius,
+            CornerRadiusTopRight = radius,
+            CornerRadiusBottomLeft = radius,
+            CornerRadiusBottomRight = radius,
+            ContentMarginLeft = padH,
+            ContentMarginRight = padH,
+            ContentMarginTop = padV,
+            ContentMarginBottom = padV,
+        };
+    }
+}
+
+/// <summary>
+/// 真实背景模糊的毛玻璃：对屏幕缓冲做双环高斯采样，输出 1px 细描边与统一圆角。
+/// 透明底布不发光，只负责降噪与提高文字可读性。
+/// </summary>
+public sealed partial class LobbyGlass : ColorRect
+{
+    private const string GlassShaderCode = """
+shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
+uniform vec2 rect_size = vec2(360.0, 540.0);
+uniform float radius = 16.0;
+uniform vec4 tint : source_color = vec4(0.039, 0.059, 0.102, 0.15);
+uniform vec4 border_color : source_color = vec4(0.918, 0.949, 1.0, 0.15);
+uniform float blur_px = 3.4;
+uniform float dim = 0.72;
+uniform float sheen = 0.025;
+
+float rounded_box(vec2 p, vec2 half_size, float r) {
+    vec2 q = abs(p) - (half_size - vec2(r));
+    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+vec3 ring_sample(vec2 uv, vec2 pixel_size, float spread) {
+    vec2 px = pixel_size * spread;
+    vec2 xy = px;
+    vec2 diag = vec2(px.x, px.y) * 0.7071;
+    vec3 c = texture(screen_tex, uv).rgb * 0.1875;
+    c += (texture(screen_tex, uv + vec2(xy.x, 0.0)).rgb + texture(screen_tex, uv - vec2(xy.x, 0.0)).rgb
+        + texture(screen_tex, uv + vec2(0.0, xy.y)).rgb + texture(screen_tex, uv - vec2(0.0, xy.y)).rgb) * 0.109375;
+    c += (texture(screen_tex, uv + diag).rgb + texture(screen_tex, uv - diag).rgb
+        + texture(screen_tex, uv + vec2(diag.x, -diag.y)).rgb + texture(screen_tex, uv + vec2(-diag.x, diag.y)).rgb) * 0.08203125;
+    return c;
+}
+
+void fragment() {
+    vec2 p = (UV - vec2(0.5)) * rect_size;
+    float d = rounded_box(p, rect_size * 0.5, radius);
+    float mask = smoothstep(0.65, -0.65, d);
+    vec3 wide = ring_sample(SCREEN_UV, SCREEN_PIXEL_SIZE, blur_px * 2.15);
+    vec3 bg = mix(ring_sample(SCREEN_UV, SCREEN_PIXEL_SIZE, blur_px), wide, 0.52);
+    bg *= dim;
+    vec3 col = mix(bg, tint.rgb, tint.a);
+
+    // 极轻微的自上而下玻璃高光，仅用于材质感，不形成第二层边框。
+    float top_light = pow(clamp(1.0 - UV.y, 0.0, 1.0), 2.6) * sheen;
+    col += vec3(0.80, 0.90, 1.0) * top_light;
+
+    // 1px 内描边。
+    float line = 1.0 - smoothstep(0.35, 1.15, abs(d + 0.45));
+    col = mix(col, border_color.rgb, clamp(line * border_color.a, 0.0, 1.0));
+    COLOR = vec4(col, mask);
+}
+""";
+
+    private ShaderMaterial? _material;
+    private Vector2 _configuredSize = Vector2.Zero;
+
+    public void Configure(Vector2 size, float radius = 16f, Color? tint = null, Color? border = null,
+        float blur = 3.4f, float dim = 0.72f, float sheen = 0.025f, int zIndex = 0)
+    {
+        Size = size;
+        MouseFilter = Control.MouseFilterEnum.Ignore;
+        ZIndex = zIndex;
+        _material = new ShaderMaterial { Shader = new Shader { Code = GlassShaderCode }, ResourceName = "LobbyGlass" };
+        Material = _material;
+        _material.SetShaderParameter("rect_size", size);
+        _material.SetShaderParameter("radius", radius);
+        _material.SetShaderParameter("tint", tint ?? new Color(0.039f, 0.059f, 0.102f, 0.15f));
+        _material.SetShaderParameter("border_color", border ?? LobbyPalette.A(LobbyPalette.Text, 0.15f));
+        _material.SetShaderParameter("blur_px", blur);
+        _material.SetShaderParameter("dim", dim);
+        _material.SetShaderParameter("sheen", sheen);
+        _configuredSize = size;
+    }
+
+    public void SetSizeAndSync(Vector2 size)
+    {
+        Size = size;
+        if (_material != null && _configuredSize != size)
+        {
+            _configuredSize = size;
+            _material.SetShaderParameter("rect_size", size);
+        }
+    }
+}
+
+/// <summary>全屏氛围层：暗角、轻微胶片颗粒与面板后的柔和压暗，不含任何额外彩色。</summary>
+public sealed partial class LobbyGradeOverlay : ColorRect
+{
+    private const string GradeShaderCode = """
+shader_type canvas_item;
+render_mode unshaded;
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+void fragment() {
+    vec2 uv = UV;
+    // 边缘暗角：中心留给车辆，越向四角越沉入深空墨蓝。
+    vec2 q = (uv - vec2(0.5)) * vec2(1.12, 1.0);
+    float r = length(q);
+    float vig = smoothstep(0.34, 0.82, r);
+    vig = pow(vig, 1.45);
+
+    // 左右与底部轻微压暗，帮助文字从摄影棚里浮出来，不形成硬边色块。
+    float left = smoothstep(0.30, 0.0, uv.x);
+    float right = smoothstep(0.73, 1.0, uv.x);
+    float bottom = smoothstep(0.68, 0.88, uv.y);
+    float top = smoothstep(0.075, 0.0, uv.y);
+    float scrim = max(max(left * 0.54, right * 0.50), max(bottom * 0.90, top * 0.55));
+    float alpha = 1.0 - (1.0 - vig * 0.74) * (1.0 - scrim * 0.70);
+
+    // 极轻胶片颗粒：以亮度噪声调制透明度，静态帧也保持干净。
+    float n = hash12(floor(FRAGCOORD.xy) + vec2(floor(TIME * 24.0) * 17.0, floor(TIME * 24.0) * 9.0));
+    float grain = (n - 0.5) * 0.035;
+    vec3 navy = vec3(0.016, 0.026, 0.046);
+    COLOR = vec4(navy + vec3(grain), clamp(alpha + abs(grain) * 0.35, 0.0, 1.0));
+}
+""";
+
+    public override void _Ready()
+    {
+        MouseFilter = Control.MouseFilterEnum.Ignore;
+        Color = Colors.White;
+        Material = new ShaderMaterial { Shader = new Shader { Code = GradeShaderCode }, ResourceName = "LobbyGrade" };
+    }
+}
+
+/// <summary>标签胶囊行：单层 1px 细描边，自动换行，最多显示两行。</summary>
+public sealed partial class LobbyTagsStrip : Control
+{
+    private string[] _tags = Array.Empty<string>();
+
+    public void SetTags(string[]? tags)
+    {
+        _tags = tags ?? Array.Empty<string>();
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_tags.Length == 0) return;
+        Font font = LobbyFonts.CjkRegular;
+        const int fontSize = 13;
+        const float h = 26f;
+        const float gap = 8f;
+        const float rowGap = 6f;
+        float x = 0f, y = 0f;
+        float baseline = font.GetAscent(fontSize);
+        for (int i = 0; i < _tags.Length; i++)
+        {
+            string label = LobbyDraw.Fit(font, "#" + _tags[i], fontSize, Size.X - 26f);
+            float w = MathF.Ceiling(LobbyDraw.Measure(font, label, fontSize) + 22f);
+            if (x > 0f && x + w > Size.X)
+            {
+                if (y + h + rowGap + h > Size.Y + 0.5f) break;
+                x = 0f;
+                y += h + rowGap;
+            }
+            var sb = LobbyDraw.Rounded(new Color(0.918f, 0.949f, 1f, 0.045f), new Color(0.918f, 0.949f, 1f, 0.11f), 1f, 6);
+            DrawStyleBox(sb, new Rect2(x, y, w, h));
+            LobbyDraw.TextCenteredV(this, font, label, x + 11f, y + h * 0.5f, fontSize, new Color("#C5D4E8"));
+            x += w + gap;
+        }
+    }
+}
+
+/// <summary>
+/// 路线轮廓：真实 TrackRoute 采样 → 高程着色粗线（低海拔蓝灰 → 中性白 → 极光青）、
+/// 半透明填充、起终点标记与行驶方向箭头。workshop 每次重掷会通过 seed 重新生成。
+/// </summary>
+public sealed partial class LobbyRouteProfile : Control
+{
+    private sealed class Shape
+    {
+        public Vector2[] XZ = Array.Empty<Vector2>();
+        public float[] Elev = Array.Empty<float>();
+        public bool Closed;
+        public float MinY;
+        public float MaxY;
+        public string Key = "";
+        public long Stamp;
+    }
+
+    private const int MaxCache = 14;
+    private static readonly Dictionary<string, Shape> Cache = new();
+    private static long _stamp;
+    private Shape? _shape;
+    private TrackDef? _def;
+
+    public void SetRoute(TrackDef def)
+    {
+        _def = def;
+        string key = $"{def.Id}|{def.Seed}|{def.LengthMeters:0}|{(int)def.Theme}|{def.HalfWidth:0.0}|{def.ElevationAmp:0.0}";
+        if (!Cache.TryGetValue(key, out Shape? shape))
+        {
+            var route = new TrackRoute(def);
+            int target = 280;
+            int stride = Math.Max(1, route.Samples.Length / target);
+            var xz = new List<Vector2>(target + 2);
+            var elev = new List<float>(target + 2);
+            float minY = float.MaxValue, maxY = float.MinValue;
+            for (int i = 0; i < route.Samples.Length; i += stride)
+            {
+                Vector3 p = route.Samples[i].Pos;
+                xz.Add(new Vector2(p.X, p.Z));
+                elev.Add(p.Y);
+                minY = MathF.Min(minY, p.Y);
+                maxY = MathF.Max(maxY, p.Y);
+            }
+            if (route.Closed && xz.Count > 0)
+            {
+                xz.Add(xz[0]);
+                elev.Add(elev[0]);
+            }
+            else if (!route.Closed && route.Samples.Length > 0)
+            {
+                Vector3 tail = route.Samples[^1].Pos;
+                if (xz.Count == 0 || xz[^1].DistanceTo(new Vector2(tail.X, tail.Z)) > 1f)
+                {
+                    xz.Add(new Vector2(tail.X, tail.Z));
+                    elev.Add(tail.Y);
+                    minY = MathF.Min(minY, tail.Y);
+                    maxY = MathF.Max(maxY, tail.Y);
+                }
+            }
+            shape = new Shape
+            {
+                XZ = xz.ToArray(),
+                Elev = elev.ToArray(),
+                Closed = route.Closed,
+                MinY = minY,
+                MaxY = maxY,
+                Key = key,
+                Stamp = ++_stamp,
+            };
+            if (Cache.Count >= MaxCache)
+            {
+                string? oldest = null;
+                long oldestStamp = long.MaxValue;
+                foreach (KeyValuePair<string, Shape> kv in Cache)
+                {
+                    if (kv.Value.Stamp < oldestStamp) { oldestStamp = kv.Value.Stamp; oldest = kv.Key; }
+                }
+                if (oldest != null) Cache.Remove(oldest);
+            }
+            Cache[key] = shape;
+        }
+        else
+        {
+            shape.Stamp = ++_stamp;
+        }
+        _shape = shape;
+        QueueRedraw();
+    }
+
+    private static Color ElevationColor(float t)
+    {
+        t = Mathf.Clamp(t, 0f, 1f);
+        Color low = new("#6F86A6");
+        Color mid = LobbyPalette.Text;
+        Color high = LobbyPalette.Cyan;
+        return t <= 0.5f ? low.Lerp(mid, t * 2f) : mid.Lerp(high, (t - 0.5f) * 2f);
+    }
+
+    public override void _Draw()
+    {
+        if (_shape == null || _shape.XZ.Length < 2 || Size.X < 40f || Size.Y < 40f) return;
+        Shape shape = _shape;
+
+        // 极淡的测绘网格（不是嵌套面板，不形成第二层描边）。
+        const int gx = 5, gy = 3;
+        Color grid = LobbyPalette.A(LobbyPalette.Text, 0.045f);
+        for (int i = 1; i < gx; i++)
+        {
+            float x = Size.X * i / gx;
+            DrawLine(new Vector2(x, 4f), new Vector2(x, Size.Y - 18f), grid, 1f);
+        }
+        for (int j = 1; j < gy; j++)
+        {
+            float y = 4f + (Size.Y - 22f) * j / gy;
+            DrawLine(new Vector2(0f, y), new Vector2(Size.X, y), grid, 1f);
+        }
+
+        float padL = 16f, padR = 16f, padT = 10f, padB = 24f;
+        var box = new Rect2(padL, padT, Size.X - padL - padR, Size.Y - padT - padB);
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+        for (int i = 0; i < shape.XZ.Length; i++)
+        {
+            Vector2 p = shape.XZ[i];
+            minX = MathF.Min(minX, p.X); maxX = MathF.Max(maxX, p.X);
+            minZ = MathF.Min(minZ, p.Y); maxZ = MathF.Max(maxZ, p.Y);
+        }
+        float rangeX = MathF.Max(1f, maxX - minX);
+        float rangeZ = MathF.Max(1f, maxZ - minZ);
+        float scale = MathF.Min(box.Size.X / rangeX, box.Size.Y / rangeZ) * 0.90f;
+        Vector2 center = new(minX + rangeX * 0.5f, minZ + rangeZ * 0.5f);
+        Vector2 origin = box.Position + box.Size * 0.5f;
+        Vector2 Map(int i)
+        {
+            Vector2 p = shape.XZ[i];
+            return origin + new Vector2((p.X - center.X) * scale, (p.Y - center.Y) * scale);
+        }
+
+        var mapped = new Vector2[shape.XZ.Length];
+        for (int i = 0; i < mapped.Length; i++) mapped[i] = Map(i);
+
+        // 半透明填充：闭合环线填充内部，点对点赛段用更淡的线带暗示走廊。
+        if (shape.Closed && mapped.Length >= 4)
+        {
+            DrawColoredPolygon(mapped, LobbyPalette.A(LobbyPalette.Cyan, 0.06f));
+        }
+        else
+        {
+            DrawPolyline(mapped, LobbyPalette.A(LobbyPalette.Cyan, 0.055f), 14f, true);
+        }
+
+        // 深色衬底让高程彩线在亮背景上依然干净，再叠加 4.6px 高程着色线。
+        DrawPolyline(mapped, new Color(0.016f, 0.030f, 0.055f, 0.90f), 9.4f, true);
+        var colors = new Color[mapped.Length];
+        float elevRange = MathF.Max(0.001f, shape.MaxY - shape.MinY);
+        for (int i = 0; i < mapped.Length; i++)
+            colors[i] = ElevationColor((shape.Elev[i] - shape.MinY) / elevRange);
+        DrawPolylineColors(mapped, colors, 4.6f, true);
+
+        // 方向箭头（两处，沿真实切线）。
+        int arrowA = Mathf.Clamp(Mathf.RoundToInt((mapped.Length - 1) * 0.26f), 1, mapped.Length - 2);
+        int arrowB = Mathf.Clamp(Mathf.RoundToInt((mapped.Length - 1) * 0.70f), 1, mapped.Length - 2);
+        DrawDirectionArrow(mapped, arrowA);
+        DrawDirectionArrow(mapped, arrowB);
+
+        // 起终点标记。
+        Vector2 start = mapped[0];
+        DrawCircle(start, 11f, LobbyPalette.A(LobbyPalette.Cyan, 0.14f));
+        DrawCircle(start, 8.2f, LobbyPalette.BgDeep);
+        DrawArc(start, 7.4f, 0f, MathF.Tau, 32, LobbyPalette.Text, 1.8f, true);
+        if (shape.Closed)
+        {
+            // 起终点合并标记：2×2 黑白格 + 青色外圈强调。
+            DrawArc(start, 9.6f, 0f, MathF.Tau, 32, LobbyPalette.A(LobbyPalette.Cyan, 0.85f), 1.4f, true);
+            const float cell = 2.9f;
+            for (int r = 0; r < 2; r++)
+            for (int c = 0; c < 2; c++)
+            {
+                Color q = ((r + c) & 1) == 0 ? LobbyPalette.Text : new Color("#293B55");
+                DrawRect(new Rect2(start.X - cell + c * cell, start.Y - cell + r * cell, cell - 0.35f, cell - 0.35f), q);
+            }
+        }
+        else
+        {
+            DrawCircle(start, 3.4f, LobbyPalette.Cyan);
+            Vector2 end = mapped[^1];
+            DrawCircle(end, 11f, LobbyPalette.A(LobbyPalette.Text, 0.10f));
+            DrawCircle(end, 8.0f, LobbyPalette.BgDeep);
+            DrawArc(end, 7.0f, 0f, MathF.Tau, 30, LobbyPalette.Text, 1.8f, true);
+            DrawRect(new Rect2(end.X - 3.2f, end.Y - 3.2f, 6.4f, 6.4f), LobbyPalette.Text);
+        }
+
+        // 底部图例：赛制 + 高程色带区间。
+        float legendY = Size.Y - 12f;
+        string modeText = shape.Closed ? "LOOP · 1 LAP" : "POINT TO POINT";
+        LobbyDraw.Text(this, LobbyFonts.Caps, modeText, 0f, legendY - 8.5f, 13, LobbyPalette.Muted);
+        float barStart = Size.X - 194f;
+        Vector2[] bar = { new(barStart, legendY), new(barStart + 26f, legendY), new(barStart + 52f, legendY), new(barStart + 78f, legendY) };
+        Color[] barCols = { ElevationColor(0f), ElevationColor(0.5f), ElevationColor(0.8f), ElevationColor(1f) };
+        DrawPolylineColors(bar, barCols, 3.2f, true);
+        string elevText = $"ELEV {shape.MaxY - shape.MinY:0}M";
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, elevText, barStart + 86f, legendY - 10.5f, 14, LobbyPalette.Text,
+            Size.X - barStart - 86f, HorizontalAlignment.Right);
+    }
+
+    private void DrawDirectionArrow(Vector2[] mapped, int idx)
+    {
+        Vector2 p = mapped[idx];
+        Vector2 dir = mapped[idx + 1] - mapped[idx - 1];
+        if (dir.LengthSquared() < 1e-5f) return;
+        dir = dir.Normalized();
+        Vector2 side = new(-dir.Y, dir.X);
+        DrawCircle(p, 9f, LobbyPalette.A(LobbyPalette.BgDeep, 0.92f));
+        DrawArc(p, 8.6f, 0f, MathF.Tau, 22, LobbyPalette.A(LobbyPalette.Text, 0.22f), 1f, true);
+        Vector2 tip = p + dir * 5.0f;
+        Vector2 b1 = p - dir * 3.4f + side * 4.0f;
+        Vector2 b2 = p - dir * 3.4f - side * 4.0f;
+        DrawColoredPolygon(new[] { tip, b1, b2 }, LobbyPalette.Text);
+    }
+}
+
+/// <summary>底部赛道卡自绘内容：序号 / 赛道名 / 里程 / 用时 / 难度点 / 个人最佳，不含车辆小图。</summary>
+public sealed partial class LobbyTrackCardPaint : Control
+{
+    private int _index;
+    private TrackDef? _def;
+    private bool _selected;
+    private string _best = "--:--.-";
+    private string _bestCaption = "PB";
+
+    public void SetTrack(int index, TrackDef def, bool selected, string best, string bestCaption = "PB")
+    {
+        _index = index;
+        _def = def;
+        _selected = selected;
+        _best = best;
+        _bestCaption = bestCaption;
+        QueueRedraw();
+    }
+
+    private static string CategoryTag(TrackDef def)
+    {
+        if (def.Id == "workshop") return "RANDOM";
+        return def.Theme switch
+        {
+            TrackTheme.Alpine => "ALPINE",
+            TrackTheme.Redwood => "REDWOOD",
+            TrackTheme.Dune => "DUNE",
+            TrackTheme.City => "METROPOLIS",
+            _ => def.Mode == "endless" ? "ENDLESS" : "CIRCUIT",
+        };
+    }
+
+    public override void _Draw()
+    {
+        if (_def == null || Size.X < 60f || Size.Y < 80f) return;
+        TrackDef def = _def;
+        float w = Size.X;
+        float h = Size.Y;
+        Color cyan = LobbyPalette.Cyan;
+        Color text = LobbyPalette.Text;
+        Color muted = LobbyPalette.Muted;
+
+        if (_selected)
+        {
+            // 选中态唯一的发光元素：顶部 3px 极光青高亮条。
+            var bar = LobbyDraw.Rounded(cyan, LobbyPalette.A(cyan, 0.0f), 0f, 2);
+            DrawStyleBox(bar, new Rect2(14f, 0f, w - 28f, 3f));
+            DrawCircle(new Vector2(14f, 1.5f), 1.5f, cyan);
+            DrawCircle(new Vector2(w - 14f, 1.5f), 1.5f, cyan);
+        }
+
+        // 序号与类别。
+        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 16f, 14f, 18,
+            _selected ? cyan : LobbyPalette.Muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, CategoryTag(def), 16f, 16f, 13,
+            _selected ? LobbyPalette.A(text, 0.78f) : LobbyPalette.MutedDim, w - 32f, HorizontalAlignment.Right);
+
+        // 中文赛道名 + 英文副名（过长自动缩一号，保持单行）。
+        string name = def.ShortName;
+        int nameSize = 19;
+        while (nameSize > 15 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, name, nameSize) > w - 32f) nameSize--;
+        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 16f, 38f, nameSize, text);
+        string en = LobbyDraw.Fit(LobbyFonts.BarlowSemi, def.En.ToUpperInvariant(), 13, w - 32f);
+        LobbyDraw.Text(this, LobbyFonts.Caps, en, 16f, 66f, 13, LobbyPalette.A(muted, 0.86f));
+
+        DrawLine(new Vector2(16f, 88f), new Vector2(w - 16f, 88f), LobbyPalette.A(text, 0.085f), 1f);
+
+        // 里程。
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "里程", 16f, 96f, 13, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "DIST", 51f, 97f, 13, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.Numeric, def.LengthText.ToUpperInvariant(), 16f, 94f, 16, text,
+            w - 32f, HorizontalAlignment.Right);
+
+        // 预计用时。
+        int minutes = Mathf.Max(1, Mathf.RoundToInt(def.TargetTimeSeconds / 60f));
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "用时", 16f, 116f, 13, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "TIME", 51f, 117f, 13, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, $"约 {minutes} 分钟", 16f, 114f, 14, text,
+            w - 32f, HorizontalAlignment.Right);
+
+        // 难度点（熔岩橙只用于难度等级与警示）。
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "难度", 16f, 136f, 13, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "LEVEL", 51f, 137f, 13, LobbyPalette.MutedDim);
+        const float dot = 7f;
+        const float gap = 4.5f;
+        float dotsW = 5f * dot + 4f * gap;
+        float dx = w - 16f - dotsW;
+        float dy = 140.5f;
+        for (int i = 0; i < 5; i++)
+        {
+            Vector2 c = new(dx + i * (dot + gap) + dot * 0.5f, dy + dot * 0.5f);
+            if (i < def.Difficulty) DrawCircle(c, dot * 0.5f, LobbyPalette.Orange);
+            else DrawArc(c, dot * 0.5f - 0.6f, 0f, MathF.Tau, 18, LobbyPalette.A(text, 0.24f), 1.3f, true);
+        }
+
+        // 个人最佳记录（用户明确要求首页记录）。
+        DrawLine(new Vector2(16f, 154f), new Vector2(w - 16f, 154f), LobbyPalette.A(text, 0.055f), 1f);
+        bool hasRecord = _best != "--:--.-" && _best != "尚无记录" && !string.IsNullOrEmpty(_best);
+        LobbyDraw.Text(this, LobbyFonts.Caps, _bestCaption, 16f, 160f, 13, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, _best, 50f, 157f, 15,
+            hasRecord ? text : LobbyPalette.A(muted, 0.72f), w - 66f, HorizontalAlignment.Right);
+    }
+}
+
+/// <summary>车库 4 辆车列表的一行：纯文字 + 极淡分隔线，仅选中项有青色描边/底色。</summary>
+public sealed partial class LobbyVehicleRowPaint : Control
+{
+    private int _index;
+    private VehicleDef? _def;
+    private bool _selected;
+
+    public void SetVehicle(int index, VehicleDef def, bool selected)
+    {
+        _index = index;
+        _def = def;
+        _selected = selected;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_def == null || Size.X < 80f) return;
+        VehicleDef def = _def;
+        Color text = LobbyPalette.Text;
+        Color muted = LobbyPalette.Muted;
+        Color cyan = LobbyPalette.Cyan;
+
+        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 15f, 15,
+            _selected ? cyan : LobbyPalette.A(muted, 0.72f));
+        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, def.ShortName, 43f, 9f, 17, _selected ? Colors.White : text);
+        string sub = def.ClassName;
+        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 13, Size.X - 43f - 86f);
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 43f, 32f, 13, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 76f, 19f, 15,
+            _selected ? LobbyPalette.A(text, 0.92f) : LobbyPalette.A(muted, 0.78f), 62f, HorizontalAlignment.Right);
+
+        if (_selected)
+        {
+            // 选中标记：下方细青线，与弹窗描边共同强调当前车辆。
+            DrawLine(new Vector2(14f, Size.Y - 0.5f), new Vector2(Size.X - 14f, Size.Y - 0.5f), LobbyPalette.A(cyan, 0.55f), 1f);
+        }
+        else
+        {
+            DrawLine(new Vector2(14f, Size.Y - 0.5f), new Vector2(Size.X - 14f, Size.Y - 0.5f), LobbyPalette.A(text, 0.065f), 1f);
+        }
+    }
+}
+
+/// <summary>规格参数：左标签（小字号 + 大写英文）+ 右数值，等宽对齐。</summary>
+public sealed partial class LobbySpecList : Control
+{
+    private VehicleDef? _def;
+
+    public void SetVehicle(VehicleDef? def)
+    {
+        _def = def;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (_def == null) return;
+        VehicleDef d = _def;
+        (string label, string value)[] rows =
+        {
+            ("引擎 ENGINE", d.EngineLabel),
+            ("马力 POWER", $"{d.PowerHp:0} HP"),
+            ("驱动 DRIVE", $"{d.Drive}  ·  {d.Mass:0} KG"),
+            ("油箱 FUEL", $"{d.TankLiters:0} L  ·  {d.TriCount:N0} TRIS"),
+        };
+        float rowH = Size.Y / rows.Length;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            float cy = i * rowH + rowH * 0.5f;
+            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, rows[i].label, 0f, cy, 13, LobbyPalette.Muted);
+            string value = rows[i].value;
+            value = LobbyDraw.Fit(LobbyFonts.CjkMedium, value, 14, Size.X - 112f);
+            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, value, Size.X - 220f, cy, 14, LobbyPalette.Text, 220f, HorizontalAlignment.Right);
+        }
+    }
+}
+
+/// <summary>左侧难度指示：5 枚小圆点，仅难度使用熔岩橙。</summary>
+public sealed partial class LobbyDifficultyDots : Control
+{
+    private int _value = 3;
+    private float _dot = 8f;
+    private float _gap = 5f;
+
+    public void SetValue(int value, float dot = 8f, float gap = 5f)
+    {
+        _value = Mathf.Clamp(value, 0, 5);
+        _dot = dot;
+        _gap = gap;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            Vector2 c = new(i * (_dot + _gap) + _dot * 0.5f, _dot * 0.5f);
+            if (i < _value) DrawCircle(c, _dot * 0.5f, LobbyPalette.Orange);
+            else DrawArc(c, _dot * 0.5f - 0.7f, 0f, MathF.Tau, 20, LobbyPalette.A(LobbyPalette.Text, 0.25f), 1.4f, true);
+        }
+    }
+}
+
+/// <summary>
+/// 全屏唯一的高饱和大按钮填充：极光青渐变、8px 圆角、深色文字。
+/// 用独立 Control 绘制以支持真正的横向渐变与悬停高亮，Button 本体负责交互。
+/// </summary>
+public sealed partial class LobbyCtaFill : Control
+{
+    private const string CtaShaderCode = """
+shader_type canvas_item;
+render_mode unshaded;
+uniform vec2 rect_size = vec2(296.0, 54.0);
+uniform float radius = 8.0;
+uniform vec3 col_left : source_color = vec3(0.18, 0.90, 0.84);
+uniform vec3 col_right : source_color = vec3(0.44, 0.94, 0.90);
+uniform float hover = 0.0;
+uniform float press = 0.0;
+float rounded_box(vec2 p, vec2 half_size, float r) {
+    vec2 q = abs(p) - (half_size - vec2(r));
+    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+void fragment() {
+    vec2 p = (UV - 0.5) * rect_size;
+    float d = rounded_box(p, rect_size * 0.5, radius);
+    float mask = smoothstep(0.7, -0.7, d);
+    vec3 col = mix(col_left, col_right, clamp(UV.x, 0.0, 1.0));
+    col = mix(col, min(col * 1.10 + vec3(0.02), vec3(1.0)), hover * 0.8);
+    col *= 1.0 - press * 0.10;
+    float y_from_top = p.y + rect_size.y * 0.5;
+    float top = smoothstep(2.4, 0.0, y_from_top);
+    col += vec3(0.85, 1.0, 0.98) * top * 0.16;
+    float bottom = smoothstep(rect_size.y - 4.0, rect_size.y, y_from_top);
+    col *= 1.0 - bottom * 0.12;
+    COLOR = vec4(col, mask);
+}
+""";
+
+    private ColorRect _bg = null!;
+    private ShaderMaterial _mat = null!;
+    private bool _hover;
+    private bool _pressed;
+
+    public static LobbyCtaFill Create(Vector2 size)
+    {
+        var fill = new LobbyCtaFill
+        {
+            Position = Vector2.Zero,
+            Size = size,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        fill.Build(size);
+        return fill;
+    }
+
+    private void Build(Vector2 size)
+    {
+        _mat = new ShaderMaterial { Shader = new Shader { Code = CtaShaderCode }, ResourceName = "LobbyCtaFill" };
+        _mat.SetShaderParameter("rect_size", size);
+        _bg = new ColorRect
+        {
+            Position = Vector2.Zero,
+            Size = size,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Material = _mat,
+            Color = Colors.White,
+        };
+        AddChild(_bg);
+        AddChild(new LobbyCtaText { Position = Vector2.Zero, Size = size, MouseFilter = MouseFilterEnum.Ignore });
+    }
+
+    public void SetHover(bool hover)
+    {
+        _hover = hover;
+        _mat?.SetShaderParameter("hover", hover ? 1f : 0f);
+    }
+
+    public void SetPressed(bool pressed)
+    {
+        _pressed = pressed;
+        _mat?.SetShaderParameter("press", pressed ? 1f : 0f);
+    }
+}
+
+/// <summary>开始比赛按钮的深色排版层。</summary>
+public sealed partial class LobbyCtaText : Control
+{
+    public override void _Draw()
+    {
+        float w = Size.X;
+        float h = Size.Y;
+        if (w < 20f || h < 10f) return;
+        Color ink = new("#031C20");
+        LobbyDraw.TextCenteredV(this, LobbyFonts.CjkHeavy, "开始比赛", 24f, h * 0.5f - 0.5f, 21, ink);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, "START RACE", 122f, h * 0.5f + 1f, 14, LobbyPalette.A(ink, 0.72f));
+        LobbyDraw.TextCenteredV(this, LobbyFonts.BarlowBold, "→", w - 44f, h * 0.5f - 1f, 25, ink, 28f, HorizontalAlignment.Right);
+        var chip = LobbyDraw.Rounded(LobbyPalette.A(ink, 0.14f), LobbyPalette.A(ink, 0.0f), 0f, 6);
+        DrawStyleBox(chip, new Rect2(w - 116f, h * 0.5f - 13f, 62f, 26f));
+        LobbyDraw.TextCenteredV(this, LobbyFonts.NumericCaps, "ENTER", w - 116f, h * 0.5f + 0.5f, 13, ink, 62f, HorizontalAlignment.Center);
+    }
+}
