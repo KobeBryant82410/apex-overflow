@@ -5,12 +5,18 @@
 ## 直接开玩
 
 - 本机：双击桌面快捷方式 **APEX OVERFLOW**，或根目录 `启动游戏.bat`，或直接运行 `release/godot/ApexOverflow.exe`。
-- 分发：解压 `release/APEX-OVERFLOW-v1.0-win64.zip` 后双击包内 `启动游戏.bat`。
+- 分发：解压 `release/APEX-OVERFLOW-v1.0-win64.zip` 后双击包内 `启动游戏.bat`；在线完整包位于 [GitHub Releases · v1.0.0-godot](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot)。
 - 点击窗口关闭按钮会最小化到系统托盘；左键托盘图标恢复窗口，右键菜单可返回主窗口或退出游戏。
 - 完整包自包含 Windows 导出版、.NET 10 运行时、建模/天空/音频资产、源码与核心技术文档。
 - Git 仓库仅跟踪源码与核心技术文档；`engine/ApexOverflow/assets/` 与 `release/` 体积大，通过完整 zip / GitHub Release 分发。从源码重建时，将完整包内 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`。
 
-## v21 性能修复
+## v22 修复与当前状态
+
+- **城市树冠完整性：** 修复云湾都会中后段树 LOD 把独立叶片压塌导致“跑到一半没叶子”的问题。近景保留完整扫描树高模；中远景保留原生扫描枝干与树皮，并用同一棵扫描树烘焙的正/侧双面树冠替身替换被压塌的叶片层；替身缺失时回退到仍保有完整叶片的 L3，不再使用只剩枝干的版本。
+- **系统托盘：** 点击窗口关闭按钮隐藏到系统托盘；比赛中隐藏会自动暂停并保存存档。左键托盘图标恢复窗口，右键原生菜单可选择“显示主窗口”或“退出游戏”。
+- **文档与包体：** 文档只保留 `docs/TECHNICAL_ARCHITECTURE.md`；完整包包含 800 个文件，CRC 与必含/禁止项检查全部通过。
+
+### v21 云湾都会性能修复
 
 云湾都会旧版几乎无法启动/操控的根因是 **17,244 棵行道树直接重复绘制百万面级扫描网格**（`tree_small_02` 单株 2,062,487 面，`fir_sapling_medium` 单株 685,046 面），并非建筑总量无法渲染。
 
@@ -55,12 +61,12 @@
 
 ## 验证摘要
 
-- **迁移后构建：** `engine/ApexOverflow` 下 `dotnet build -c Release --no-restore`，**0 warning / 0 error**。
-- **导出版自检：** 退出码 0，`RESULT PASS failures=0`；`PROFILE_PROBE PASS`、`WORKSHOP_ROUTE_PROBE PASS seeds=120`、`GameAudioProbe PASS`。
-- **云湾都会性能：** 1260.6 → 47.4 ms/帧（静止 90 帧；同版两轮 45.7–47.4 ms），约 27 倍提升。
-- **资源同步：** `engine/ApexOverflow/assets` 与 `release/godot/assets` 均为 **457 文件 / 1,160,060,816 字节**，完全一致。
-- **多机位巡检：** v20 基线 9 图 × 64 机位 = 576 张实拍，`err=Ok` 576/576；城市与工坊城市四项净空 `violations=0`。
-- **端到端 QA：** `flow=full pass=101 fail=0`、冷启动回读 `pass=18 fail=0`、退出冒烟退出码 0、`JumpAudit PASS`。
+- **构建与导出：** `dotnet build -c Release --no-restore` 为 **0 warning / 0 error**；Godot Windows Desktop 导出成功并同步资源。
+- **导出版自检：** 退出码 0，`RESULT PASS failures=0`；`CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`、`PROFILE_PROBE PASS`、`WORKSHOP_ROUTE_PROBE PASS seeds=120`、`GameAudioProbe PASS`（`hardClip=0`、`worstPeak=0.318`）。
+- **云湾都会全程树冠：** 已在 0% / 8.7% / 25% / 50% / 75% 五处里程实拍确认完整树冠；城市与工坊城市四项净空 `violations=0`。
+- **云湾都会性能：** v21 静止 90 帧基线 47.4 ms/帧；v22 五处里程实拍平均帧耗约 26–61 ms。历史基线相对修复前 1260.6 ms/帧提升约 27 倍。
+- **资源同步：** `engine/ApexOverflow/assets` 与 `release/godot/assets` 均为 **461 文件 / 1,160,857,695 字节**，逐文件一致。
+- **完整包：** `APEX-OVERFLOW-v1.0-win64.zip` 共 800 个文件、约 1.28 GB（1218.4 MiB）；ZIP CRC 全量检查通过，必含项齐全、禁止项为空。
 - 技术实现与验证说明详见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
 
 ## 目录结构

@@ -1,16 +1,16 @@
 # APEX OVERFLOW 技术架构文档
 
-> 适用版本：Godot 4.8 Mono 原生 Windows 版 v21（2026-12-20）  
+> 适用版本：Godot 4.8 Mono 原生 Windows 版 v22（2026-12-20）  
 > 交付对象：`release/godot/ApexOverflow.exe` 与 `release/APEX-OVERFLOW-v1.0-win64.zip`  
 > 当前核心源码：`engine/ApexOverflow/`  
-> 当前验收记录：[ACCEPTANCE.md](ACCEPTANCE.md)  
+> 验收状态：构建 0 warning / 0 error；导出版自检 `RESULT PASS failures=0`；完整包 CRC 与必含/禁止项检查通过。  
 > 第三方许可：[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 
 ## 1. 项目定位
 
 APEX OVERFLOW 是一款离线运行的 Windows 桌面高模竞速游戏：包含 5 条官方路线、1 个创意工坊随机路线入口、4 台高模车辆、每主题 3 套天气、可持久化的个人最佳记录与设置、三首 CC-BY 4.0 背景音乐，以及完整键盘/手柄式街机半模拟驾驶循环。
 
-当前运行时完全基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+**，不再加载浏览器、WebView2、Node.js、Electron 或在线资源。历史 Three.js / Rapier 网页版源码已从当前工作树移除，仅保留在 Git 历史与早期 `v1.0.0` Release 中；历史设计调研文档收录在 `docs/design`、`docs/engineering`、`docs/research` 与 `docs/audits` 中，用于追溯。
+当前运行时完全基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+**，不再加载浏览器、WebView2、Node.js、Electron 或在线资源。历史 Three.js / Rapier 网页版源码已从当前工作树移除，仅保留在 Git 历史与早期 `v1.0.0` Release 中。项目按正式交付要求精简文档：设计调研、专项审计、过程证据与验证截图均已清理，仓库只保留本技术架构文档、根目录说明与第三方许可。
 
 ## 2. 技术栈与基线
 
@@ -32,7 +32,7 @@ APEX OVERFLOW 是一款离线运行的 Windows 桌面高模竞速游戏：包含
 
 ```text
 D:\RACING GAME\
-├─ README.md                         # 玩家入口、功能总览、最终实拍
+├─ README.md                         # 玩家入口、功能总览与当前验收摘要
 ├─ PACKAGE-INFO.md                   # 完整包交付说明与验收摘要
 ├─ THIRD_PARTY_NOTICES.md            # 第三方资产与许可证
 ├─ 启动游戏.bat                      # 启动 release/godot/ApexOverflow.exe
@@ -51,41 +51,34 @@ D:\RACING GAME\
 │        ├─ audio/                   # 引擎 bank、音乐与来源说明
 │        └─ fonts/                   # 中文与数字/英文 UI 字体
 ├─ docs/
-│  ├─ README.md                      # 文档分类索引
-│  ├─ TECHNICAL_ARCHITECTURE.md      # 本文
-│  ├─ ACCEPTANCE.md                  # v21 性能修复与 v20 全流程验收
-│  ├─ design/                        # 美术、车辆、HUD、赛道与天空设计调研
-│  ├─ engineering/                   # 物理、路面、宿主与工程方法记录
-│  ├─ research/                      # GitHub 开源方案调研
-│  ├─ audits/                        # 历史与当前专项审计
-│  ├─ evidence/v20/、v21/            # 构建、导出、自检、性能与 QA 日志
-│  └─ screenshots/ui-v20/、city-v21/ # 导出版实拍
+│  └─ TECHNICAL_ARCHITECTURE.md      # 唯一保留的核心技术架构文档
 ├─ tools/
+│  ├─ bake_tree_impostors.gd         # 从扫描树烘焙正/侧树冠替身
 │  └─ package_native_zip.py          # 生成自包含 Windows 完整包
 └─ release/                          # 本地运行版与完整 zip（Git 忽略）
 ```
 
 ### 3.1 运行时资产规模
 
-`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 在 v21 中逐文件同步：
+`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 在 v22 中逐文件同步：
 
 | 资产目录 | 文件数 | 字节数 |
 | --- | ---: | ---: |
 | `audio/` | 23 | 37,743,759 |
 | `crowd/` | 40 | 106,959,177 |
 | `fonts/` | 8 | 26,444,336 |
-| `models/` | 187 | 510,089,524 |
+| `models/` | 191 | 510,886,403 |
 | `nature/` | 193 | 403,082,482 |
 | `sky/` | 5 | 75,741,330 |
-| **合计** | **457** | **1,160,060,816（约 1.08 GiB）** |
+| **合计** | **461** | **1,160,857,695（约 1.08 GiB）** |
 
-其中 `assets/models/city_trees_scan/baked/` 为新版预烘焙行道树 LOD：
+其中 `assets/models/city_trees_scan/baked/` 为预烘焙行道树 LOD 与 v22 同源树冠替身：
 
-- 16 个文件，共 **57,017,138 字节**；
-- `tree_small_02/` 与 `fir_sapling_medium/` 各包含 `L2.res`–`L5.res`、材质 `.res` 与 `meta.json`；
-- 运行时同时需要原始 `.gltf` / `.bin` / 贴图作为扫描源与回退来源，烘焙目录只保存导出后的显式 LOD 网格与调优材质。
+- 20 个文件，共 **57,814,017 字节**；
+- `tree_small_02/` 与 `fir_sapling_medium/` 各包含 `L2.res`–`L5.res`、材质 `.res`、`meta.json`、`impostor.png` 与 `impostor.json`；
+- 运行时同时需要原始 `.gltf` / `.bin` / 贴图作为扫描源与回退来源；`impostor.png` 为 1024×512 RGBA 正/侧双视图图集，由 `tools/bake_tree_impostors.gd` 从同一棵全精度扫描树仅渲染叶片面得到，`impostor.json` 记录包围盒中心与跨度。
 
-Git 仓库不跟踪 1.1 GB 运行时资产与 `release/`，避免单个文件超过 GitHub 限制；源码、技术文档、证据与小尺寸最终截图进入仓库，完整运行 payload 位于本地 `release/` 与完整 zip。
+Git 仓库不跟踪 1.1 GB 运行时资产与 `release/`，避免单个文件超过 GitHub 限制；仓库只跟踪源码与核心技术文档，完整运行 payload 通过完整 zip 与 GitHub Release（标签 `v1.0.0-godot`）分发。
 
 ## 4. 启动流程与运行时状态机
 
@@ -109,6 +102,8 @@ LOBBY（3D 展厅 + 赛事转播首页）
 ```
 
 `GameRoot` 负责输入、HUD、暂停/设置/结算、镜头与自动化验收；`GameRootQaFlow` 只在 `--qa-flow=full|verify-profile|quit-smoke` 时启用，不影响普通游玩。
+
+**系统托盘（v22）。** 常规窗口启动时 `GameRoot.InitializeTray()` 通过 `DisplayServer.CreateStatusIndicator` 创建托盘图标，并在平台支持时用 `NativeMenu` 建立原生右键菜单（“显示主窗口” / “退出游戏”）。`_Notification(NotificationWMCloseRequest)` 在可用时调用 `MinimizeToTray()`：若正在比赛则先暂停、静音动力音频并保存 `PlayerProfile`，再隐藏窗口；左键托盘图标调用 `RestoreFromTray()` 恢复并聚焦窗口，右键菜单“退出游戏”与设置页退出按钮统一走 `QuitGame()`，清理托盘、保存存档后以退出码 0 结束进程。自动化截图与 `--frames` 路径不初始化托盘，避免干扰离屏/定时退出。
 
 ### 4.3 CLI / 环境变量
 
@@ -176,7 +171,7 @@ LOBBY（3D 展厅 + 赛事转播首页）
 1. **地面与路网：** 生成片区地面、支路、口部铺装、港湾、公园、预留区与行人设施；`RoutePolylineClearance` 与走廊保护栅格把主行车道 + 人行道 + 缓冲带标记为禁建区。
 2. **道路与检查设施：** 复用项目原生道路材质/标记/湿路系统、检查门和地面层；城市路线 `JumpRampKit` 生成数量固定为 0。
 3. **建筑群：** 沿街街屋（`CityStreetfrontKit`，APSF v1 二进制原型）、高模塔楼（`HighPolyCityTowerKit` / `CityTowerKit`，APCT v1）、地标与屋顶设备；立面与屋顶使用合批着色器生成窗格、砖缝、店面、瓦片与颗粒，降低 draw call。
-4. **行道树：** `CityTreeKit` 从 Poly Haven 扫描树预烘焙显式 LOD，并按来源、空间格、距离带建立分块 `MultiMesh`；种树前用真实水平包络做净空裁剪（`canopyRoadMargin = 0.85 m`）。
+4. **行道树：** `CityTreeKit` 从 Poly Haven 扫描树预烘焙显式 LOD，并按来源、空间格、距离带建立分块 `MultiMesh`；种树前用真实水平包络做净空裁剪（`canopyRoadMargin = 0.85 m`）。v22 在运行时把中远景叶层替换为同源烘焙的正/侧双面树冠替身，同时保留原生扫描枝干/树皮表面，避免树冠在 LOD 切换后消失。
 5. **道路净空审计：** 街具、树冠、检查门与地面层四类对象做最小净距与 `violations` 统计；官方城市与工坊城市均要求 `violations=0`。
 6. **提交与统计：** 输出 `[CloudBayCity] race-ready buildings=... blocks=... trees=... towers=... streetfront=... crowns=...`，用于回归与性能对比。
 
@@ -186,7 +181,7 @@ LOBBY（3D 展厅 + 赛事转播首页）
 - 工坊 City（seed 7701）：13,105 栋建筑体块、2,675 街区、22,953 棵树、675 座塔体、6,201 段沿街立面、484 个树冠组；
 - 净空审计（官方 / 工坊）：街具最小边缘 1.13 m / 1.16 m，树冠最小边缘 0.85 m / 0.85 m，检查门最小边缘 4.43 m / 4.43 m，地面层最小中心距 23.84 m / 22.90 m，四项 `violations=0`。
 
-### 5.5 云湾都会性能事故与修复（v21）
+### 5.5 云湾都会性能事故与修复（v21 / v22）
 
 #### 5.5.1 根因
 
@@ -206,14 +201,14 @@ LOBBY（3D 展厅 + 赛事转播首页）
 3. 将各级 LOD 索引重映射并压实为显式 `ArrayMesh`（只保留被索引到的顶点）；
 4. 调优叶片/枝干/树干材质并持久化为 `.res`、`meta.json`。
 
-烘焙后的三角面数：
+原生生化 LOD 的三角面数（`meta.json` / 日志口径）：
 
 | 源扫描树 | L0 全精度 | L1 | L2 | L3 | L4 | L5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `tree_small_02` | 2,062,487 | 880,426 | 419,651 | 178,506 | 15,359 | 2,499 |
 | `fir_sapling_medium` | 685,046 | 168,883 | 83,828 | 6,602 | 2,767 | 1,024 |
 
-运行时默认直接 `TryLoadBaked`，仅当烘焙目录不存在、或显式设置 `APEX_BAKE_TREE_LODS=1/true` 时才从源扫描树重算。
+运行时默认直接 `TryLoadBaked`，仅当烘焙目录不存在、或显式设置 `APEX_BAKE_TREE_LODS=1/true` 时才从源扫描树重算。加载后立即应用 v22 的树种策略与混合显示 LOD（见 5.5.6）：冷杉原生 L3 针叶会显著稀疏，因此其中景 L3 直接沿用仍保有约 8.1 万面的 L2；L4/L5 则保留原生非叶片表面并叠加同源树冠替身，金属/树皮面数与叶片完整性与原生 LOD 表并不等价。
 
 #### 5.5.3 距离分档与分块 MultiMesh
 
@@ -222,10 +217,10 @@ LOBBY（3D 展厅 + 赛事转播首页）
 | 分组 | 0–近距 | 中距 | 远距 | 最远 |
 | --- | --- | --- | --- | --- |
 | Hero | L2，0–75 m，投影 | L3，75–200 m，投影 | L4，200–460 m | L5，460–786 m |
-| Street | L4，0–110 m，投影 | L5，110–420 m | L5，420–860 m | — |
+| Street | L3，0–56 m，投影 | L4，56–132 m | L4，132–380 m | L5，380–900 m |
 | Far | L4，0–300 m | L5，300–1606 m | — | — |
 
-日志示例（官方城市）：Hero 118 株 → 76 节点，Street 16,915 株 → 4,594 节点，Far 211 株 → 187 节点；`[CityTreeKitProfile] assets=0 ...` 表示预烘焙资源加载耗时落在 1 ms 内（计时取整为 0）。
+其中 Street 距离带在 v21 后期已从纯 L4/L5 调整为 `L3 → L4 → L4 → L5`，使相机近处的行道树保留完整高模叶片；v22 的 L4/L5 实际显示网格为“原生枝干/树皮 + 树冠替身”混合网格。日志示例（官方城市，v21 结构）：Hero 118 株 → 76 节点，Street 16,915 株 → 4,594 节点，Far 211 株 → 187 节点；`[CityTreeKitProfile] assets=0 ...` 表示预烘焙资源加载耗时落在 1 ms 内（计时取整为 0）。
 
 #### 5.5.4 建筑可见距离与阴影预算
 
@@ -251,11 +246,34 @@ LOBBY（3D 展厅 + 赛事转播首页）
 | 第一版逐株显式 LOD | 约 110 ms/帧 | 启动约 25 s |
 | 预烘焙 LOD | 约 78 ms/帧 | 启动约 15.4 s |
 | 屋顶塔冠远景化 + 关阴影（60 帧） | 50.6 ms/帧 | 中间验收 |
-| **最终导出静止 90 帧（复核）** | **47.4 ms/帧**，后半段 43.6 ms | 进程总耗时约 15 s；证据 `docs/evidence/v21/perf-city-v21.log` |
-| 同版裁减后静止 90 帧（前一轮） | 45.7 ms/帧，后半段 41.7 ms | 进程总耗时约 14.8 s；证据 `docs/evidence/v21/perf-city-v21-preclean.log` |
-| 自动行驶 240 帧（最终裁减前一轮） | **43.9 ms/帧**，后半段 40.2 ms | 进程总耗时约 20.6 s；证据 `docs/evidence/v21/perf-city-auto-v21.log` |
+| **v21 最终导出静止 90 帧（复核）** | **47.4 ms/帧**，后半段 43.6 ms | 进程总耗时约 15 s |
+| 同版裁减后静止 90 帧（前一轮） | 45.7 ms/帧，后半段 41.7 ms | 进程总耗时约 14.8 s |
+| v21 自动行驶 240 帧（最终裁减前一轮） | **43.9 ms/帧**，后半段 40.2 ms | 进程总耗时约 20.6 s |
 
 收益约 **27 倍**（1260.6 → 47.4 ms/帧；同版两轮 45.7–47.4 ms/帧）。该结论为本机可见窗口测量；Windows 隐藏窗口会被后台降频，不能用于帧耗判断。
+
+#### 5.5.6 v22 中后段树冠完整性修复
+
+**事故现象。** v21 的性能修复后，云湾都会跑至约 8.7% 里程（约 `s=1620 m`）及更远路段，部分行道树只剩枝干、没有叶片；起始路段正常。
+
+**根因。** Godot `ImporterMesh.GenerateLods(24f, 60f)` 对由大量独立叶片面片组成的扫描树简化过猛。`tree_small_02` 原始 2,062,487 面，原生 L4 仅剩约 7% 叶片面积，L5 不足 1%；这些面数看似仍为万级/千级，但保留下来的主要是枝干而非叶冠。冷杉 `fir_sapling_medium` 的针叶簇同样在 L3 之后被显著压塌。因此问题不是树没被绘制，而是远档几何丢失了叶片表面。
+
+**修复。**
+
+1. **保留近景扫描高模：** `ApplySpeciesLodPolicy` 让冷杉中景 L3 直接复用保有约 8.1 万面针叶的 L2；Street 近档使用 L3，避免行车镜头附近出现稀疏树冠。
+2. **同源树冠替身烘焙：** 新增 `tools/bake_tree_impostors.gd`，在 Godot `SubViewport` 中仅加载同一棵扫描树的叶片面材质，渲染 512×512 正面与侧面，再拼为 1024×512 透明图集 `impostor.png`，并用 `impostor.json` 记录中心与尺寸。该过程不借用其他低模树，也不改变碰撞/净空包络。
+3. **混合 L4/L5：** `CityTreeKit.ApplyDisplayLods()` 调用 `BuildHybridLod()`，保留原生 L4/L5 中非叶片表面（枝干、树皮及对应材质），跳过被压塌的叶片 surface，改为加入两片交叉的树冠替身（正/侧各 1 quad，共 4 个三角形）。运行时替身采用 `AlphaScissor` + `AlphaToCoverage`、关闭背面剔除的无光照材质，由原叶片颜色贴图保持树冠轮廓与色彩。
+4. **安全回退：** 若 `impostor.png` 缺失、解码失败或混合网格构建失败，则 L4/L5 直接复用仍有完整叶片的 L3，绝不回退到原生只剩枝干的 L4/L5；加载日志以 `impostor=yes` 或 `impostor=fallback-L3` 标记。
+5. **自检门禁：** `CityTreeKit.RunProbe()` 逐棵检查表面数、完整扫描面数、近景叶片三角面数（门槛 50,000）以及 L4/L5 是否带有 `foliage_impostor` 表面，并计入 `NativeSelfTest`。
+
+v22 导出版自检结果：
+
+```text
+[ApexSelfTest] CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS
+[ApexSelfTest] RESULT PASS failures=0
+```
+
+独立导出版复核沿官方云湾都会路线在 `s=0 / 1620 / 4650 / 9300 / 13950 m`（0% / 8.7% / 25% / 50% / 75%）实拍，五处树冠均完整；对应平均帧耗约 26–61 ms（RTX 4060 Laptop / Vulkan Forward+，可见窗口）。修复后街景近景仍显示真实扫描叶片，中远景由同源替身维持密集叶冠，同时保持 v21 的分块距离带性能结构。
 
 ### 5.6 车辆物理与视觉
 
@@ -293,7 +311,7 @@ LOBBY（3D 展厅 + 赛事转播首页）
 
 `EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音；程序化 `SynthCore` 仅作 bank 加载失败兜底。
 
-导出版探针（`docs/evidence/v21/export-selftest-v21.out.log`）：
+导出版探针（v21 基线数值；v22 导出版自检继续通过同样断言）：
 
 ```text
 [GameAudioProbe] apex-gt(rms=0.057,peak=0.275,freq=1895Hz,hf=0.07)
@@ -320,10 +338,11 @@ LOBBY（3D 展厅 + 赛事转播首页）
   - 创意工坊按 `workshop-s{Seed}-t{Theme}-l{Length}` 独立分桶；
   - 未完赛（非无尽且未冲线）不写盘；
   - 冷启动/主菜单/暂停/结算页共享同一 profile。
+- **系统托盘与退出：** 关闭窗口默认隐藏到托盘；托盘初始化失败时自动退回直接退出，保证不会出现无法关闭的窗口。比赛中隐藏会暂停并写档，显式退出统一保存存档并清理托盘资源。
 
 ### 5.10 自检与 QA
 
-- `NativeSelfTest.cs`：验证 6 类赛道自动驾驶、闭环/终点规则、车辆 GLB 面数、物理转向/碰撞、氮气、DEM 山体、隧道、音频探针、存档探针、创意工坊 120 种子、城市净空与飞坡规则。
+- `NativeSelfTest.cs`：验证 6 类赛道自动驾驶、闭环/终点规则、车辆 GLB 面数、物理转向/碰撞、氮气、DEM 山体、隧道、音频探针、存档探针、创意工坊 120 种子、城市净空、飞坡规则，以及 v22 `CITY_TREE_PROBE`（每棵扫描树全精度面数、近景叶片面数、同源树冠替身）。
 - `JumpRampAudit.cs`：以 `APEX_JUMP_AUDIT=1` 独立审计所有路线飞坡数量、可跳性与城市 `rampFreeCity=True`。
 - `GameRootQaFlow.cs`：端到端模拟首页、设置、工坊重掷、暂停、重开同线路、返回大厅、完赛写档、新种子无 PB 且旧种子记录保留、退出进程。
 - `TrackInspectionTour.cs` / `CityLapTour.cs`：按弧长站点输出多机位截图，配合净空几何审计排查穿模/压路。
@@ -367,9 +386,9 @@ if ($LASTEXITCODE -ge 8) { throw "asset sync failed: $LASTEXITCODE" }
 - 导出后核对 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 与项目 `.godot/mono/temp/bin/ExportRelease/win-x64/ApexOverflowNative.dll` 的时间戳/大小；
 - `assets/` 同步是必要步骤，否则 `ApexOverflow.pck` 之外的 4K 天空、城市高模和音频会缺失。
 
-### 6.3 重新烘焙城市树 LOD
+### 6.3 重新烘焙城市树 LOD 与树冠替身
 
-仅在修改扫描树源或 LOD 参数后执行：
+仅在修改扫描树源或 LOD 参数后执行原生 LOD 烘焙：
 
 ```powershell
 $env:APEX_BAKE_TREE_LODS='1'
@@ -379,7 +398,17 @@ Remove-Item Env:APEX_BAKE_TREE_LODS
 robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
 ```
 
-烘焙完成后**必须移除** `APEX_BAKE_TREE_LODS`；否则每次启动都会重算 LOD。产物在 `assets/models/city_trees_scan/baked/`，随后重新导出并重打完整包。
+烘焙完成后**必须移除** `APEX_BAKE_TREE_LODS`；否则每次启动都会重算 LOD。原生 LOD 产物位于 `assets/models/city_trees_scan/baked/*/L2.res`–`L5.res`、材质与 `meta.json`。
+
+若修改树冠替身烘焙脚本或扫描树源，再生成同源树冠替身：
+
+```powershell
+Set-Location 'D:\RACING GAME\engine\ApexOverflow'
+& $godot --path . --script 'D:/RACING GAME/tools/bake_tree_impostors.gd'
+robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+```
+
+替身产物为 `assets/models/city_trees_scan/baked/*/impostor.png` 与 `impostor.json`。完成后运行 `--selftest` 确认 `CITY_TREE_PROBE ... impostors=8 PASS`，再重新导出并重打完整包。
 
 ### 6.4 自检与性能复现
 
@@ -395,7 +424,7 @@ $q=Start-Process -FilePath $exe -ArgumentList @('--headless','--','--selftest') 
 Remove-Item Env:APEX_JUMP_AUDIT
 
 # 云湾都会性能与截图（必须可见窗口，避免后台降频）
-$r=Start-Process -FilePath $exe -ArgumentList @('--','--track=neon-metropolis','--screen=race','--vehicle=apex-gt','--frames=90','--screenshot=D:/city-v21.png') -PassThru
+$r=Start-Process -FilePath $exe -ArgumentList @('--','--track=neon-metropolis','--screen=race','--vehicle=apex-gt','--frames=90','--screenshot=D:/city-check.png') -PassThru
 $r.WaitForExit()
 # 自动行驶版追加 --auto，帧数 240
 ```
@@ -438,18 +467,19 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 - 创意工坊路线生成后写回当前 `TrackDef`，视觉主题随 `TrackDef.Theme` 选择对应高模管线；重开/再来一次保留当前种子，重掷才生成新种子。
 - `PlayerProfile.RecordKey` 在工坊模式必须包含 seed/theme/length，避免不同随机线路互相覆盖记录。
 
-## 8. 验收矩阵（v21）
+## 8. 验收矩阵（v22）
 
-| 验证项 | 结果 | 证据 |
+| 验证项 | 结果 | 说明 |
 | --- | --- | --- |
-| 源码迁移后构建 | 0 warning / 0 error | `docs/evidence/v21/build-release-v21.log` |
-| 窗口导出 | 成功，`[ DONE ] savepack` | `docs/evidence/v21/export-release-v21.log` |
-| 导出版自检 | `RESULT PASS failures=0`，退出码 0 | `docs/evidence/v21/export-selftest-v21.out.log` |
-| 云湾都会静止性能 | `avgFrameMs=47.4`，`totalAvgFrameMs=43.6`，90 帧（同版前一轮 45.7 / 41.7） | `docs/evidence/v21/perf-city-v21.log`、`perf-city-v21-preclean.log` |
-| 云湾都会自动行驶 | `avgFrameMs=43.9`，`totalAvgFrameMs=40.2`，240 帧（最终裁减前一轮） | `docs/evidence/v21/perf-city-auto-v21.log` |
-| 资源同步 | 457 / 457 文件，1,160,060,816 / 1,160,060,816 字节 | 工程 `assets/` 与 `release/godot/assets/` |
-| v20 全流程 QA、飞坡、城市/工坊巡检 | `pass=101 fail=0`、`JumpAudit PASS`、576/576 截图与四项净空 PASS | `docs/evidence/v20/`、`docs/ACCEPTANCE.md` |
-| 完整包 | zip CRC 通过，必含项齐全，禁止项为空 | `tools/package_native_zip.py` 输出 |
+| 源码构建 | 0 warning / 0 error | `dotnet build -c Release --no-restore` |
+| 窗口导出 | 成功，`[ DONE ] dotnet_publish_project` 与 `[ DONE ] savepack` | Godot 4.8 Mono Windows Desktop 导出输出 |
+| 导出版自检 | `CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`；`RESULT PASS failures=0`，退出码 0 | 最终 v22 导出版 `--headless -- --selftest` |
+| 音频 / 存档 / 工坊探针 | `GameAudioProbe PASS`（`hardClip=0`、`worstPeak=0.318`）；`PROFILE_PROBE PASS`；`WORKSHOP_ROUTE_PROBE PASS seeds=120` | 同上自检日志 |
+| 云湾都会沿途树冠 | 0% / 8.7% / 25% / 50% / 75% 五处实拍均完整；对应平均帧耗约 26–61 ms | 最终导出版可见窗口，`--track=neon-metropolis --screen=race` |
+| 云湾都会性能基线 | v21 静止 90 帧 `avgFrameMs=47.4`、`totalAvgFrameMs=43.6`；自动 240 帧 `43.9 / 40.2` | v21 历史本机基线，修复前约 1260.6 ms/帧 |
+| 资源同步 | 461 / 461 文件，1,160,857,695 / 1,160,857,695 字节 | 工程 `assets/` 与 `release/godot/assets/` 逐文件一致 |
+| 历史全流程回归基线 | v20 `flow=full pass=101 fail=0`、`JumpAudit PASS`、576/576 机位实拍；城市与工坊四项净空 `violations=0` | 历史回归结论保留于本节，过程证据已按交付要求清理 |
+| 完整包 | 800 个文件、约 1.28 GB（1218.4 MiB）；`testzip: None`、`missing: []`、`forbidden: []` | `tools/package_native_zip.py` 输出；最终 SHA-256 见 GitHub Release 说明 |
 
 ## 9. 已知边界与维护注意事项
 
@@ -458,5 +488,5 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 3. 城市路肩/人行道存在带高差的几何衔接；多机位与四项净空审计未见压入主行车道或闪烁，但不宣称数学意义上的绝对零共面。
 4. 部分第三方 glTF 触发 Godot 的 UV 通道差异警告（回退到 base-color UV），自检输出中为已知非阻塞提示；2026-12-20 导出版自检 `errors=0`。
 5. 音频已通过波形、峰值、频谱、相关性、循环接缝、四车运行时探针与完整自动试听日志检查，但客观指标不能替代玩家在具体耳机/音响上的主观听感确认。
-6. 历史设计调研文档中若出现 `src/`、`public/`、`native-engine/`、`.collab/` 等路径，属于对应轮次的历史记录；当前可执行路径以本文与 `docs/README.md` 为准。
+6. 仓库已按正式交付要求精简文档，过程审计、证据、调研与截图均已清理；当前可执行路径与架构基线以本文、根目录 `README.md`、`PACKAGE-INFO.md` 与 `engine/ApexOverflow/README.md` 为准。
 

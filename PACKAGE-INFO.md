@@ -12,18 +12,18 @@
 - 驾驶：`W/S` 油门/刹车，`A/D` 或方向键转向，`Shift` 氮气，`Space` 手刹，`1–4` 局内换车，`R` 复位，`Esc` 暂停/设置。
 - 设置：主音量、天气预设、转向灵敏度、背景音乐开关、切歌、返回大厅、退出游戏；即时生效并写入本地存档。
 - 托盘：点击窗口关闭按钮隐藏到系统托盘；左键托盘图标恢复窗口；右键托盘菜单可显示主窗口或退出游戏。
+- 在线下载：[GitHub Releases · v1.0.0-godot](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot)。
 
-## v21 重点变更
+## v22 重点变更
 
 | 项目 | 结果 |
 | --- | --- |
-| 云湾都会卡顿修复 | 根因为 17,244 棵行道树直接重复绘制 206 万/68.5 万面扫描网格；改为预烘焙显式 LOD + 分块距离带 MultiMesh + 建筑可见距离/阴影预算 |
-| 性能实测 | 约 1260.6 ms/帧 → 静止 90 帧 **47.4 ms/帧**（后半段 43.6 ms；同版前一轮 45.7 / 41.7 ms）；自动行驶 240 帧（最终裁减前一轮）**43.9 ms/帧**（后半段 40.2 ms） |
-| 启动优化 | 树 LOD 从启动时重算改为直接加载 `baked/*.res`；最终静止测试进程耗时约 15 s |
-| 城市树冠修复 | 修复中后段树 LOD 将独立叶片压塌导致“跑到一半树没叶子”的问题：近景保留真实扫描高模，中远景混合原生扫描枝干与同源烘焙树冠；已沿 0%/8.7%/25%/50%/75% 路线实拍确认 |
-| 系统托盘 | 关闭按钮最小化到托盘，托盘可恢复窗口或右键退出游戏 |
+| 城市树冠修复 | 中后段保留原生扫描枝干/树皮，并将被压塌的叶片层替换为同一扫描树烘焙的正/侧双面树冠；冷杉中景沿用完整针叶 L2，替身缺失回退 L3；已沿 0%/8.7%/25%/50%/75% 路线实拍确认 |
+| 树冠自检 | `CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`；逐树检查全精度面数、近景叶片面数与 L4/L5 替身 |
+| 系统托盘 | 关闭按钮隐藏到托盘；比赛中自动暂停并存档；左键恢复，右键原生菜单可显示窗口或退出游戏 |
+| 性能基线 | v21 已把 17,244 棵树的百万面级重复绘制改为预烘焙显式 LOD + 距离带分块 MultiMesh，静止 90 帧由约 1260.6 ms/帧降至 47.4 ms/帧；v22 五处里程实拍约 26–61 ms/帧 |
 | 目录整理 | 核心引擎统一至 `engine/ApexOverflow/`；建模/场景/天空/音频/字体资产集中于 `engine/ApexOverflow/assets/`；文档仅保留 `docs/TECHNICAL_ARCHITECTURE.md` 核心架构文档 |
-| 垃圾清理 | 移除旧 Three.js/WebView2 工作树、`node_modules`、`.preview-tmp`、`.collab`、旧 Web 工具脚本、重复旧截图、构建/编辑器缓存与 Python 缓存 |
+| 垃圾清理 | 移除旧 Three.js/WebView2 工作树、`node_modules`、`.preview-tmp`、`.collab`、旧 Web 工具脚本、审计/证据/设计调研文档、截图、构建/编辑器缓存与 Python 缓存 |
 | 文档 | 仅保留完整 [TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 核心技术文档 |
 
 ## 包内内容
@@ -31,10 +31,10 @@
 | 路径 | 内容 |
 | --- | --- |
 | `启动游戏.bat` | 启动同包 `release/godot/ApexOverflow.exe` |
-| `release/godot/` | 自包含 Windows 导出版：exe、pck、.NET 10 运行时、457 文件 / 1,160,060,816 字节 `assets/` |
+| `release/godot/` | 自包含 Windows 导出版：exe、pck、.NET 10 运行时、461 文件 / 1,160,857,695 字节 `assets/` |
 | `engine/ApexOverflow/` | Godot 4.8 Mono C# 源码、场景、导出配置、引擎工具与音频源采样；不含 `.godot` 缓存 |
 | `docs/` | 核心技术架构文档 |
-| `tools/` | `package_native_zip.py` 打包脚本 |
+| `tools/` | `package_native_zip.py` 打包脚本、`bake_tree_impostors.gd` 树冠替身烘焙脚本 |
 | `README.md` / `PACKAGE-INFO.md` / `THIRD_PARTY_NOTICES.md` | 总览、交付说明、第三方许可 |
 
 ## 当前功能与资产
@@ -58,10 +58,10 @@
 ## 最终验收
 
 - 构建：`0 warning / 0 error`；窗口导出退出码 0。
-- 导出版自检：`RESULT PASS failures=0`；音频、存档、创意工坊与飞坡探针通过。
+- 导出版自检：`CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`、`RESULT PASS failures=0`；音频、存档、创意工坊与飞坡探针通过。
 - 云湾都会：0% / 8.7% / 25% / 50% / 75% 路线实拍均有完整树冠，净空审计 `violations=0`。
-- 资源同步：`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 一致，预烘焙树冠与 LOD 已同步。
-- 完整包执行 CRC 检查，必含项齐全，禁止项为空。
+- 资源同步：`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 均为 461 文件 / 1,160,857,695 字节，预烘焙 LOD 与树冠替身已同步。
+- 完整包：800 个文件 / 约 1.28 GB（1218.4 MiB）；ZIP CRC 全量检查通过，必含项齐全，禁止项为空。
 
 ## 如实边界
 

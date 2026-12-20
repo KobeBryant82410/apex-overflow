@@ -11,7 +11,7 @@ APEX OVERFLOW 的 Windows 原生桌面实现。全部场景、车辆、天气、
 | `project.godot` / `export_presets.cfg` | Godot 工程与 Windows Desktop 导出配置（相对输出 `../../release/godot/ApexOverflow.exe`） |
 | `scripts/` | C# 核心：`GameRoot`、路线、物理、云湾都会、天气、音频、首页、存档、QA |
 | `scenes/` | `Main.tscn`、`CityVisionPreview.tscn` |
-| `assets/models/` | 车辆 GLB、城市塔楼/街屋/街具、扫描行道树与预烘焙 LOD |
+| `assets/models/` | 车辆 GLB、城市塔楼/街屋/街具、扫描行道树、预烘焙 LOD 与树冠替身 |
 | `assets/nature/` | DEM 山体、Poly Haven 植物/岩石与地表贴图 |
 | `assets/crowd/` | Rocketbox 人物模型、动画与烘焙观众 |
 | `assets/sky/` | 4 张 Pure Sky 4K HDR |
@@ -19,7 +19,7 @@ APEX OVERFLOW 的 Windows 原生桌面实现。全部场景、车辆、天气、
 | `assets/fonts/` | 中文与数字/英文 UI 字体 |
 | `tools/` | `rebuild_engine_banks.py`（当前引擎采样库生成器）、`audio-sources/`、历史生成器 |
 
-`assets/` 共 **457 文件 / 1,160,060,816 字节**，与 `../../release/godot/assets/` 逐文件同步；Git 忽略这份大体积二进制资产，完整包中随 `release/godot/` 分发。
+`assets/` 共 **461 文件 / 1,160,857,695 字节**，与 `../../release/godot/assets/` 逐文件同步；Git 忽略这份大体积二进制资产，完整包中随 `release/godot/` 分发。
 
 ## 构建与导出
 
@@ -42,11 +42,13 @@ robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
 - 导出后同步 `assets/`，否则 4K 天空、城市高模与音频会缺失。
 - 打包完整 zip：`python D:\RACING GAME\tools\package_native_zip.py`。
 
-## 云湾都会性能修复（v21）
+## 云湾都会性能与树冠修复（v21 / v22）
 
 旧版 17,244 棵行道树直接重复绘制 `tree_small_02`（2,062,487 面/株）与 `fir_sapling_medium`（685,046 面/株），造成约 1260.6 ms/帧的卡死。
 
-当前 `CityTreeKit.cs` 从同一扫描网格生成并压实显式 LOD，由 `APEX_BAKE_TREE_LODS=1` 离线烘焙至 `assets/models/city_trees_scan/baked/`（16 文件 / 57,017,138 字节），运行时直接加载并按 `Hero / Street / Far` 距离带分块 MultiMesh。`CityVisionBuildings.cs` 同时收紧街屋/塔冠/塔楼可见距离与阴影预算。最终导出静止 90 帧实测 **47.4 ms/帧**（后半段 43.6 ms；同版前一轮 45.7 / 41.7 ms），启动约 15 s；完整表格见根目录 `docs/TECHNICAL_ARCHITECTURE.md`。
+当前 `CityTreeKit.cs` 从同一扫描网格生成并压实显式 LOD，由 `APEX_BAKE_TREE_LODS=1` 离线烘焙至 `assets/models/city_trees_scan/baked/`；v22 再用 `tools/bake_tree_impostors.gd` 从同一棵扫描树渲染正/侧树冠替身。运行时按 `Hero / Street / Far` 距离带分块 MultiMesh：近景保留扫描高模，中远景保留原生扫描枝干/树皮并叠加同源树冠替身，替身缺失时回退到保有完整叶片的 L3。`CityVisionBuildings.cs` 同时收紧街屋/塔冠/塔楼可见距离与阴影预算。
+
+当前烘焙目录共 **20 文件 / 57,814,017 字节**（原生 L2–L5、材质、元数据 + 2 组 `impostor.png` / `impostor.json`）。v21 最终导出静止 90 帧实测 **47.4 ms/帧**，v22 五处里程实拍约 26–61 ms/帧；完整表格与接口见根目录 `docs/TECHNICAL_ARCHITECTURE.md`。
 
 重新烘焙 LOD（仅修改扫描树或 LOD 参数后执行）：
 
@@ -59,6 +61,14 @@ robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
 ```
 
 烘焙结束必须移除 `APEX_BAKE_TREE_LODS`。
+
+若修改树冠替身烘焙脚本或源扫描树，再重新生成 `impostor.png` / `impostor.json`：
+
+```powershell
+Set-Location 'D:\RACING GAME\engine\ApexOverflow'
+& $godot --path . --script 'D:/RACING GAME/tools/bake_tree_impostors.gd'
+robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+```
 
 ## 内容与操作
 
