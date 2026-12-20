@@ -1,9 +1,8 @@
-# APEX OVERFLOW · Godot 4.8 原生高模版交付说明（v21）
+# APEX OVERFLOW · Godot 4.8 原生高模版交付说明（v22）
 
 打包日期：2026-12-20（本地）  
 运行环境：Godot 4.8 Mono 原生 Windows x64；不使用浏览器、WebView2、Node.js 或在线资源。  
 完整技术文档：[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)  
-最终验收：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
 
 ## 直接开玩
 
@@ -12,6 +11,7 @@
 - 大厅：`←/→` 或 `A/D` 选赛道，`↑/↓` / `W/S` / `Tab` 选车，`1–6` 直选赛道，`Enter` 发车，`O` 打开设置，`R` 重掷创意工坊。
 - 驾驶：`W/S` 油门/刹车，`A/D` 或方向键转向，`Shift` 氮气，`Space` 手刹，`1–4` 局内换车，`R` 复位，`Esc` 暂停/设置。
 - 设置：主音量、天气预设、转向灵敏度、背景音乐开关、切歌、返回大厅、退出游戏；即时生效并写入本地存档。
+- 托盘：点击窗口关闭按钮隐藏到系统托盘；左键托盘图标恢复窗口；右键托盘菜单可显示主窗口或退出游戏。
 
 ## v21 重点变更
 
@@ -20,9 +20,11 @@
 | 云湾都会卡顿修复 | 根因为 17,244 棵行道树直接重复绘制 206 万/68.5 万面扫描网格；改为预烘焙显式 LOD + 分块距离带 MultiMesh + 建筑可见距离/阴影预算 |
 | 性能实测 | 约 1260.6 ms/帧 → 静止 90 帧 **47.4 ms/帧**（后半段 43.6 ms；同版前一轮 45.7 / 41.7 ms）；自动行驶 240 帧（最终裁减前一轮）**43.9 ms/帧**（后半段 40.2 ms） |
 | 启动优化 | 树 LOD 从启动时重算改为直接加载 `baked/*.res`；最终静止测试进程耗时约 15 s |
-| 目录整理 | 核心引擎统一至 `engine/ApexOverflow/`；建模/场景/天空/音频/字体资产集中于 `engine/ApexOverflow/assets/`；文档按设计/工程/调研/审计/证据/实拍分类 |
+| 城市树冠修复 | 修复中后段树 LOD 将独立叶片压塌导致“跑到一半树没叶子”的问题：近景保留真实扫描高模，中远景混合原生扫描枝干与同源烘焙树冠；已沿 0%/8.7%/25%/50%/75% 路线实拍确认 |
+| 系统托盘 | 关闭按钮最小化到托盘，托盘可恢复窗口或右键退出游戏 |
+| 目录整理 | 核心引擎统一至 `engine/ApexOverflow/`；建模/场景/天空/音频/字体资产集中于 `engine/ApexOverflow/assets/`；文档仅保留 `docs/TECHNICAL_ARCHITECTURE.md` 核心架构文档 |
 | 垃圾清理 | 移除旧 Three.js/WebView2 工作树、`node_modules`、`.preview-tmp`、`.collab`、旧 Web 工具脚本、重复旧截图、构建/编辑器缓存与 Python 缓存 |
-| 文档 | 新增完整 [TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [docs/README.md](docs/README.md)，全部日志归档至 `docs/evidence/v20`、`docs/evidence/v21` |
+| 文档 | 仅保留完整 [TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 核心技术文档 |
 
 ## 包内内容
 
@@ -31,7 +33,7 @@
 | `启动游戏.bat` | 启动同包 `release/godot/ApexOverflow.exe` |
 | `release/godot/` | 自包含 Windows 导出版：exe、pck、.NET 10 运行时、457 文件 / 1,160,060,816 字节 `assets/` |
 | `engine/ApexOverflow/` | Godot 4.8 Mono C# 源码、场景、导出配置、引擎工具与音频源采样；不含 `.godot` 缓存 |
-| `docs/` | 技术架构、验收、设计/工程/调研/审计文档、v20/v21 日志证据与最终实拍 |
+| `docs/` | 核心技术架构文档 |
 | `tools/` | `package_native_zip.py` 打包脚本 |
 | `README.md` / `PACKAGE-INFO.md` / `THIRD_PARTY_NOTICES.md` | 总览、交付说明、第三方许可 |
 
@@ -55,14 +57,11 @@
 
 ## 最终验收
 
-- 迁移后构建：`0 warning / 0 error`（`docs/evidence/v21/build-release-v21.log`）。
-- 窗口模式导出：退出码 0、`[ DONE ] savepack`（`docs/evidence/v21/export-release-v21.log`）。
-- 导出版自检：退出码 0，`RESULT PASS failures=0`（`docs/evidence/v21/export-selftest-v21.out.log`）；`PROFILE_PROBE PASS`、`WORKSHOP_ROUTE_PROBE PASS seeds=120`、`GameAudioProbe PASS`。
-- 云湾都会性能：`avgFrameMs=47.4 totalAvgFrameMs=43.6`（最终导出 90 帧静止，`docs/evidence/v21/perf-city-v21.log`；同版前一轮 `45.7 / 41.7` 存 `perf-city-v21-preclean.log`）；`avgFrameMs=43.9 totalAvgFrameMs=40.2`（240 帧自动行驶，最终裁减前一轮，`docs/evidence/v21/perf-city-auto-v21.log`）。
-- v20 基线：端到端 `flow=full pass=101 fail=0`、冷启动 `verify-profile pass=18 fail=0`、退出冒烟退出码 0、飞坡 `JumpAudit PASS`、576/576 多机位实拍 `err=Ok`。
-- 资源同步：`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 均为 **457 文件 / 1,160,060,816 字节**，零差异。
-- 预烘焙城市树：`baked/` 共 16 文件 / 57,017,138 字节，已同步到运行版。
-- 完整包 CRC 检查通过，必含项齐全，禁止项为空。
+- 构建：`0 warning / 0 error`；窗口导出退出码 0。
+- 导出版自检：`RESULT PASS failures=0`；音频、存档、创意工坊与飞坡探针通过。
+- 云湾都会：0% / 8.7% / 25% / 50% / 75% 路线实拍均有完整树冠，净空审计 `violations=0`。
+- 资源同步：`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 一致，预烘焙树冠与 LOD 已同步。
+- 完整包执行 CRC 检查，必含项齐全，禁止项为空。
 
 ## 如实边界
 

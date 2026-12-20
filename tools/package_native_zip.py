@@ -41,7 +41,7 @@ def add_tree(base: Path, rel_base: str, skip_names: set[str] | None = None) -> N
 for name in ("启动游戏.bat", "README.md", "PACKAGE-INFO.md", "THIRD_PARTY_NOTICES.md"):
     add_file(ROOT / name, name)
 
-# Complete curated docs tree: architecture, design, engineering, research, audits, evidence, screenshots.
+# Core technical documentation.
 add_tree(ROOT / "docs", "docs")
 
 # Packaging and maintenance tools.
@@ -116,16 +116,12 @@ with zipfile.ZipFile(OUT_TMP) as archive:
         PREFIX + "release/godot/assets/audio/engines/apex-gt.gab.gz",
         PREFIX + "release/godot/assets/audio/music/simulacra_scott_buckley.mp3",
         PREFIX + "release/godot/assets/models/city_trees_scan/baked/tree_small_02/L5.res",
+        PREFIX + "release/godot/assets/models/city_trees_scan/baked/tree_small_02/impostor.png",
+        PREFIX + "release/godot/assets/models/city_trees_scan/baked/tree_small_02/impostor.json",
+        PREFIX + "release/godot/assets/models/city_trees_scan/baked/fir_sapling_medium/impostor.png",
         PREFIX + "engine/ApexOverflow/scripts/CityTreeKit.cs",
         PREFIX + "engine/ApexOverflow/project.godot",
-        PREFIX + "docs/README.md",
         PREFIX + "docs/TECHNICAL_ARCHITECTURE.md",
-        PREFIX + "docs/ACCEPTANCE.md",
-        PREFIX + "docs/screenshots/ui-v20/13-export-city.png",
-        PREFIX + "docs/screenshots/city-v21/city-start-v21.png",
-        PREFIX + "docs/evidence/v20/export-qa-full-v20.out.log",
-        PREFIX + "docs/evidence/v21/export-selftest-v21.out.log",
-        PREFIX + "docs/evidence/v21/perf-city-v21.log",
     }
     missing = sorted(required - names)
     forbidden = sorted(

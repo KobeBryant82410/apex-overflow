@@ -2,14 +2,13 @@
 
 > **Godot 4.8 Mono 原生桌面高模竞速 / 无尽远征 / 创意工坊**。完全离线运行，不加载浏览器、WebView2、Node.js 或在线资源。
 
-![APEX OVERFLOW · 云湾都会实拍](docs/screenshots/city-v21/city-start-v21.png)
-
 ## 直接开玩
 
 - 本机：双击桌面快捷方式 **APEX OVERFLOW**，或根目录 `启动游戏.bat`，或直接运行 `release/godot/ApexOverflow.exe`。
 - 分发：解压 `release/APEX-OVERFLOW-v1.0-win64.zip` 后双击包内 `启动游戏.bat`。
-- 完整包自包含 Windows 导出版、.NET 10 运行时、1.1 GB 建模/天空/音频资产、源码、全部整理后的文档、验收日志与最终实拍。
-- Git 仓库仅跟踪源码、文档与最终截图；`engine/ApexOverflow/assets/` 与 `release/` 体积大，通过完整 zip / GitHub Release 分发。从源码重建时，将完整包内 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`。
+- 点击窗口关闭按钮会最小化到系统托盘；左键托盘图标恢复窗口，右键菜单可返回主窗口或退出游戏。
+- 完整包自包含 Windows 导出版、.NET 10 运行时、建模/天空/音频资产、源码与核心技术文档。
+- Git 仓库仅跟踪源码与核心技术文档；`engine/ApexOverflow/assets/` 与 `release/` 体积大，通过完整 zip / GitHub Release 分发。从源码重建时，将完整包内 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`。
 
 ## v21 性能修复
 
@@ -23,7 +22,7 @@
 | 最终导出静止 90 帧（复核） | **47.4 ms/帧**（后半段 43.6 ms）；同版前一轮 45.7 / 41.7 ms，启动约 15 s |
 | 自动行驶 240 帧（最终裁减前一轮） | **43.9 ms/帧**（后半段 40.2 ms） |
 
-完整根因、LOD 面数表、分档距离与接口说明见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)；原始日志见 [docs/evidence/v21/](docs/evidence/v21/)。
+完整根因、LOD 面数表、分档距离与接口说明见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
 
 ## 当前内容
 
@@ -54,20 +53,6 @@
 | 驾驶 | `Shift` / `Space` | 氮气 / 手刹漂移 |
 | 驾驶 | `R` / `1–4` / `Esc` | 复位 / 局内换车 / 暂停与设置 |
 
-## 最终实拍
-
-以下均为导出版 `release/godot/ApexOverflow.exe` 在 1600×900、Vulkan Forward+ 下实拍；完整图片见 `docs/screenshots/ui-v20/` 与 `docs/screenshots/city-v21/`。
-
-| 首页 · 赛事转播级界面 | 设置 · 音量 / 天气 / 灵敏度 / 音乐 / 退出 |
-| --- | --- |
-| ![首页](docs/screenshots/ui-v20/01-lobby-initial.png) | ![设置](docs/screenshots/ui-v20/10-settings-final.png) |
-| **创意工坊 · 随机线路** | **创意工坊 · 实机发车** |
-| ![工坊首页](docs/screenshots/ui-v20/02-lobby-workshop.png) | ![工坊发车](docs/screenshots/ui-v20/05-race-workshop-start.png) |
-| **云湾都会 · 性能修复后起始画面** | **云湾都会 · 自动行驶** |
-| ![云湾都会](docs/screenshots/city-v21/city-start-v21.png) | ![云湾都会自动行驶](docs/screenshots/city-v21/city-auto-v21.png) |
-| **创意工坊 · 都会主题** | **赛后结算与个人记录** |
-| ![工坊都会](docs/screenshots/ui-v20/14-export-workshop-city.png) | ![结算](docs/screenshots/ui-v20/08-results.png) |
-
 ## 验证摘要
 
 - **迁移后构建：** `engine/ApexOverflow` 下 `dotnet build -c Release --no-restore`，**0 warning / 0 error**。
@@ -76,7 +61,7 @@
 - **资源同步：** `engine/ApexOverflow/assets` 与 `release/godot/assets` 均为 **457 文件 / 1,160,060,816 字节**，完全一致。
 - **多机位巡检：** v20 基线 9 图 × 64 机位 = 576 张实拍，`err=Ok` 576/576；城市与工坊城市四项净空 `violations=0`。
 - **端到端 QA：** `flow=full pass=101 fail=0`、冷启动回读 `pass=18 fail=0`、退出冒烟退出码 0、`JumpAudit PASS`。
-- 详见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/evidence/](docs/evidence/)。
+- 技术实现与验证说明详见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
 
 ## 目录结构
 
@@ -84,12 +69,12 @@
 D:\RACING GAME\
 ├─ README.md / PACKAGE-INFO.md / THIRD_PARTY_NOTICES.md / 启动游戏.bat
 ├─ engine/ApexOverflow/     # 核心引擎：Godot 工程、C# 源码、场景、工具与 assets 资源库
-├─ docs/                    # 技术架构、验收、设计/工程/调研/审计、日志证据与实拍
+├─ docs/                    # 核心技术架构文档
 ├─ tools/package_native_zip.py  # 完整包打包脚本
 └─ release/                 # 本地可运行版、完整 zip（Git 忽略）
 ```
 
-资源分类：`engine/ApexOverflow/assets/models`（车辆/建筑/树/街具）、`nature`（山体/植物/岩石/地表）、`crowd`（人物与烘焙观众）、`sky`（4K 天空）、`audio`（引擎 bank/BGM）、`fonts`。完整文档索引见 [docs/README.md](docs/README.md)。
+资源分类：`engine/ApexOverflow/assets/models`（车辆/建筑/树/街具）、`nature`（山体/植物/岩石/地表）、`crowd`（人物与烘焙观众）、`sky`（4K 天空）、`audio`（引擎 bank/BGM）、`fonts`。核心技术文档见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
 
 ## 从源码构建与重新打包
 

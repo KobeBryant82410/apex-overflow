@@ -107,6 +107,15 @@ public static class NativeSelfTest
             GD.Print($"[ApexSelfTest] {towerProbe}");
         }
 
+        GD.Print("[ApexSelfTest] ===== full-scan city trees + foliage impostors =====");
+        {
+            string treeProbe = CityTreeKit.RunProbe();
+            bool treeOk = treeProbe.Contains("PASS", StringComparison.Ordinal)
+                          && !treeProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!treeOk) failures++;
+            GD.Print($"[ApexSelfTest] {treeProbe}");
+        }
+
         GD.Print("[ApexSelfTest] ===== high-poly tunnels =====");
         foreach (var def in GameData.Tracks)
         {

@@ -2,7 +2,7 @@
 
 APEX OVERFLOW 的 Windows 原生桌面实现。全部场景、车辆、天气、音频、物理、HUD、首页、设置与存档由 Godot 4.8（Forward+ / Vulkan）与 C# 运行，不依赖浏览器、WebView2、Node.js 或在线服务。
 
-完整技术架构见 [`../../docs/TECHNICAL_ARCHITECTURE.md`](../../docs/TECHNICAL_ARCHITECTURE.md)，验收见 [`../../docs/ACCEPTANCE.md`](../../docs/ACCEPTANCE.md)。
+完整技术架构见 [`../../docs/TECHNICAL_ARCHITECTURE.md`](../../docs/TECHNICAL_ARCHITECTURE.md)。
 
 ## 目录
 

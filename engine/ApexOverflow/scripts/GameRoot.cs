@@ -77,6 +77,11 @@ public sealed partial class GameRoot : Node3D
     private int? _workshopForcedTheme;
     private bool _workshopRolled;
     private bool _workshopVisited;
+    private bool _forceQuit;
+    private bool _trayHidden;
+    private bool _trayAvailable;
+    private int _trayIndicatorId = -1;
+    private Rid _trayMenu;
 
     private float _fadeAlpha;
     private int _fadePhase;
@@ -162,6 +167,12 @@ public sealed partial class GameRoot : Node3D
         }
         PlayerProfile.EnsureLoaded();
         ParseArgs(args);
+        if (_captureFrame < 0 &&
+            !DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
+        {
+            GetTree().AutoAcceptQuit = false;
+            InitializeTray();
+        }
         _steerSensitivity = PlayerProfile.SteerSensitivity;
         _audio = new GameAudio { Name = "GameAudio" };
         AddChild(_audio);
@@ -2104,10 +2115,139 @@ public sealed partial class GameRoot : Node3D
 
     private void QuitGame()
     {
+        _forceQuit = true;
+        CleanupTray();
         PlayerProfile.Save();
         _audio?.PlayUiConfirm();
-        GD.Print("[ApexNative] quit requested from settings");
+        GD.Print("[ApexNative] quit requested");
         GetTree().Quit(0);
+    }
+
+    private void InitializeTray()
+    {
+        try
+        {
+            Texture2D? icon = ResourceLoader.Load<Texture2D>("res://icon.ico");
+            icon ??= BuildFallbackTrayIcon();
+            _trayIndicatorId = DisplayServer.CreateStatusIndicator(
+                icon, "APEX OVERFLOW · 左键恢复窗口 · 右键退出游戏",
+                Callable.From<int, Vector2I>(OnTrayActivated));
+            if (_trayIndicatorId < 0)
+            {
+                GetTree().AutoAcceptQuit = true;
+                GD.PushWarning("[ApexNative] tray unavailable; close button will quit normally");
+                return;
+            }
+            _trayAvailable = true;
+            if (NativeMenu.HasFeature(NativeMenu.Feature.PopupMenu))
+            {
+                _trayMenu = NativeMenu.CreateMenu();
+                NativeMenu.AddItem(_trayMenu, "显示主窗口", Callable.From<int>(OnTrayMenuShow));
+                NativeMenu.AddSeparator(_trayMenu);
+                NativeMenu.AddItem(_trayMenu, "退出游戏", Callable.From<int>(OnTrayMenuQuit));
+                DisplayServer.StatusIndicatorSetMenu(_trayIndicatorId, _trayMenu);
+            }
+            GD.Print($"[ApexNative] tray ready indicator={_trayIndicatorId} nativeMenu={_trayMenu.IsValid}");
+        }
+        catch (Exception ex)
+        {
+            _trayAvailable = false;
+            _trayIndicatorId = -1;
+            GetTree().AutoAcceptQuit = true;
+            GD.PushWarning($"[ApexNative] tray init failed: {ex.Message}");
+        }
+    }
+
+    private static Texture2D BuildFallbackTrayIcon()
+    {
+        var image = Image.CreateEmpty(32, 32, false, Image.Format.Rgba8);
+        image.Fill(new Color("#0a0f1a"));
+        for (int y = 6; y < 26; y++)
+        {
+            int halfWidth = Math.Max(1, (y - 6) / 2);
+            for (int x = 16 - halfWidth; x <= 16 + halfWidth; x++)
+            {
+                image.SetPixel(x, y, y > 19 ? new Color("#ff6a2b") : new Color("#2ee6d6"));
+            }
+        }
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private void OnTrayActivated(int button, Vector2I clickPosition)
+    {
+        if (button == (int)MouseButton.Left)
+        {
+            RestoreFromTray();
+        }
+        else if (button == (int)MouseButton.Right && !_trayMenu.IsValid)
+        {
+            QuitGame();
+        }
+    }
+
+    private void OnTrayMenuShow(int tag) => RestoreFromTray();
+
+    private void OnTrayMenuQuit(int tag) => QuitGame();
+
+    private void MinimizeToTray()
+    {
+        if (!_trayAvailable || _trayIndicatorId < 0)
+        {
+            QuitGame();
+            return;
+        }
+        if (_trayHidden) return;
+        _trayHidden = true;
+        if (_screen == RootScreen.Racing && !_paused)
+        {
+            _paused = true;
+            if (_pausePanel != null) _pausePanel.Visible = true;
+            if (_physics != null)
+                _audio?.UpdateAudio(0f, 0f, 0f, 0f, 0f, 0f, false, true);
+        }
+        PlayerProfile.Save();
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        GetWindow().Visible = false;
+        GD.Print("[ApexNative] window minimized to tray");
+    }
+
+    private void RestoreFromTray()
+    {
+        if (!_trayHidden)
+        {
+            GetWindow().GrabFocus();
+            return;
+        }
+        _trayHidden = false;
+        GetWindow().Visible = true;
+        GetWindow().GrabFocus();
+        GD.Print("[ApexNative] window restored from tray");
+    }
+
+    private void CleanupTray()
+    {
+        if (_trayIndicatorId >= 0)
+        {
+            DisplayServer.DeleteStatusIndicator(_trayIndicatorId);
+            _trayIndicatorId = -1;
+        }
+        if (_trayMenu.IsValid)
+        {
+            NativeMenu.FreeMenu(_trayMenu);
+            _trayMenu = default;
+        }
+        _trayAvailable = false;
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest)
+        {
+            if (_forceQuit || !_trayAvailable || _trayIndicatorId < 0)
+                QuitGame();
+            else
+                MinimizeToTray();
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -2207,6 +2347,7 @@ public sealed partial class GameRoot : Node3D
 
     public override void _ExitTree()
     {
+        CleanupTray();
         VehicleVisual.ClearGlbCache();
         RuntimeAssets.Clear();
     }
@@ -2248,8 +2389,12 @@ public sealed partial class GameRoot : Node3D
             double totalAvgMs = _totalCaptureStartUsec > 0 && _frameCounter > _totalCaptureStartFrame
                 ? (Time.GetTicksUsec() - _totalCaptureStartUsec) / 1000.0 / (_frameCounter - _totalCaptureStartFrame)
                 : avgMs;
+            long primitives = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+            long drawCalls = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+            long objects = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame);
             GD.Print($"[ApexNative] screenshot frame={_frameCounter} err={err} path={_screenshotPath} size={img.GetWidth()}x{img.GetHeight()} " +
-                     $"avgFrameMs={avgMs:0.0} totalAvgFrameMs={totalAvgMs:0.0} steadyStart={_captureStartFrame}");
+                     $"avgFrameMs={avgMs:0.0} totalAvgFrameMs={totalAvgMs:0.0} steadyStart={_captureStartFrame} " +
+                     $"primitives={primitives} drawCalls={drawCalls} objects={objects}");
         }
         catch (Exception ex)
         {
