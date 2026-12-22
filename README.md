@@ -1,108 +1,255 @@
+<div align="center">
+
 # APEX OVERFLOW
 
-> **Godot 4.8 Mono 原生桌面高模竞速 / 无尽远征 / 创意工坊**。完全离线运行，不加载浏览器、WebView2、Node.js 或在线资源。
+**踩下油门，把地平线甩在身后。**
 
-## 直接开玩
+一款完全离线运行的 Windows 原生高模竞速游戏  
+4 台高模赛车 · 5 条官方路线 · 无尽远征 · 随机创意工坊
 
-- 本机：双击桌面快捷方式 **APEX OVERFLOW**，或根目录 `启动游戏.bat`，或直接运行 `release/godot/ApexOverflow.exe`。
-- 分发：解压 `release/APEX-OVERFLOW-v1.0-win64.zip` 后双击包内 `启动游戏.bat`；在线完整包位于 [GitHub Releases · v1.0.0-godot](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot)。
-- 点击窗口关闭按钮会最小化到系统托盘；左键托盘图标恢复窗口，右键菜单可返回主窗口或退出游戏。
-- 完整包自包含 Windows 导出版、.NET 10 运行时、建模/天空/音频资产、源码与核心技术文档。
-- Git 仓库仅跟踪源码与核心技术文档；`engine/ApexOverflow/assets/` 与 `release/` 体积大，通过完整 zip / GitHub Release 分发。从源码重建时，将完整包内 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`。
+[![Version](https://img.shields.io/badge/version-v22-0ea5a4)](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4)
+![Engine](https://img.shields.io/badge/Engine-Godot%204.8%20Mono-478CBF)
+![Stack](https://img.shields.io/badge/Stack-C%23%2012%20%2F%20.NET%2010-512BD4)
+![Renderer](https://img.shields.io/badge/Renderer-Vulkan%20Forward%2B-EF6C00)
+![Offline](https://img.shields.io/badge/Play-Offline%20Single--Player-2F855A)
 
-## v22 修复与当前状态
+[⬇️ 下载完整版](https://github.com/KobeBryant82410/apex-overflow/releases/download/v1.0.0-godot/APEX-OVERFLOW-v1.0-win64.zip) · [🖼️ 实机画面](#实机画面) · [🛠️ 技术架构](#技术架构) · [📋 已知边界](#已知边界) · [📜 第三方许可](THIRD_PARTY_NOTICES.md)
 
-- **城市树冠完整性：** 修复云湾都会中后段树 LOD 把独立叶片压塌导致“跑到一半没叶子”的问题。近景保留完整扫描树高模；中远景保留原生扫描枝干与树皮，并用同一棵扫描树烘焙的正/侧双面树冠替身替换被压塌的叶片层；替身缺失时回退到仍保有完整叶片的 L3，不再使用只剩枝干的版本。
-- **系统托盘：** 点击窗口关闭按钮隐藏到系统托盘；比赛中隐藏会自动暂停并保存存档。左键托盘图标恢复窗口，右键原生菜单可选择“显示主窗口”或“退出游戏”。
-- **文档与包体：** 文档只保留 `docs/TECHNICAL_ARCHITECTURE.md`；完整包包含 800 个文件，CRC 与必含/禁止项检查全部通过。
+![APEX OVERFLOW 3D 展厅大厅](docs/screenshots/ui-v20/01-lobby-initial.png)
 
-### v21 云湾都会性能修复
+</div>
 
-云湾都会旧版几乎无法启动/操控的根因是 **17,244 棵行道树直接重复绘制百万面级扫描网格**（`tree_small_02` 单株 2,062,487 面，`fir_sapling_medium` 单株 685,046 面），并非建筑总量无法渲染。
+## 关于 APEX OVERFLOW
 
-本轮已将扫描树从同一全精度网格预烘焙为显式 LOD，并按来源 + 空间格 + 距离带分块 MultiMesh；同时收紧屋顶塔冠/街屋/远塔可见距离与阴影预算：
+**APEX OVERFLOW** 是一款完全离线运行的 Windows 桌面高模竞速游戏：驾驶 4 台高精度赛车，穿越雪峰高原、红木雨林、赤漠峡谷与日光都会四套主题世界；在「无尽地平线」中一路向前跑到燃油耗尽，或按 `R` 重掷一条只属于当前种子的随机狂想赛道。
 
-| 阶段 | 实测帧耗（RTX 4060 Laptop / Vulkan Forward+） |
-| --- | ---: |
-| 修复前 | 约 1260.6 ms/帧 |
-| 最终导出静止 90 帧（复核） | **47.4 ms/帧**（后半段 43.6 ms）；同版前一轮 45.7 / 41.7 ms，启动约 15 s |
-| 自动行驶 240 帧（最终裁减前一轮） | **43.9 ms/帧**（后半段 40.2 ms） |
+游戏基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+** 原生构建，不加载浏览器、WebView2 或 Node.js，没有联网请求与遥测。完整包自带 Windows 导出版、.NET 10 运行时、全部建模/天空/音频资产与源码，**解压即玩**。
 
-完整根因、LOD 面数表、分档距离与接口说明见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
+<details>
+<summary><b>English Overview</b></summary>
 
-## 当前内容
+**APEX OVERFLOW** is a fully offline, high-poly arcade racing game for Windows x64, built with **Godot 4.8 Mono**, **C# 12 (.NET 10)** and **Vulkan Forward+**. It features four high-poly cars (about 3 million triangles in total), five official routes — including the 42 km *Endless Horizon* fuel run — and a deterministic in-game procedural track generator. Every theme ships with three weather presets, 4K HDR skies, layered GPU rain and wet-road effects. The complete self-contained build is available on the [Releases](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot) page. The game UI is currently Simplified Chinese only.
 
-| 模块 | 实现 |
+</details>
+
+## 立即开玩
+
+| 项目 | 信息 |
 | --- | --- |
-| 官方路线 | 天脊大奖赛 24.0 km 闭环；赤杉拉力 26.0 km 点对点；落日峡谷 23.5 km 闭环；云湾都会 18.6 km 城市闭环；无尽地平线 42.0 km 四象 14 章燃油远征 |
-| 创意工坊 | 随机主题 + 夸张不对称闭环；10.0–25.9 km；同 seed/theme/length 完全确定；`RunProbe(120)` 验证无自交、最小半径 62.1 m |
-| 四台高模载具 | Ferrari 458 Apex GT 358,788 面；Audi 90 quattro GTO 199,748 面；Ranger Raptor T4 983,460 面；GR Supra A90 1,443,726 面 |
-| 云湾都会 | 8,439 栋建筑体块、1,727 街区、17,244 棵树、703 座塔体、6,201 段沿街立面；四项净空审计 `violations=0`；不生成飞坡与旧重复天际线 |
-| 场景与自然 | 4 座 327,680 面 DEM 山体；Poly Haven 扫描植物/岩石与预烘焙城市树 LOD；中景林带/沙丘/都会层；高模门架、看台、广告牌、路标、隧道、飞坡 |
-| 观众 | Rocketbox 写实人物起点/检查点看台；静态烘焙姿态，已修复高度叠加与接地断言 |
-| 音频 | 四车 CC0 实录音频采样库统一重建 + 44.1 kHz 浮点混音；`GameAudioProbe PASS`、`hardClip=0`、`worstPeak=0.318` |
-| 背景音乐 | Scott Buckley 三首 CC-BY 4.0：`Simulacra`、`Race The Sun`、`Terminus`；设置可开关与切歌 |
-| 天气与天空 | 每主题 3 套天气预设；4 张 Pure Sky 4K HDR 全景天空；三层 GPU 雨幕、湿膜/积水/涟漪与 SSR |
-| 首页/设置/存档 | 赛事转播级 3D 展厅首页；音量/天气/灵敏度/音乐/返回大厅/退出；赛后自动写个人最佳，工坊按 seed 独立记录 |
+| 当前版本 | **v22** · Godot 4.8 Mono 原生 Windows 版 · Release 标签 [`v1.0.0-godot`](https://github.com/KobeBryant82410/apex-overflow/releases/tag/v1.0.0-godot) |
+| 完整包下载 | [`APEX-OVERFLOW-v1.0-win64.zip`](https://github.com/KobeBryant82410/apex-overflow/releases/download/v1.0.0-godot/APEX-OVERFLOW-v1.0-win64.zip) · 1,277,634,761 字节（约 **1.28 GB**） |
+| 运行平台 | Windows x64 · 支持 Vulkan Forward+ 的显卡 · 解压后约 1.5 GB，建议预留 2 GB 以上空间 |
+| 运行依赖 | 无需安装：包内已附带 .NET 10 运行时、完整 `assets/` 资源与 `.pck`，无需联网、无需额外启动器 |
+| 启动方式 | 解压后双击 `启动游戏.bat`，或直接运行 `release\godot\ApexOverflow.exe` |
+| 文件校验 | SHA-256：`C54703BF65516AFD6A82330A5B7ABA0B8B190F5D9E3E55B2198F8103A8D28FAD` |
 
-## 操作
+> **提示：** 导出版目前未做代码签名，Windows SmartScreen 可能提示“未知发布者”。请先核对上方 SHA-256 与 Release 页面一致，再选择“更多信息 → 仍要运行”。
+>
+> **仓库与完整包：** Git 仓库只跟踪源码与核心技术文档；约 1.1 GB 的运行时二进制资产与 `release/` 不进入 Git，通过 Release 完整包分发。从源码重建前，需要先从完整包取得 `assets/`。
+
+## 实机画面
+
+| 3D 展厅大厅：六张赛道卡与实车展示 | 创意工坊：按种子现场生成的随机赛道 |
+| --- | --- |
+| ![3D 展厅大厅](docs/screenshots/ui-v20/01-lobby-initial.png) | ![创意工坊随机赛道](docs/screenshots/ui-v20/02-lobby-workshop.png) |
+| **云湾都会 · 起点门架与看台** | **云湾都会 · 林荫大道完整树冠** |
+| ![云湾都会起点](docs/screenshots/city-v21/city-start-v21.png) | ![云湾都会行驶](docs/screenshots/city-v21/city-auto-v21.png) |
+| **天脊大奖赛 · 雪峰高原** | **落日峡谷 · 红岩晚霞** |
+| ![天脊大奖赛雪峰高原](docs/screenshots/godot-weather-alpine.png) | ![落日峡谷红岩晚霞](docs/screenshots/godot-weather-dune.png) |
+| **赤杉拉力 · 雨中冲线** | **冲线结算 · 个人最佳自动写入** |
+| ![赤杉拉力雨中冲线](docs/screenshots/godot-redwood-finish.png) | ![冲线结算](docs/screenshots/ui-v20/08-results.png) |
+
+> 截图取自 v20–v22 开发过程中的实机运行画面；较早的路线截图用于展示环境美术，最终效果以 v22 导出版为准。
+
+## 核心亮点
+
+- **四台高模赛车，合计约 299 万三角面。** 从 199,748 面的拉力房车到 1,443,726 面的宽体街道跑车，覆盖 AWD / 4WD / RWD 不同驱动取向，运行期直接加载全精度 GLB，不降面。
+- **四条主题路线 + 无尽远征 + 创意工坊。** 四条主题路线均为单圈 18.6–26.0 km 的长赛段；「无尽地平线」把四种地貌随机串成 14 章无循环远征；「创意工坊」每次重掷都会生成一条 10.0–25.9 km 的全新闭环。
+- **会呼吸的动态世界。** 每个主题 3 套天气预设、4 张 Pure Sky 4K HDR 全景天空；三层 GPU 雨幕、湿膜、积水涟漪与 SSR 联动，雨夜与晚霞都是真实的光照变化，而不是静态滤镜。
+- **从实录采样重建的引擎声。** 四车引擎声由 7 段 CC0 Freesound 实录采样离线切片、变调、循环交叉淡化后重建为独立采样库；C# 44.1 kHz 浮点混音，附三首 Scott Buckley 的 CC-BY 4.0 配乐，可开关与切歌。
+- **街机爽感与半模拟细节并存。** 油门/刹车/倒车、速度敏感转向、手刹漂移、氮气增压、燃油消耗、坡度重力、越野抓地与滚阻、护栏约束、飞坡腾空与落地一应俱全；自动驾驶只用于演示、截图与回归测试。
+- **完整的单机循环。** 赛事转播级 3D 展厅首页、设置面板、暂停、完赛结算与个人最佳自动存档；创意工坊按 `seed + 主题 + 长度` 独立记录；点击关闭按钮最小化到系统托盘，比赛中隐藏会自动暂停并存档。
+
+## 赛道与模式
+
+大厅共 6 张卡：5 条官方路线（含无尽远征）与 1 个创意工坊入口。
+
+| 路线 / 模式 | 里程与形态 | 主题 | 场景与玩法亮点 |
+| --- | --- | --- | --- |
+| **天脊大奖赛环线** | 24.0 km · 闭环 | 雪峰高原 Alpine | 长直道、连续高速 S 弯、发卡弯与雪峰峡谷；4 座高精度 DEM 山体、2 座隧道与门架 |
+| **赤杉拉力赛段** | 26.0 km · 开放点对点 | 红木雨林 Redwood | 巨杉林间连续大 S、反向弯与双发卡；湿滑路面考验四驱抓地与刹车点，冲过终点即完赛 |
+| **落日峡谷冲刺** | 23.5 km · 闭环 | 赤漠峡谷 Dune | 金红晚霞下的红岩台地、沙丘中景、高速大弧弯、盲弯 S 段与风蚀砂岩拱门 |
+| **云湾都会环线** | 18.6 km · 闭环 | 日光都会 City | 8,439 栋建筑体块、1,727 街区、17,244 棵扫描行道树、703 座塔体、6,201 段沿街立面；梧桐里老城、滨水港湾与南站枢纽连续展开 |
+| **无尽地平线** | 42.0 km · 开放向前 | 四象地貌 Endless | 雪峰、红杉、赤漠、都会 14 章随机无缝衔接，没有终点；燃油耗尽结算，按里程、速度与漂移计分 |
+| **创意工坊** | 10.0–25.9 km · 随机闭环 | 随机四主题 | 游戏内随机赛道生成器：夸张不对称线形、连续弯与巨型发卡；同 `seed + 主题 + 长度` 结果完全确定，`R` 重掷新种子，重开与“再来一次”保持当前线路 |
+
+**路线自检：** 官方路线在自检中验证闭环/终点、长度与自动驾驶完赛；创意工坊 `RunProbe(120)` 对 120 组种子验证全部闭环、无自交、长度误差 ≤ 0.02 m，实测最小曲率半径约 62.1 m（探针门槛 55 m）。
+
+## 四台高模赛车
+
+| 载具 | 定位 | 游戏内动力设定 | 三角面 |
+| --- | --- | --- | ---: |
+| **458 Apex GT**（Ferrari 458 Italia 模型） | 公路旗舰超跑 | 4.5L V8 自然吸气 · 610 HP · AWD · 95 L 油箱 | 358,788 |
+| **Audi 90 quattro GTO** | Group B 血统拉力房车 | 2.1L 直列五缸涡轮 · 585 HP · AWD · 95 L 油箱 | 199,748 |
+| **Ranger Raptor T4**（Ford Ranger Raptor 模型） | T4 拉力越野皮卡 | 3.0L V6 双涡轮 · 392 HP · 4WD · 150 L 油箱 | 983,460 |
+| **GR Supra A90**（Toyota GR Supra 模型） | 后驱宽体街道跑车 | 3.0L 双涡轮直列六缸 · 640 HP · RWD · 95 L 油箱 | 1,443,726 |
+| **合计** | | | **2,985,722** |
+
+> 动力、驱动形式、油箱与评分均为游戏内街机化设定，不等同于现实车辆参数。车辆视觉模型来自 Sketchfab / three.js 社区，遵循 CC-BY 4.0；各作者署名、来源与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 操作方式
+
+当前版本为**纯键盘操控**，尚未接入手柄、方向盘映射或键位重绑定。
 
 | 场景 | 按键 | 作用 |
 | --- | --- | --- |
-| 大厅 | `←/→` / `A/D` | 切换 6 项赛道（含创意工坊） |
-| 大厅 | `↑/↓` / `W/S` / `Tab` | 切换 4 台载具 |
-| 大厅 | `1–6` / `1–4` | 直选赛道 / 载具 |
+| 大厅 | `←` / `→` 或 `A` / `D` | 切换 6 项赛道（含创意工坊） |
+| 大厅 | `↑` / `↓` 或 `W` / `S` / `Tab` | 切换 4 台载具 |
+| 大厅 | `1–6` / `1–4` | 直选赛道 / 直选载具 |
 | 大厅 | `Enter` / `Space` | 发车 |
 | 大厅 | `O` / `R` | 打开设置 / 重掷创意工坊 |
-| 驾驶 | `W/S` / `↑/↓` | 油门 / 刹车与倒车 |
-| 驾驶 | `A/←` / `D/→` | 转向 |
-| 驾驶 | `Shift` / `Space` | 氮气 / 手刹漂移 |
-| 驾驶 | `R` / `1–4` / `Esc` | 复位 / 局内换车 / 暂停与设置 |
+| 驾驶 | `W` / `S` 或 `↑` / `↓` | 油门 / 刹车与倒车 |
+| 驾驶 | `A` / `D` 或 `←` / `→` | 转向 |
+| 驾驶 | `Shift` / `Space` | 氮气增压 / 手刹漂移 |
+| 驾驶 | `R` / `1–4` / `Esc` | 复位到赛道 / 局内换车 / 暂停与设置 |
 
-## 验证摘要
+## 设置、存档与桌面体验
 
-- **构建与导出：** `dotnet build -c Release --no-restore` 为 **0 warning / 0 error**；Godot Windows Desktop 导出成功并同步资源。
-- **导出版自检：** 退出码 0，`RESULT PASS failures=0`；`CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`、`PROFILE_PROBE PASS`、`WORKSHOP_ROUTE_PROBE PASS seeds=120`、`GameAudioProbe PASS`（`hardClip=0`、`worstPeak=0.318`）。
-- **云湾都会全程树冠：** 已在 0% / 8.7% / 25% / 50% / 75% 五处里程实拍确认完整树冠；城市与工坊城市四项净空 `violations=0`。
-- **云湾都会性能：** v21 静止 90 帧基线 47.4 ms/帧；v22 五处里程实拍平均帧耗约 26–61 ms。历史基线相对修复前 1260.6 ms/帧提升约 27 倍。
-- **资源同步：** `engine/ApexOverflow/assets` 与 `release/godot/assets` 均为 **461 文件 / 1,160,857,695 字节**，逐文件一致。
-- **完整包：** `APEX-OVERFLOW-v1.0-win64.zip` 共 800 个文件、约 1.28 GB（1218.4 MiB）；ZIP CRC 全量检查通过，必含项齐全、禁止项为空。
-- 技术实现与验证说明详见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
+- **设置项：** 主音量、天气预设、转向灵敏度、背景音乐开关、下一首、返回大厅、退出游戏；全部即时生效并持久化。
+- **个人记录：** 完赛后自动写入 `user://apex_profile.cfg`。官方路线按赛道记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；创意工坊按 `seed + 主题 + 长度` 独立分桶；无尽模式记录最远里程与最高分；非无尽模式未完赛不落盘。
+- **系统托盘：** 点击窗口关闭按钮隐藏到系统托盘；比赛中隐藏会先自动暂停并保存存档。左键托盘图标恢复窗口，右键原生菜单可选择“显示主窗口”或“退出游戏”。
+- **完全离线：** 全部资源位于 `res://assets` 或导出目录，无联网请求、无遥测、无在线账户。
 
-## 目录结构
+## 技术架构
 
-```text
-D:\RACING GAME\
-├─ README.md / PACKAGE-INFO.md / THIRD_PARTY_NOTICES.md / 启动游戏.bat
-├─ engine/ApexOverflow/     # 核心引擎：Godot 工程、C# 源码、场景、工具与 assets 资源库
-├─ docs/                    # 核心技术架构文档
-├─ tools/package_native_zip.py  # 完整包打包脚本
-└─ release/                 # 本地可运行版、完整 zip（Git 忽略）
-```
+| 层次 | 实现 |
+| --- | --- |
+| 引擎与渲染 | Godot 4.8 stable Mono · Forward+（Vulkan）· 基准窗口 1600×900，`canvas_items` 拉伸 |
+| 语言与运行时 | C# 12 · `net10.0` · `Nullable=enable` · 自包含 Windows x64 导出（.NET 10 运行时随包） |
+| 车辆物理 | 自研确定性“路线空间”车辆动力学（非第三方刚体库）：纵向动力/阻力/燃油、横向抓地与手刹漂移、坡度重力、越野滚阻、护栏约束、扫掠障碍、飞坡腾空与落地 |
+| 天空与天气 | 4 张 Poly Haven CC0 Pure Sky 4K HDR；Alpine / Redwood / Dune / City 各 3 套天气预设；天空/雾/曝光联动，三层 GPU 雨幕（约 2,340 粒子）、湿膜/积水/涟漪与 SSR |
+| 道路与地形 | 共享 PBR 道路/地形/山体/建筑着色器；路面细节、磨损标线；4 座 DEM 高度场山体，每座 327,680 三角面、164,673 顶点 |
+| 音频 | APAB v1 引擎采样库 + C# 44.1 kHz 浮点合成混音；进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音；三首 MP3 配乐独立控制 |
+| 场景规模 | 云湾都会：8,439 栋建筑体块、1,727 街区、17,244 棵树、703 座塔体、6,201 段沿街立面；四项净空审计 `violations=0` |
+| 数据持久化 | Godot `ConfigFile` → `user://apex_profile.cfg`（可用 `APEX_PROFILE_PATH` 重定向做冷启动 QA） |
+| 离线能力 | 全部资源本地化；不加载浏览器、WebView2、Node.js，无网络请求与遥测 |
 
-资源分类：`engine/ApexOverflow/assets/models`（车辆/建筑/树/街具）、`nature`（山体/植物/岩石/地表）、`crowd`（人物与烘焙观众）、`sky`（4K 天空）、`audio`（引擎 bank/BGM）、`fonts`。核心技术文档见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)。
+### 工程亮点：17,244 棵百万面行道树的性能攻坚
+
+云湾都会旧版几乎无法启动与操控，根因并不是建筑总量，而是 **17,244 棵行道树直接重复绘制百万面级扫描网格**（`tree_small_02` 单株 2,062,487 面，`fir_sapling_medium` 单株 685,046 面）。
+
+- **v21：** 把扫描树从同一全精度网格预烘焙为显式 LOD，并按来源 + 空间格 + 距离带分块 `MultiMesh`，同时收紧屋顶、街屋与塔楼的可见距离和阴影预算。
+- **v22：** 近景保留完整扫描树高模；中远景保留原生扫描枝干与树皮，并用同一棵扫描树烘焙的正/侧双面树冠替身替换被压塌的叶片层；替身缺失时回退到仍保有完整叶片的 L3，不再出现“跑到一半只剩枝干”。
+
+| 阶段 | 实测帧耗（RTX 4060 Laptop · Vulkan Forward+） |
+| --- | ---: |
+| 修复前 | 约 1260.6 ms/帧 |
+| v21 静止 90 帧（最终导出复核） | **47.4 ms/帧**（后半段 43.6 ms） |
+| v22 五处里程实拍（0% / 8.7% / 25% / 50% / 75%） | 约 **26–61 ms/帧**，五处均确认完整树冠 |
+
+完整根因、LOD 面数表、分档距离、接口说明与验收矩阵见 **[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)**。
 
 ## 从源码构建与重新打包
 
+**环境要求：** Windows x64、Godot 4.8 stable Mono（含 Windows Desktop 导出模板）、.NET 10 SDK、Python 3.12（仅重新打包需要）。
+
+克隆仓库后 `engine/ApexOverflow/assets/` 并不存在（被 `.gitignore` 排除），需先从 Release 完整包解压出 `release/godot/assets/`，复制到 `engine/ApexOverflow/assets/`。
+
 ```powershell
-$env:DOTNET_ROOT='D:\Tools\dotnet'; $env:PATH="D:\Tools\dotnet;$env:PATH"
-Set-Location 'D:\RACING GAME\engine\ApexOverflow'
-& 'D:\Tools\dotnet\dotnet.exe' restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
-& 'D:\Tools\dotnet\dotnet.exe' build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
+# 在仓库根目录执行；$Godot 指向 Godot 4.8 stable Mono 的控制台程序
+$Repo  = (Resolve-Path .).Path
+$Godot = 'C:\Tools\Godot\Godot_v4.8-stable_mono_win64_console.exe'
 
-$godot='D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
-& $godot --path . --export-release 'Windows Desktop' 'D:/RACING GAME/release/godot/ApexOverflow.exe'
-robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+# 1. 构建 C# 工程
+Set-Location engine\ApexOverflow
+dotnet restore .\ApexOverflowNative.csproj
+dotnet build .\ApexOverflowNative.csproj -c Release --no-restore
 
-python 'D:\RACING GAME\tools\package_native_zip.py'
+# 2. 导出 Windows 桌面版（必须使用窗口模式 Godot；Mono headless 导出会失败）
+& $Godot --path . --export-release 'Windows Desktop' "$Repo\release\godot\ApexOverflow.exe"
+
+# 3. 同步运行时资产并重新打包（robocopy 退出码 >= 8 视为失败）
+robocopy .\assets "$Repo\release\godot\assets" /MIR
+python "$Repo\tools\package_native_zip.py"
 ```
 
-## 如实边界
+- 导出后需确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 已更新，且 `assets/` 已完整镜像；否则 4K 天空、城市高模与音频会缺失。
+- `tools/package_native_zip.py` 会生成 `release/APEX-OVERFLOW-v1.0-win64.zip`，并自动执行 ZIP CRC 全量校验与必含/禁止项检查。
+- 修改扫描树或 LOD 参数后重新烘焙 LOD / 树冠替身的命令、作者本机的离线构建参数与 CLI 探针用法，见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/ApexOverflow/README.md](engine/ApexOverflow/README.md)。
 
-- 画面与性能仅在 RTX 4060 Laptop + Vulkan Forward+ 环境验证，未做低配 GPU 基准。
-- 云湾都会沿街立面仍存在模块化组合重复，不等同于 AAA 手工美术上限。
-- Rocketbox 观众为烘焙姿态，不含逐帧骨骼动画。
-- 部分第三方 glTF 会输出 UV 通道差异警告并回退 base-color UV；导出版自检 `errors=0`，属于已知非阻塞提示。
-- 音频已通过客观指标、循环接缝与运行时探针，不等于所有设备上的主观听感承诺。
-- 历史 Three.js / WebView2 源码已从当前工作树移除，保留于 Git 历史与 `v1.0.0` Release。
+## 自检与验证基线
 
+以下结果来自 v22 最终导出版与仓库验收记录（2026-12-20）：
+
+| 验证项 | 结果 |
+| --- | --- |
+| 源码构建 | `dotnet build -c Release --no-restore`：**0 warning / 0 error**；Godot Windows Desktop 导出成功 |
+| 导出版自检 | 退出码 0；`RESULT PASS failures=0`；`CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS` |
+| 音频探针 | `GameAudioProbe PASS`：`hardClip=0`、`worstPeak=0.318`、四车互相关 `maxPairCorr=0.046` |
+| 存档与工坊 | `PROFILE_PROBE PASS`；`WORKSHOP_ROUTE_PROBE PASS seeds=120`（全部闭环、无自交、最小半径约 62.1 m） |
+| 城市净空审计 | 官方城市与工坊城市：街具 / 树冠 / 检查门 / 地面层四项 `violations=0`；城市不生成飞坡 |
+| 树冠实拍 | 云湾都会 0% / 8.7% / 25% / 50% / 75% 五处里程均确认完整树冠 |
+| 资产同步 | `engine/ApexOverflow/assets/` 与 `release/godot/assets/` 逐文件一致：**461 文件 / 1,160,857,695 字节** |
+| 完整包 | **800 个文件**、1,277,634,761 字节（约 1.28 GB）；ZIP CRC 全量检查通过，必含项齐全、禁止项为空 |
+
+本地自检命令（需先完成导出）：
+
+```powershell
+$exe = '.\release\godot\ApexOverflow.exe'
+Start-Process -FilePath $exe -ArgumentList @('--headless', '--', '--selftest') -Wait -PassThru -WindowStyle Hidden
+```
+
+## 已知边界
+
+这里如实列出当前版本的适用范围，方便你在下载前建立合理预期：
+
+1. **性能验证范围：** 仅在 **RTX 4060 Laptop + Vulkan Forward+** 环境验证，未做低配 GPU、不同驱动或长时间热稳定基准。云湾都会 v22 五处里程实拍平均帧耗约 26–61 ms/帧，并非全程锁定 60 fps。
+2. **输入与设置：** 目前仅支持键盘操作，不含手柄/方向盘映射、键位重绑、画质档位、分辨率或窗口模式切换；设置项为主音量、天气预设、转向灵敏度、音乐开关/切歌等。
+3. **语言：** 界面与文案目前为简体中文，尚未提供英文或其他语言切换。
+4. **美术边界：** 云湾都会沿街立面仍存在模块化组合重复，不等同于 AAA 手工美术上限；城市路肩/人行道存在带高差的几何衔接，巡检与四项净空审计未见压入主行车道的现象，但不宣称数学意义上的绝对零共面。
+5. **观众动画：** Rocketbox 写实观众为静态烘焙姿态，不含逐帧骨骼动画。
+6. **第三方资源提示：** 部分第三方 glTF 在加载时会输出 UV 通道差异警告并回退 base-color UV；导出版自检 `errors=0`，属于已知非阻塞提示。
+7. **音频边界：** 引擎声与配乐已通过波形、峰值、频谱、相关性、循环接缝、运行时探针与自动试听检查，但客观指标不能替代你在具体耳机/音响上的主观听感。
+8. **导出签名：** 当前未做代码签名，SmartScreen 可能提示未知发布者；请以 Release 页面的 SHA-256 为准校验文件。
+9. **历史版本：** 早期基于 Three.js + Rapier 的网页版与 .NET 8 WebView2 外壳已从当前工作树移除，仅保留在 Git 历史中；当前版本不加载任何网页运行时。
+
+## 第三方许可与致谢
+
+APEX OVERFLOW 使用了大量优秀的开源与社区资产，完整清单、作者署名、来源链接、改动说明与许可证原文见 **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)**。核心致谢：
+
+| 资产 / 组件 | 用途 | 许可与署名 |
+| --- | --- | --- |
+| **Godot Engine 4.8** | 游戏引擎与导出运行时 | MIT · Godot Engine contributors |
+| **Ferrari 458 Italia**（`ferrari_decoded.glb`） | `458 Apex GT` 视觉模型 | CC-BY 4.0 · vicent091036 / three.js examples |
+| **Audi 90 quattro GTO** | 拉力房车视觉模型 | CC-BY 4.0 · Tiaan.Pretorius（Sketchfab） |
+| **Ford Ranger Raptor** | 越野皮卡视觉模型 | CC-BY 4.0 · haraldina（Sketchfab / Objaverse 镜像） |
+| **Toyota GR Supra** | 宽体街道跑车视觉模型 | CC-BY 4.0 · thelightning（Sketchfab / Objaverse 镜像） |
+| **Poly Haven** 植物、岩石与 Pure Sky HDR | 扫描植被、岩石与 4K 全景天空 | CC0 1.0（无需署名，仍保留来源） |
+| **Microsoft Rocketbox / rocketbox-threejs** | 写实观众模型与烘焙姿态 | MIT · Microsoft；转换代码 © bassem chagra |
+| **Mapzen / AWS Open Data Terrain Tiles** | 4 座 DEM 高度场山体 | 需保留 Mapzen、Copernicus、USGS 等上游署名，全文见许可文件 |
+| **Freesound** 7 段引擎实录 | 四车 `.gab.gz` 引擎采样库 | CC0 1.0 · PritzProductions、marcelweiss、dezoris、Alex_hears_things、editboy23、jtvdb、eklensounds |
+| **Scott Buckley** | `Simulacra`、`Race The Sun`、`Terminus` 三首配乐 | CC-BY 4.0 · [scottbuckley.com.au](https://www.scottbuckley.com.au) |
+| **Barlow Condensed / Noto Sans SC / ZCOOL QingKe HuangYou** | 界面字体 | SIL Open Font License 1.1（OFL 文本随字体一同存放） |
+
+> **许可边界：** CC-BY 4.0 等许可覆盖的是相应作品的著作权，**不包含**汽车品牌名称、车标、外观设计或赞助商涂装等商标性权利；相关名称与商标归各自权利人所有，本项目与各汽车厂商无关联或授权关系。
+>
+> 除上述第三方组件外，本项目自行编写的代码目前未附带单独的项目级开源许可证；如需复用代码或素材，请先通过 Issue 联系作者确认授权。
+
+## 反馈与交流
+
+欢迎通过 **[GitHub Issues](https://github.com/KobeBryant82410/apex-overflow/issues)** 提交问题、建议或实机反馈。提交问题时请尽量附上：
+
+- 游戏版本（v22）与 Windows 版本、GPU 型号 / 驱动版本；
+- 所在路线、载具、天气预设与大致里程；
+- 可复现的操作步骤，以及截图或 `%APPDATA%\Godot\app_userdata\Apex Overflow\logs` 下的日志。
+
+---
+
+<div align="center">
+
+**APEX OVERFLOW v22** · Built with Godot 4.8 Mono & C# · Fully offline on Windows x64
+
+如果这个项目让你感受到了一点速度与风景，欢迎点一个 ⭐ Star。
+
+</div>
