@@ -1,0 +1,34 @@
+# Distribution payloads (kept locally; shipped through the Windows zip / GitHub Release)
+release/
+
+# Runtime binary assets (1.1 GB payload; synced to release/godot/assets and the full zip)
+engine/ApexOverflow/assets/
+native-engine/
+
+# Build / editor / language caches
+.godot/
+.mono/
+bin/
+obj/
+**/__pycache__/
+*.pyc
+node_modules/
+.package-staging/
+.playwright-cli/
+
+# Local scratch workspace
+.preview-tmp/
+.collab/
+.workbuddy/
+.appdata/
+PROJECT_HANDOFF.md
+
+# Temp / editor
+*.tmp
+*.bak
+*.log
+!docs/evidence/**/*.log
+.DS_Store
+.vscode/
+.idea/
+*.user
