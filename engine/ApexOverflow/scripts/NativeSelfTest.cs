@@ -436,6 +436,117 @@ public static class NativeSelfTest
             }
         }
 
+        GD.Print("[ApexSelfTest] ===== AI opponent race =====");
+        {
+            TrackDef aiTrack = GameData.Tracks[0];
+            var aiRoute = new TrackRoute(aiTrack);
+            var aiGates = new List<CheckpointGate>();
+            for (int i = 0; i < 8; i++)
+            {
+                aiGates.Add(new CheckpointGate
+                {
+                    Info = new CheckpointGateInfo { S = i == 0 ? 46f : aiRoute.Length * i / 8f },
+                });
+            }
+            var aiOpponent = new RaceOpponent(aiRoute, GameData.Vehicles[1], aiGates,
+                Array.Empty<RouteObstacle>(), Array.Empty<RouteJumpRamp>(), 8f);
+            host.AddChild(aiOpponent);
+            const float aiDt = 1f / 30f;
+            float aiElapsed = 0f;
+            float aiOffroad = 0f;
+            int aiImpacts = 0;
+            bool aiFinishedEvent = false;
+            while (aiElapsed < 1200f && !aiOpponent.Finished)
+            {
+                aiFinishedEvent |= aiOpponent.Advance(aiDt, aiElapsed + aiDt);
+                aiElapsed += aiDt;
+                if (aiOpponent.Physics.Offroad) aiOffroad += aiDt;
+                if (aiOpponent.Physics.ImpactThisFrame) aiImpacts++;
+            }
+            bool gatesIndependent = aiGates.All(g => !g.Passed);
+            float aiOffroadPct = aiOffroad / MathF.Max(aiDt, aiElapsed) * 100f;
+            bool aiOk = aiOpponent.Finished && aiFinishedEvent
+                        && aiOpponent.FinishTime > 0f && aiOpponent.FinishTime < 720f
+                        && aiOpponent.RaceS >= aiRoute.Length && gatesIndependent
+                        && aiImpacts == 0 && aiOffroadPct < 1f;
+            if (!aiOk) failures++;
+            GD.Print($"[ApexSelfTest] AI_OPPONENT driver={RaceOpponent.DriverName} track={aiTrack.Id} " +
+                     $"finished={aiOpponent.Finished} event={aiFinishedEvent} time={aiOpponent.FinishTime:0.0}s " +
+                     $"raceS={aiOpponent.RaceS:0.0}/{aiRoute.Length:0.0}m gatesIndependent={gatesIndependent} " +
+                     $"offroad={aiOffroadPct:0.0}% impacts={aiImpacts} {(aiOk ? "PASS" : "FAIL")}");
+            aiOpponent.Free();
+            foreach (CheckpointGate gate in aiGates) gate.Free();
+        }
+
+        GD.Print("[ApexSelfTest] ===== vehicle collision + AI recovery =====");
+        {
+            var colRoute = new TrackRoute(GameData.Tracks[0]);
+            var colGates = new List<CheckpointGate>();
+            for (int i = 0; i < 8; i++)
+            {
+                colGates.Add(new CheckpointGate
+                {
+                    Info = new CheckpointGateInfo { S = i == 0 ? 46f : colRoute.Length * i / 8f },
+                });
+            }
+            var colOpponent = new RaceOpponent(colRoute, GameData.Vehicles[1], colGates,
+                Array.Empty<RouteObstacle>(), Array.Empty<RouteJumpRamp>(), 8f);
+            host.AddChild(colOpponent);
+            var playerCar = new VehiclePhysics(GameData.Vehicles[0], colRoute);
+            playerCar.ResetAt(8f, refuel: true, lateral: -1.15f);
+            Vector3 tangent = colOpponent.Physics.Proj.Tangent;
+            tangent.Y = 0f;
+            tangent = tangent.Normalized();
+            Vector3 side = new(tangent.Z, 0f, -tangent.X);
+            playerCar.Velocity = tangent * 22f - side * 12f;
+            colOpponent.Physics.Velocity = tangent * 20f;
+            Vector3 posA = playerCar.Position;
+            Vector3 posB = colOpponent.Physics.Position;
+            Vector3 velA = playerCar.Velocity;
+            Vector3 velB = colOpponent.Physics.Velocity;
+            bool contact = VehiclePhysics.ResolveVehicleCollision(playerCar, colOpponent.Physics);
+            bool separated = !VehiclePhysics.ResolveVehicleCollision(playerCar, colOpponent.Physics);
+            bool mutual = (playerCar.Position - posA).Length() > 0.001f
+                          && (colOpponent.Physics.Position - posB).Length() > 0.001f
+                          && (playerCar.Velocity - velA).Length() > 0.1f
+                          && (colOpponent.Physics.Velocity - velB).Length() > 0.1f;
+            bool hitsOk = playerCar.VehicleHits > 0 && colOpponent.Physics.VehicleHits > 0
+                          && playerCar.LastImpactLabel == "vehicle"
+                          && colOpponent.Physics.LastImpactLabel == "vehicle";
+            const float colDt = 1f / 30f;
+            float colElapsed = 0f;
+            float colOffroad = 0f;
+            float recoveredAt = 0f;
+            bool colFinishedEvent = colOpponent.Advance(colDt, colDt);
+            colElapsed += colDt;
+            bool recoveryStarted = colOpponent.IsRecovering && colOpponent.RecoveryCount > 0;
+            while (colElapsed < 1200f && !colOpponent.Finished)
+            {
+                colFinishedEvent |= colOpponent.Advance(colDt, colElapsed + colDt);
+                colElapsed += colDt;
+                if (colOpponent.Physics.Offroad) colOffroad += colDt;
+                if (recoveryStarted && recoveredAt <= 0f && !colOpponent.IsRecovering)
+                {
+                    Vector3 colTan = colOpponent.Physics.Proj.Tangent;
+                    float headingErr = Mathf.Abs(Mathf.Wrap(
+                        Mathf.Atan2(colTan.X, colTan.Z) - colOpponent.Physics.Yaw, -Mathf.Pi, Mathf.Pi));
+                    if (headingErr < 0.25f && Mathf.Abs(colOpponent.Physics.Proj.Lateral + 2.8f) < 1.8f)
+                        recoveredAt = colElapsed;
+                }
+            }
+            float colOffroadPct = colOffroad / MathF.Max(colDt, colElapsed) * 100f;
+            bool colOk = contact && separated && mutual && hitsOk && recoveryStarted
+                         && recoveredAt > 0f && recoveredAt <= 12f && colOpponent.Finished
+                         && colFinishedEvent && colOpponent.RaceS >= colRoute.Length && colOffroadPct < 3f;
+            if (!colOk) failures++;
+            GD.Print($"[ApexSelfTest] AI_COLLISION contact={contact} separated={separated} mutual={mutual} " +
+                     $"impacts={playerCar.VehicleHits}/{colOpponent.Physics.VehicleHits} recoveryStarted={recoveryStarted} " +
+                     $"recoveredIn={recoveredAt:0.0}s finished={colOpponent.Finished} time={colOpponent.FinishTime:0.0}s " +
+                     $"offroad={colOffroadPct:0.0}% {(colOk ? "PASS" : "FAIL")}");
+            colOpponent.Free();
+            foreach (CheckpointGate gate in colGates) gate.Free();
+        }
+
         GD.Print($"[ApexSelfTest] RESULT {(failures == 0 ? "PASS" : "FAIL")} failures={failures}");
         holder.Free();
         VehicleVisual.ClearGlbCache();

@@ -561,6 +561,7 @@ void fragment() {
             VolumetricFogTemporalReprojectionEnabled = true,
             VolumetricFogTemporalReprojectionAmount = 0.74f,
         };
+        RenderQuality.ApplyEnvironment(_lobbyEnvironment);
         _lobbyEnv = new WorldEnvironment { Name = "LobbyStudioEnvironment", Environment = _lobbyEnvironment };
         _lobbyRoot.AddChild(_lobbyEnv);
 
@@ -571,7 +572,7 @@ void fragment() {
             LightColor = new Color("#FFF4E6"),
             LightEnergy = 1.45f,
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 38f,
+            DirectionalShadowMaxDistance = RenderQuality.LobbyShadowDistance,
             LightVolumetricFogEnergy = 0.22f,
         };
         _lobbyRoot.AddChild(_lobbyKey);
@@ -613,8 +614,8 @@ void fragment() {
             SpotAngle = 38f,
             SpotAngleAttenuation = 1.15f,
             SpotAttenuation = 0.95f,
-            ShadowEnabled = true,
-            LightVolumetricFogEnergy = 1.65f,
+            ShadowEnabled = false,
+            LightVolumetricFogEnergy = 0.0f,
         };
         _lobbyRoot.AddChild(topKey);
         topKey.LookAt(new Vector3(-0.1f, 0.55f, 0.0f), Vector3.Up);

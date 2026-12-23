@@ -1100,19 +1100,20 @@ public static class MidgroundKit
             var rng = new System.Random(
                 _def.Seed + zone * 97 + (int)theme * 31 + layerIndex * 131 + spec.Id.Length * 17 + spec.AssetPath.Length * 7);
             float grovePhase = (float)rng.NextDouble() * Tau;
+            float spacingScale = RenderQuality.MidgroundSpacingScale;
             for (int side = -1; side <= 1; side += 2)
             {
-                float s = s0 + spec.Spacing * (0.12f + 0.68f * (float)rng.NextDouble());
+                float s = s0 + spec.Spacing * spacingScale * (0.12f + 0.68f * (float)rng.NextDouble());
                 while (s < s1)
                 {
                     float grove = 0.5f + 0.5f * Mathf.Sin(s * 0.0105f + grovePhase + side * 1.7f);
                     float patch = 0.5f + 0.5f * Mathf.Sin(s * 0.027f + side * 0.8f + 2.1f);
-                    float accept = Mathf.Clamp(spec.Density * (0.76f + 0.40f * grove + 0.14f * patch), 0.35f, 1f);
+                    float accept = Mathf.Clamp(spec.Density * (0.76f + 0.40f * grove + 0.14f * patch), 0.35f, 1f) * 0.85f;
                     if (rng.NextDouble() <= accept)
                     {
                         float lateralBand = Mathf.Pow((float)rng.NextDouble(), spec.LateralPower);
                         float lat = Mathf.Lerp(latMin, latMax, lateralBand);
-                        float js = s + ((float)rng.NextDouble() - 0.5f) * spec.Spacing * 0.72f;
+                        float js = s + ((float)rng.NextDouble() - 0.5f) * spec.Spacing * spacingScale * 0.72f;
                         js = Mathf.Clamp(js, s0, s1);
                         if (TryPlace(
                                 theme, side, js, lat, terrainS0, terrainS1, asset,
@@ -1120,7 +1121,7 @@ public static class MidgroundKit
                                 out KitPlacement placement))
                             batch.Placements.Add(placement);
                     }
-                    s += spec.Spacing * (0.78f + 0.44f * (float)rng.NextDouble());
+                    s += spec.Spacing * spacingScale * (0.78f + 0.44f * (float)rng.NextDouble());
                 }
             }
         }
@@ -1155,9 +1156,10 @@ public static class MidgroundKit
                 _def.Seed + zone * 113 + (int)theme * 37 + clusterIndex * 173 + spec.Id.Length * 19 + 907);
             float phase = (float)rng.NextDouble() * Tau;
             float usableHalfLat = Mathf.Max(0f, (latMax - latMin) * 0.34f);
+            float clusterSpacing = spec.ClusterSpacing * RenderQuality.MidgroundSpacingScale * 0.85f;
             for (int side = -1; side <= 1; side += 2)
             {
-                float s = s0 + spec.ClusterSpacing * (0.12f + 0.68f * (float)rng.NextDouble());
+                float s = s0 + clusterSpacing * (0.12f + 0.68f * (float)rng.NextDouble());
                 while (s < s1)
                 {
                     float grove = 0.5f + 0.5f * Mathf.Sin(s * 0.0082f + phase + side * 1.5f);
@@ -1184,7 +1186,7 @@ public static class MidgroundKit
                             }
                         }
                     }
-                    s += spec.ClusterSpacing * (0.78f + 0.44f * (float)rng.NextDouble());
+                    s += clusterSpacing * (0.78f + 0.44f * (float)rng.NextDouble());
                 }
             }
         }
@@ -1473,8 +1475,8 @@ public static class MidgroundKit
                             CastShadow = bucket.Shadow
                                 ? GeometryInstance3D.ShadowCastingSetting.On
                                 : GeometryInstance3D.ShadowCastingSetting.Off,
-                            VisibilityRangeEnd = bucket.Visibility,
-                            VisibilityRangeEndMargin = Mathf.Min(160f, bucket.Visibility * 0.16f),
+                            VisibilityRangeEnd = bucket.Visibility * RenderQuality.MidgroundVisibilityScale,
+                            VisibilityRangeEndMargin = Mathf.Min(90f, bucket.Visibility * RenderQuality.MidgroundVisibilityScale * 0.14f),
                             VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
                             ExtraCullMargin = 72f,
                         };

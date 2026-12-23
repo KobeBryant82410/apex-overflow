@@ -46,6 +46,7 @@ public sealed partial class GameRoot
         {
             if (flow == "full") await QaRunFullAsync();
             else if (flow == "verify-profile") await QaRunVerifyProfileAsync();
+            else if (flow == "collision-recovery") await QaRunCollisionRecoveryAsync();
             else if (flow == "quit-smoke")
             {
                 await QaRunQuitSmokeAsync();
@@ -80,6 +81,42 @@ public sealed partial class GameRoot
     }
 
     private void QaFail(string label) => QaCheck(false, label);
+
+    private async Task QaRunCollisionRecoveryAsync()
+    {
+        await QaWaitFrames(6);
+        if (_screen != RootScreen.Racing || _physics == null || _opponent == null || _raceVehicle == null)
+        {
+            QaFail("collision-scene-ready");
+            return;
+        }
+        _autoDrive = false;
+        Vector3 tangent = _opponent.Physics.Proj.Tangent;
+        tangent.Y = 0f;
+        tangent = tangent.Normalized();
+        Vector3 side = new(tangent.Z, 0f, -tangent.X);
+        float lane = _opponent.Physics.Proj.Lateral;
+        _physics.ResetAt(_opponent.Physics.Proj.S, refuel: true, lane + 1.55f);
+        _physics.Velocity = tangent * 22f - side * 12f;
+        _opponent.Physics.Velocity = tangent * 20f;
+        _raceVehicle.Sync(_physics, 0.016f);
+        _opponent.Visual.Sync(_opponent.Physics, 0.016f);
+        await QaWaitFrames(2);
+        QaCheck(_physics.VehicleHits > 0 && _opponent.Physics.VehicleHits > 0, "rendered-mutual-collision", $"hits={_physics.VehicleHits}/{_opponent.Physics.VehicleHits}");
+        QaCheck(_opponent.IsRecovering && _opponent.RecoveryCount > 0, "rendered-recovery-started", $"count={_opponent.RecoveryCount}");
+        QaCapture("ai-collision-contact");
+        float recoveryStartedAt = _raceTime;
+        bool recovered = await QaWaitUntil(() => !_opponent.IsRecovering, 600);
+        float heading = Mathf.Wrap(Mathf.Atan2(_opponent.Physics.Proj.Tangent.X, _opponent.Physics.Proj.Tangent.Z) - _opponent.Physics.Yaw, -Mathf.Pi, Mathf.Pi);
+        QaCheck(recovered && Mathf.Abs(heading) < 0.25f && Mathf.Abs(_opponent.Physics.Proj.Lateral - lane) < 1.8f,
+            "rendered-recovery-complete", $"seconds={_raceTime - recoveryStartedAt:0.00} heading={heading:0.000}");
+        QaCapture("ai-collision-recovered");
+        float raceS = _opponent.RaceS;
+        await QaWaitFrames(180);
+        QaCheck(_opponent.RaceS > raceS + 20f && !_opponent.Physics.Offroad, "rendered-race-continues",
+            $"advanced={_opponent.RaceS - raceS:0.0}m offroad={_opponent.Physics.Offroad}");
+        QaCapture("ai-collision-continues");
+    }
 
     private async Task QaWaitFrames(int frames)
     {

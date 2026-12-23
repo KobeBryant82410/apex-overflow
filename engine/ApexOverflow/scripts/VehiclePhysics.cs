@@ -136,6 +136,8 @@ public sealed class VehiclePhysics
     public bool GuardrailContact { get; private set; }
     public bool ObstacleContact { get; private set; }
     public int ObstacleHits { get; private set; }
+    public bool VehicleContact { get; private set; }
+    public int VehicleHits { get; private set; }
     public int GuardrailHits { get; private set; }
     public string LastImpactLabel { get; private set; } = "";
     public float ScrapeCooldown;
@@ -289,12 +291,12 @@ public sealed class VehiclePhysics
         ResetAt(startS, refuel);
     }
 
-    public void ResetAt(float s, bool refuel = false)
+    public void ResetAt(float s, bool refuel = false, float lateral = LaneOffset)
     {
         s = Route.WrapS(s);
         int idx = Mathf.Clamp((int)Mathf.Round(s / Route.Ds), 0, Route.Samples.Length - 1);
         var smp = Route.Samples[idx];
-        Position = smp.Pos + smp.Right * LaneOffset;
+        Position = smp.Pos + smp.Right * lateral;
         Yaw = Mathf.Atan2(smp.Tan.X, smp.Tan.Z);
         Velocity = Vector3.Zero;
         Steer = 0f;
@@ -304,9 +306,11 @@ public sealed class VehiclePhysics
         LateralG = 0f;
         HintIndex = idx;
         Proj = Route.Project(Position, idx);
-        Proj.Lateral = LaneOffset;
+        Proj.Lateral = lateral;
         Offroad = false;
         ImpactThisFrame = false;
+        VehicleContact = false;
+        VehicleHits = 0;
         ScrapeCooldown = 0f;
         _nitroCharge = 0f;
         _nitroCooldown = 0f;
@@ -339,6 +343,7 @@ public sealed class VehiclePhysics
         ImpactStrength = 0f;
         GuardrailContact = false;
         ObstacleContact = false;
+        VehicleContact = false;
         LastImpactLabel = "";
         ScrapeCooldown = Mathf.Max(0f, ScrapeCooldown - dt);
         bool wasAirborne = _airborne;
@@ -901,8 +906,121 @@ public sealed class VehiclePhysics
         else _nitroEnvelope = 0f;
     }
 
+    /// <summary>两车接触时的确定性冲量分离与碰撞计数，由 RaceOpponent / 联机会话按帧调用。</summary>
+    public static bool ResolveVehicleCollision(VehiclePhysics a, VehiclePhysics b)
+    {
+        if (a == null || b == null || a == b) return false;
+        float maxHeightDiff = Mathf.Max(a.Def.CarHeight, b.Def.CarHeight) + 0.55f;
+        if (Mathf.Abs(a.Position.Y - b.Position.Y) > maxHeightDiff) return false;
+        Vector3 delta = Flatten(a.Position - b.Position);
+        float maxDist = (a.Def.CarLength + b.Def.CarLength) * 0.5f + 0.25f;
+        if (delta.LengthSquared() > maxDist * maxDist) return false;
+
+        float invMassA = 1f / Mathf.Max(500f, a.Def.Mass);
+        float invMassB = 1f / Mathf.Max(500f, b.Def.Mass);
+        float invMassSum = invMassA + invMassB;
+        bool contacted = false;
+        bool appliedImpulse = false;
+        for (int iter = 0; iter < 2; iter++)
+        {
+            if (!FindVehicleContact(a, b, out Vector3 normal, out Vector3 contactPoint, out float penetration))
+                break;
+            contacted = true;
+            float correction = penetration + 0.003f;
+            a.Position += normal * (correction * invMassA / invMassSum);
+            b.Position -= normal * (correction * invMassB / invMassSum);
+            a.VehicleContact = true;
+            b.VehicleContact = true;
+            if (appliedImpulse) continue;
+            appliedImpulse = true;
+
+            Vector3 relVel = a.Velocity - b.Velocity;
+            float vn = relVel.Dot(normal);
+            float approach = Mathf.Max(0f, -vn);
+            Vector3 impulse = Vector3.Zero;
+            if (vn < 0f)
+            {
+                float jn = -1.22f * vn / invMassSum;
+                Vector3 tangentVec = relVel - normal * vn;
+                Vector3 tangentDir = tangentVec.LengthSquared() > 1e-8f ? tangentVec.Normalized() : Vector3.Zero;
+                float jt = 0f;
+                if (tangentDir != Vector3.Zero)
+                {
+                    jt = -relVel.Dot(tangentDir) / invMassSum;
+                    float maxFriction = jn * 0.32f;
+                    jt = Mathf.Clamp(jt, -maxFriction, maxFriction);
+                }
+                impulse = normal * jn + tangentDir * jt;
+                a.Velocity += impulse * invMassA;
+                b.Velocity -= impulse * invMassB;
+                ApplyVehicleYaw(a, contactPoint - a.Position, impulse);
+                ApplyVehicleYaw(b, contactPoint - b.Position, -impulse);
+            }
+            a.RegisterVehicleImpact(approach);
+            b.RegisterVehicleImpact(approach);
+        }
+        if (!contacted) return false;
+        a.Proj = a.Route.Project(a.Position, a.HintIndex);
+        a.HintIndex = a.Proj.Index;
+        b.Proj = b.Route.Project(b.Position, b.HintIndex);
+        b.HintIndex = b.Proj.Index;
+        return true;
+    }
+
+    private static bool FindVehicleContact(VehiclePhysics a, VehiclePhysics b, out Vector3 normal, out Vector3 contactPoint, out float penetration)
+    {
+        Vector3 fwdA = new(Mathf.Sin(a.Yaw), 0f, Mathf.Cos(a.Yaw));
+        Vector3 fwdB = new(Mathf.Sin(b.Yaw), 0f, Mathf.Cos(b.Yaw));
+        float radiusA = Mathf.Max(0.55f, a.Def.CarWidth * 0.5f);
+        float radiusB = Mathf.Max(0.55f, b.Def.CarWidth * 0.5f);
+        float halfSpanA = Mathf.Max(0f, a.Def.CarLength * 0.5f - radiusA);
+        float halfSpanB = Mathf.Max(0f, b.Def.CarLength * 0.5f - radiusB);
+        float[] offsetsA = { -halfSpanA, 0f, halfSpanA };
+        float[] offsetsB = { -halfSpanB, 0f, halfSpanB };
+        normal = Vector3.Zero;
+        contactPoint = Vector3.Zero;
+        penetration = 0f;
+        float combinedRadius = radiusA + radiusB;
+        for (int i = 0; i < offsetsA.Length; i++)
+        {
+            Vector3 centerA = Flatten(a.Position) + fwdA * offsetsA[i];
+            for (int j = 0; j < offsetsB.Length; j++)
+            {
+                Vector3 centerB = Flatten(b.Position) + fwdB * offsetsB[j];
+                Vector3 diff = centerA - centerB;
+                float sqrDist = diff.LengthSquared();
+                if (sqrDist >= combinedRadius * combinedRadius) continue;
+                float dist = Mathf.Sqrt(Mathf.Max(0f, sqrDist));
+                float depth = combinedRadius - dist;
+                if (depth <= penetration) continue;
+                penetration = depth;
+                normal = dist > 0.0001f ? diff / dist : new Vector3(fwdA.Z, 0f, -fwdA.X);
+                contactPoint = centerB + normal * radiusB;
+                contactPoint.Y = (a.Position.Y + b.Position.Y) * 0.5f;
+            }
+        }
+        return penetration > 0f;
+    }
+
+    private static void ApplyVehicleYaw(VehiclePhysics vehicle, Vector3 lever, Vector3 impulse)
+    {
+        float inertia = vehicle.Def.Mass * (vehicle.Def.CarLength * vehicle.Def.CarLength + vehicle.Def.CarWidth * vehicle.Def.CarWidth) / 12f;
+        float deltaYaw = lever.Cross(impulse).Y / Mathf.Max(1f, inertia) * 0.018f;
+        vehicle.Yaw = Mathf.Wrap(vehicle.Yaw + Mathf.Clamp(deltaYaw, -0.16f, 0.16f), -Mathf.Pi, Mathf.Pi);
+    }
+
+    private void RegisterVehicleImpact(float approach)
+    {
+        if (approach < 0.35f || ScrapeCooldown > 0f) return;
+        ImpactThisFrame = true;
+        ImpactStrength = Mathf.Max(ImpactStrength, approach);
+        VehicleHits++;
+        LastImpactLabel = "vehicle";
+        ScrapeCooldown = 0.28f;
+    }
+
     /// <summary>纯追踪自动驾驶：根据前瞻曲率控速、按前瞻点控向，用于演示、截图与回归。</summary>
-    public DriveInput AutoPilot(float speedScale = 0.72f, float aggression = 1f)
+    public DriveInput AutoPilot(float speedScale = 0.72f, float aggression = 1f, float laneOffset = 0f)
     {
         if (FuelEmpty)
         {
@@ -914,7 +1032,8 @@ public sealed class VehiclePhysics
         float targetS = p.S + look;
         if (!Route.Closed) targetS = Mathf.Min(targetS, Route.Length - 0.5f);
         Vector3 target = Route.SamplePosition(targetS);
-        Vector3 dir = target - Position;
+        Vector3 tangent = Route.SampleTangent(targetS);
+        Vector3 dir = target + new Vector3(tangent.Z, 0f, -tangent.X) * laneOffset - Position;
         dir.Y = 0f;
         float desiredYaw = Mathf.Atan2(dir.X, dir.Z);
         float angErr = Mathf.Wrap(desiredYaw - Yaw, -Mathf.Pi, Mathf.Pi);

@@ -128,7 +128,7 @@ public static class RoadsideKit
         }
 
         // ── 双侧连续路标柱 / 弯道诱导标 / 里程牌 ───────────────────────────
-        float postSpacing = 66f;
+        float postSpacing = 104f;
         int stations = Mathf.Max(8, Mathf.RoundToInt(length / postSpacing));
         float postStep = length / stations;
         int postIndex = 0;
@@ -152,7 +152,7 @@ public static class RoadsideKit
         // ── 全程均匀分布的立体广告牌 ────────────────────────────────────────
         // 保持旧版约每 100m 一块的路侧广告密度，同时用高模桁架/灯具替代平面牌；
         // 24km 赛道约 230 块，无尽模式按更长里程自适应增加。
-        int targetBoards = Mathf.Clamp(Mathf.RoundToInt(length / (def.IsEndless ? 118f : 104f)), 48, 420);
+        int targetBoards = Mathf.Clamp(Mathf.RoundToInt(length / (def.IsEndless ? 176f : 156f)), 48, 420);
         float boardStep = length / targetBoards;
         int boardIndex = 0;
         for (int i = 0; i < targetBoards; i++)

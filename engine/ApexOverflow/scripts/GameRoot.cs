@@ -47,6 +47,7 @@ public sealed partial class GameRoot : Node3D
     private RaceWorld? _world;
     private VehiclePhysics? _physics;
     private VehicleVisual? _raceVehicle;
+    private RaceOpponent? _opponent;
     private GameAudio _audio = null!;
     private GameMusic _gameMusic = null!;
     private SpotLight3D? _headlightL;
@@ -62,6 +63,8 @@ public sealed partial class GameRoot : Node3D
     private float _runTopSpeedKph;
     private int _nextGateIndex;
     private float _prevRaceS;
+    private float _playerRaceS;
+    private float _playerFinishTime;
     private bool _paused;
     private bool _leftStart;
     private int _lastZone = -1;
@@ -125,6 +128,7 @@ public sealed partial class GameRoot : Node3D
     private Label _lblVehName = null!, _lblVehMeta = null!, _lblVehTagline = null!, _lblVehTris = null!, _lblVehRatings = null!, _lblVehSource = null!;
     private Button _startBtn = null!;
     private Label _hudTime = null!, _hudMode = null!;
+    private Label _hudPosition = null!, _hudRivalName = null!, _hudRivalGap = null!;
     private Label _hudSpeed = null!, _hudGear = null!, _hudRpm = null!, _hudFuel = null!, _hudProgress = null!;
     private Label _nitroBrand = null!, _nitroMsg = null!, _nitroKey = null!;
     private Panel _nitroPanel = null!, _nitroBadge = null!, _nitroKeyBg = null!;
@@ -134,6 +138,9 @@ public sealed partial class GameRoot : Node3D
     private ColorRect _fuelFill = null!, _rpmFill = null!, _progressFill = null!;
     private TrackMinimap _minimap = null!;
     private Label _resultsTitle = null!, _resultsBody = null!;
+    private Button _resultsRestartButton = null!;
+    private Label _pauseTitle = null!, _pauseSubtitle = null!;
+    private Button _pauseRestartButton = null!;
     private Color _accentA = new("#56dff5");
     private Color _accentB = new("#ff54ad");
 
@@ -165,6 +172,7 @@ public sealed partial class GameRoot : Node3D
             GetTree().Quit(exit);
             return;
         }
+        RenderQuality.ApplyViewport(GetViewport());
         PlayerProfile.EnsureLoaded();
         ParseArgs(args);
         if (_captureFrame < 0 &&
@@ -182,7 +190,9 @@ public sealed partial class GameRoot : Node3D
         _gameMusic.SetMasterVolume(PlayerProfile.MasterVolume);
         _gameMusic.SetEnabled(PlayerProfile.MusicEnabled);
         AddChild(_gameMusic);
+        InitializeNetwork();
         BuildUi();
+        BuildNetworkUi();
         BuildEnvironmentAndCamera();
         if (_raceArgs) StartRaceImmediate(true);
         else
@@ -191,6 +201,7 @@ public sealed partial class GameRoot : Node3D
             if (_openSettingsAtStart) OpenSettings(false);
         }
         BeginQaFlowIfRequested();
+        CallDeferred("StartNetworkFromCommandLine");
     }
 
     private void ParseArgs(string[] args)
@@ -612,6 +623,16 @@ public sealed partial class GameRoot : Node3D
         _hudTime = UseFont(MakeLabel(tc, "00:00.0", 38, Colors.White, new Vector2(0, 14), new Vector2(300, 44), true, HorizontalAlignment.Center), _fontNumeric);
         _hudMode = MakeLabel(tc, "", 10, muted, new Vector2(0, 58), new Vector2(300, 16), false, HorizontalAlignment.Center);
 
+        // 左上：实时名次与对手差距。
+        var posPanel = MakeHudPanel(_hud, new Vector2(24, 20), new Vector2(286, 112), WithAlpha(_accentA, 0.34f), 12);
+        posPanel.AddChild(new ColorRect { Position = new Vector2(0, 16), Size = new Vector2(3, 28), Color = _accentA, MouseFilter = Control.MouseFilterEnum.Ignore });
+        MakeLabel(posPanel, "LIVE POSITION  ·  2 CARS", 9, muted, new Vector2(16, 8), new Vector2(250, 14), true, HorizontalAlignment.Left);
+        _hudPosition = UseFont(MakeLabel(posPanel, "P1", 44, Colors.White, new Vector2(16, 23), new Vector2(92, 56), true, HorizontalAlignment.Left), _fontNumeric);
+        posPanel.AddChild(new ColorRect { Position = new Vector2(110, 29), Size = new Vector2(1, 48), Color = WithAlpha(Colors.White, 0.15f), MouseFilter = Control.MouseFilterEnum.Ignore });
+        _hudRivalName = MakeLabel(posPanel, "P2 · APEX-01", 13, new Color("#7fe4ff"), new Vector2(124, 29), new Vector2(146, 22), true, HorizontalAlignment.Left);
+        _hudRivalGap = UseFont(MakeLabel(posPanel, "并排起步", 12, new Color("#d7e3f5"), new Vector2(124, 54), new Vector2(146, 20), true, HorizontalAlignment.Left), _fontNumeric);
+        MakeLabel(posPanel, "YOU  ·  HUMAN DRIVER", 9, muted, new Vector2(16, 87), new Vector2(250, 14), true, HorizontalAlignment.Left);
+
         // 右上：实时赛道地图。
         _minimap = new TrackMinimap
         {
@@ -753,10 +774,10 @@ public sealed partial class GameRoot : Node3D
     {
         _pausePanel = MakePanel(_uiRoot, new Vector2(560, 170), new Vector2(480, 560), new Color(0.025f, 0.04f, 0.075f, 0.97f), new Color(0.34f, 0.56f, 0.8f, 0.8f), 18);
         _pausePanel.Visible = false;
-        UseFont(MakeLabel(_pausePanel, "PAUSED", 46, Colors.White, new Vector2(0, 22), new Vector2(480, 56), true, HorizontalAlignment.Center), _fontDisplay);
-        MakeLabel(_pausePanel, "比赛已暂停 · 时间与燃油冻结", 15, new Color("#9bb4d2"), new Vector2(0, 84), new Vector2(480, 24), false, HorizontalAlignment.Center);
+        _pauseTitle = UseFont(MakeLabel(_pausePanel, "PAUSED", 46, Colors.White, new Vector2(0, 22), new Vector2(480, 56), true, HorizontalAlignment.Center), _fontDisplay);
+        _pauseSubtitle = MakeLabel(_pausePanel, "比赛已暂停 · 时间与燃油冻结", 15, new Color("#9bb4d2"), new Vector2(0, 84), new Vector2(480, 24), false, HorizontalAlignment.Center);
         MakeButton(_pausePanel, "继续比赛  ESC", new Vector2(60, 126), new Vector2(360, 50), TogglePause, 17);
-        MakeButton(_pausePanel, "重新开始", new Vector2(60, 188), new Vector2(360, 50), () => { _paused = false; _pausePanel.Visible = false; BeginFadeToRace(); }, 17);
+        _pauseRestartButton = MakeButton(_pausePanel, "重新开始", new Vector2(60, 188), new Vector2(360, 50), () => { _paused = false; _pausePanel.Visible = false; BeginFadeToRace(); }, 17);
         MakeButton(_pausePanel, "设置  [O]", new Vector2(60, 250), new Vector2(360, 50), () => OpenSettings(true), 17);
         MakeButton(_pausePanel, "返回大厅", new Vector2(60, 312), new Vector2(360, 50), () => { _paused = false; _pausePanel.Visible = false; BeginFadeToLobby(); }, 17);
         MakeButton(_pausePanel, "退出游戏", new Vector2(60, 374), new Vector2(360, 50), QuitGame, 17);
@@ -769,9 +790,9 @@ public sealed partial class GameRoot : Node3D
         _resultsPanel = MakePanel(_uiRoot, new Vector2(500, 220), new Vector2(600, 450), new Color(0.025f, 0.04f, 0.075f, 0.97f), new Color(0.38f, 0.7f, 0.92f, 0.9f), 18);
         _resultsPanel.Visible = false;
         _resultsTitle = UseFont(MakeLabel(_resultsPanel, "冲线完成", 48, Colors.White, new Vector2(0, 22), new Vector2(600, 60), true, HorizontalAlignment.Center), _fontDisplay);
-        _resultsBody = MakeLabel(_resultsPanel, "", 18, new Color("#c9d9ed"), new Vector2(60, 100), new Vector2(480, 200), false, HorizontalAlignment.Center, true);
-        MakeButton(_resultsPanel, "再来一次  ENTER", new Vector2(70, 310), new Vector2(220, 58), () => BeginFadeToRace(), 17);
-        MakeButton(_resultsPanel, "返回大厅  ESC", new Vector2(310, 310), new Vector2(220, 58), () => BeginFadeToLobby(), 17);
+        _resultsBody = MakeLabel(_resultsPanel, "", 18, new Color("#c9d9ed"), new Vector2(60, 100), new Vector2(480, 240), false, HorizontalAlignment.Center, true);
+        _resultsRestartButton = MakeButton(_resultsPanel, "再来一次  ENTER", new Vector2(70, 350), new Vector2(220, 58), () => BeginFadeToRace(), 17);
+        MakeButton(_resultsPanel, "返回大厅  ESC", new Vector2(310, 350), new Vector2(220, 58), () => BeginFadeToLobby(), 17);
     }
 
     private void BuildSettingsUi()
@@ -908,6 +929,7 @@ public sealed partial class GameRoot : Node3D
             FogLightColor = new Color("#0b1326"),
             FogDensity = 0.0045f,
         };
+        RenderQuality.ApplyEnvironment(_lobbyEnvironment);
         _lobbyEnv = new WorldEnvironment { Environment = _lobbyEnvironment };
         _lobbyRoot.AddChild(_lobbyEnv);
         _lobbyKey = new DirectionalLight3D
@@ -916,7 +938,7 @@ public sealed partial class GameRoot : Node3D
             LightColor = new Color("#fff3dd"),
             LightEnergy = 1.75f,
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 40f,
+            DirectionalShadowMaxDistance = RenderQuality.LobbyShadowDistance,
         };
         _lobbyRoot.AddChild(_lobbyKey);
         _lobbyCyan = new OmniLight3D { Position = new Vector3(-5.8f, 3.6f, 2.4f), LightColor = st.AccentA, LightEnergy = 6.5f, OmniRange = 14f, ShadowEnabled = false };
@@ -1083,6 +1105,7 @@ public sealed partial class GameRoot : Node3D
         _lobbyUi.Visible = true;
         BuildLobbyStage();
         UpdateLobbyUi();
+        CallDeferred("ShowPendingNetworkMessage");
     }
 
     private void UpdateLobbyUiLegacy()
@@ -1202,6 +1225,7 @@ public sealed partial class GameRoot : Node3D
         index = (index % GameData.Vehicles.Length + GameData.Vehicles.Length) % GameData.Vehicles.Length;
         if (_selectedVehicle.Id == GameData.Vehicles[index].Id) return;
         _selectedVehicle = GameData.Vehicles[index];
+        if (_network.Active && !_network.IsHost) _network.UpdateVehicle(_selectedVehicle.Id);
         _audio?.PlayUiClick();
         _audio?.SetVehicle(_selectedVehicle.Id);
         UpdateLobbyUi();
@@ -1210,7 +1234,12 @@ public sealed partial class GameRoot : Node3D
 
     private void BeginFadeToRace()
     {
-        if (_fadePhase != 0) return;
+        if (NetworkRacing && _screen == RootScreen.Results)
+        {
+            BeginFadeToLobby();
+            return;
+        }
+        if ((NetworkRacing && _screen == RootScreen.Racing) || _fadePhase != 0) return;
         _audio?.PlayUiConfirm();
         _fadePhase = 1;
         _fadeMidAction = () =>
@@ -1224,6 +1253,7 @@ public sealed partial class GameRoot : Node3D
     private void BeginFadeToLobby()
     {
         if (_fadePhase != 0) return;
+        if (_network.Active) _network.Close();
         _fadePhase = 1;
         _fadeMidAction = () =>
         {
@@ -1241,6 +1271,7 @@ public sealed partial class GameRoot : Node3D
         if (_headlightL != null) { _headlightL.QueueFree(); _headlightL = null; }
         if (_headlightR != null) { _headlightR.QueueFree(); _headlightR = null; }
         if (_raceVehicle != null) { _raceVehicle.QueueFree(); _raceVehicle = null; }
+        if (_opponent != null) { _opponent.QueueFree(); _opponent = null; }
         _nitroOuterL = _nitroOuterR = _nitroInnerL = _nitroInnerR = null;
         _nitroOuterMat = _nitroInnerMat = null;
         _nitroLight = null;
@@ -1276,6 +1307,7 @@ public sealed partial class GameRoot : Node3D
         _physics = new VehiclePhysics(_selectedVehicle, _world.Route);
         _physics.SetJumpRamps(_world.JumpRamps);
         if (_startS >= 0f) _physics.ResetAt(_startS, true);
+        if (NetworkRacing && !_network.IsHost) _physics.ResetAt(_physics.Proj.S, true, -2.8f);
         var gateObstacles = new List<RouteObstacle>();
         foreach (CheckpointGate gate in _world.Gates)
         {
@@ -1293,11 +1325,21 @@ public sealed partial class GameRoot : Node3D
             }
         }
         _physics.SetObstacles(gateObstacles);
+        VehicleDef opponentVehicle = NetworkRacing
+            ? GameData.Vehicle(_networkRemoteVehicleId)
+            : GameData.Vehicles[_selectedVehicle.Id == "redwood-r5" ? 0 : 1];
+        string? opponentDriver = NetworkRacing ? (_network.IsHost ? "PLAYER 2" : "PLAYER 1") : null;
+        float opponentLane = NetworkRacing ? (_network.IsHost ? -2.8f : 2.8f) : -2.8f;
+        _opponent = new RaceOpponent(
+            _world.Route, opponentVehicle, _world.Gates, gateObstacles, _world.JumpRamps,
+            _physics.Proj.S, opponentDriver, opponentLane);
+        AddChild(_opponent);
         _nextGateIndex = 0;
         while (_nextGateIndex < _world.Gates.Count &&
                _world.Gates[_nextGateIndex].Info.S <= _physics.Proj.S + 2f)
             _nextGateIndex++;
         _prevRaceS = _physics.Proj.S;
+        _playerRaceS = _prevRaceS;
         _audio?.SetVehicle(_selectedVehicle.Id);
         _audio?.SetLobbyActive(false);
         _audio?.SetRaceActive(true);
@@ -1312,6 +1354,17 @@ public sealed partial class GameRoot : Node3D
         BuildHeadlights();
         _screen = RootScreen.Racing;
         _raceTime = 0f;
+        _playerFinishTime = 0f;
+        _networkSnapshotTimer = 0f;
+        _networkLocalPoseReady = false;
+        _networkOpponentFinishNotified = false;
+        _networkOpponentFuelOut = false;
+        _networkQaStartSet = false;
+        _networkQaCollisionInjected = false;
+        _networkQaMaxLocalError = 0f;
+        _networkQaMaxRemoteError = 0f;
+        _networkQaGuestHits = 0;
+        _networkQaHostHits = 0;
         _runTopSpeedKph = 0f;
         _leftStart = false;
         _lastZone = _world.Route.ZoneAt(_physics.Proj.S);
@@ -1332,7 +1385,12 @@ public sealed partial class GameRoot : Node3D
         GD.Print($"[ApexNative] race ready track={_selectedTrack.Id} vehicle={_selectedVehicle.Id} " +
                  $"length={_world.Route.Length:0.0}m glb={_raceVehicle.UsingGlb} tris={_raceVehicle.RenderedTriangles} " +
                  $"crowd={CrowdSystem.SpawnedCount} crowdTris={CrowdSystem.SpawnedTriangles} " +
-                 $"gates={_world.Gates.Count} obstacles={_physics.ObstacleCount}");
+                 $"gates={_world.Gates.Count} obstacles={_physics.ObstacleCount} opponent={_opponent.Physics.Def.Id}");
+        if (NetworkRacing)
+        {
+            _network.MarkLocalLoaded();
+            if (!_network.RaceReady) ShowToast("等待对手载入赛道…", new Color("#7fe4ff"));
+        }
     }
 
     private void SnapCameraBehind()
@@ -1421,23 +1479,79 @@ public sealed partial class GameRoot : Node3D
     private void UpdateRace(double delta)
     {
         if (_physics == null || _world == null || _raceVehicle == null) return;
-        if (_screen != RootScreen.Racing) return;
         float dt = Mathf.Clamp((float)delta, 0.0001f, 0.05f);
+        if (_screen != RootScreen.Racing)
+        {
+            if (NetworkRacing) UpdateNetworkAfterLocalFinish(dt);
+            return;
+        }
         if (_paused) return;
+        if (NetworkRacing && !_network.RaceReady)
+        {
+            _world.UpdateAtmosphere(_physics.Proj.S);
+            _raceVehicle.Sync(_physics, dt);
+            UpdateHeadlights();
+            UpdateChaseCamera(dt);
+            UpdateHud(dt);
+            return;
+        }
+        bool onlineHost = NetworkRacing && _network.IsHost;
+        bool onlineGuest = NetworkRacing && !_network.IsHost;
         int steps = Mathf.Clamp(Mathf.CeilToInt(_timeScale), 1, 8);
         DriveInput input = ReadDriveInput();
         for (int s = 0; s < steps; s++)
         {
             // 倍速自动驾驶时每个物理子步都重算走线，避免复用过期转向冲出弯道。
             DriveInput stepInput = _autoDrive ? ReadDriveInput() : input;
+            if (onlineGuest)
+            {
+                _network.SendInput(stepInput);
+                ApplyNetworkLocalCorrection(dt);
+            }
             _physics.Update(dt, stepInput);
             _raceTime += dt;
             UpdateGateProgress();
+            if (_opponent != null)
+            {
+                bool opponentFinishedEvent;
+                if (onlineHost)
+                {
+                    opponentFinishedEvent = _opponent.AdvancePlayer(dt, _raceTime, _network.RemoteInput());
+                    if (!_opponent.Finished && VehiclePhysics.ResolveVehicleCollision(_physics, _opponent.Physics))
+                        _opponent.Visual.Sync(_opponent.Physics, dt);
+                    if (!_opponent.Finished && _opponent.Physics.FuelEmpty) _networkOpponentFuelOut = true;
+                    if (_opponent.Physics.FuelEmpty) _opponent.MarkFinished(_raceTime);
+                }
+                else if (onlineGuest)
+                {
+                    _opponent.AdvanceRemote(dt);
+                    opponentFinishedEvent = false;
+                }
+                else
+                {
+                    opponentFinishedEvent = _opponent.Advance(dt, _raceTime, _playerRaceS);
+                    if (!_opponent.Finished && VehiclePhysics.ResolveVehicleCollision(_physics, _opponent.Physics))
+                        _opponent.Visual.Sync(_opponent.Physics, dt);
+                }
+                if (opponentFinishedEvent)
+                    ShowToast(OpponentDisplayName + " 已冲线 · 继续比赛争取完赛", new Color("#ffd166"));
+            }
             if (_physics.ImpactThisFrame)
             {
                 _impactShake = Mathf.Max(_impactShake, Mathf.Clamp(_physics.ImpactStrength * 0.025f, 0.04f, 0.22f));
                 _audio?.PlayImpact(_physics.ImpactStrength);
             }
+            if (!onlineGuest) CheckRaceFinish();
+            if (onlineHost)
+            {
+                _networkSnapshotTimer -= dt;
+                if (_networkSnapshotTimer <= 0f)
+                {
+                    BroadcastNetworkSnapshot();
+                    _networkSnapshotTimer = 0.05f;
+                }
+            }
+            if (_screen != RootScreen.Racing) break;
         }
         if (_physics.NitroTriggers > _lastNitroTriggers)
         {
@@ -1456,7 +1570,6 @@ public sealed partial class GameRoot : Node3D
         UpdateHeadlights();
         UpdateChaseCamera(dt);
         UpdateHud(dt);
-        CheckRaceFinish();
     }
 
     private void UpdateTunnelCue()
@@ -1491,6 +1604,7 @@ public sealed partial class GameRoot : Node3D
             if (delta < -length * 0.5f) delta += length;
             else if (delta > length * 0.5f) delta -= length;
         }
+        _playerRaceS += delta;
         while (_nextGateIndex >= 0 && _nextGateIndex < gates.Count)
         {
             CheckpointGate gate = gates[_nextGateIndex];
@@ -1764,10 +1878,13 @@ public sealed partial class GameRoot : Node3D
         if (_physics == null || _world == null) return;
         _audio?.SetRaceActive(false);
         _audio?.SetLobbyActive(false);
+        _playerFinishTime = _raceTime;
         _screen = RootScreen.Results;
         _resultsPanel.Visible = true;
         _pausePanel.Visible = false;
-        _resultsTitle.Text = title;
+        _resultsRestartButton.Text = NetworkRacing ? "返回大厅" : "再来一次  ENTER";
+        int position = PlayerPosition(!fuelOut);
+        _resultsTitle.Text = fuelOut ? title : $"{title} · 第 {position} 名";
         float km = _physics.TotalDistance / 1000f;
         bool completedStage = !fuelOut && !_world.Def.IsEndless;
         int score = Mathf.RoundToInt(_physics.TotalDistance * 0.45f + _physics.DriftScore + _physics.SpeedKph * 1.2f + (completedStage ? 5000f : 0f));
@@ -1788,14 +1905,30 @@ public sealed partial class GameRoot : Node3D
         string resultHeader = _world.Def.Id == "workshop"
             ? $"赛道  {_world.Def.Name}\n主题  {GameData.ThemeLabel(_world.Def.Theme)}  ·  种子 {_world.Def.Seed % 100000:0000}  ·  {_world.Def.LengthMeters / 1000f:0.0} km\n载具  {_selectedVehicle.Name}\n"
             : $"赛道  {_world.Def.Name}\n载具  {_selectedVehicle.Name}\n\n";
+        string opponentLine = _opponent == null
+            ? ""
+            : _opponent.Finished
+                ? OpponentDisplayName + "  ·  " + FormatTime(_opponent.FinishTime)
+                : $"{OpponentDisplayName}  ·  进度 {_opponent.ProgressRatio * 100f:0.0}%";
         _resultsBody.Text = resultHeader +
+                            $"最终名次  第 {position} / 2 名      {opponentLine}\n" +
                             $"用时  {FormatTime(_raceTime)}      里程  {km:0.00} km\n" +
                             $"{fuelLine}      漂移  {_physics.DriftScore:0}\n" +
                             $"极速  {_runTopSpeedKph:0} km/h      最终评分  {score:N0}\n" +
                             recordLine;
         GD.Print($"[ApexNative] result title={title} track={_world.Def.Id} theme={_world.Def.Theme} seed={_world.Def.Seed} " +
                  $"time={_raceTime:0.0}s km={km:0.00} fuel={_physics.Fuel:0.0} drift={_physics.DriftScore:0} score={score} " +
+                 $"position={position}/2 opponent_time={_opponent?.FinishTime:0.0} " +
                  $"record_new_best={recordResult.IsNewBest} runs={(PlayerProfile.GetRecord(_world.Def)?.CompletedRuns ?? 0)}");
+    }
+
+    private int PlayerPosition(bool playerFinished = false)
+    {
+        if (_opponent == null) return 1;
+        if (playerFinished)
+            return _opponent.Finished && !(_playerFinishTime <= _opponent.FinishTime) ? 2 : 1;
+        if (_opponent.Finished) return 2;
+        return _playerRaceS >= _opponent.RaceS ? 1 : 2;
     }
 
     private void UpdateHud(float dt)
@@ -1806,7 +1939,9 @@ public sealed partial class GameRoot : Node3D
         string modeLine = _world.Def.Id == "workshop"
             ? $"{_world.Def.ModeLabel}  ·  {GameData.ThemeLabel(_world.Def.Theme)}  ·  难度 {_world.Def.Difficulty}"
             : _world.Def.ModeLabel + "  ·  难度 " + _world.Def.Difficulty;
-        _hudMode.Text = _autoDrive ? "AUTOPILOT QA  ·  " + modeLine : modeLine;
+        _hudMode.Text = NetworkRacing
+            ? "ONLINE DUEL  ·  " + (_network.IsHost ? "HOST" : "CLIENT") + "  ·  " + modeLine
+            : _autoDrive ? "AUTOPILOT QA  ·  " + modeLine : modeLine;
         _hudSpeed.Text = Mathf.RoundToInt(_physics.SpeedKph).ToString("000");
         _hudGear.Text = _physics.Gear == 0 ? "N" : _physics.Gear == -1 ? "R" : _physics.Gear.ToString();
         _hudRpm.Text = $"{Mathf.RoundToInt(_physics.Rpm):N0} RPM";
@@ -1818,6 +1953,22 @@ public sealed partial class GameRoot : Node3D
         _fuelFill.Size = new Vector2(142f * fr, 7f);
         _fuelFill.Color = fr > 0.35f ? new Color("#4fe5b5") : fr > 0.15f ? new Color("#ffc857") : new Color("#ff4d68");
         UpdateNitroGauge(dt);
+        if (_opponent != null)
+        {
+            int position = PlayerPosition();
+            _hudPosition.Text = $"P{position}";
+            _hudPosition.AddThemeColorOverride("font_color", position == 1 ? new Color("#fff3c4") : new Color("#ffb3c0"));
+            _hudRivalName.Text = $"P{3 - position} · {OpponentDisplayName}";
+            if (_opponent.Finished)
+            {
+                _hudRivalGap.Text = "已完赛 " + FormatTime(_opponent.FinishTime);
+            }
+            else
+            {
+                float gap = _playerRaceS - _opponent.RaceS;
+                _hudRivalGap.Text = Mathf.Abs(gap) < 1f ? "并排" : gap > 0f ? $"领先 {gap:0} m" : $"落后 {-gap:0} m";
+            }
+        }
         float progress = Mathf.Clamp(p.S / _world.Route.Length, 0f, 1f);
         _progressFill.Size = new Vector2(452f * progress, 5f);
         _progressFill.Color = _world.CurrentStyle.AccentA;
@@ -1828,7 +1979,7 @@ public sealed partial class GameRoot : Node3D
             int zone = _world.Route.ZoneAt(p.S);
             var theme = _world.Route.ThemeAt(p.S);
             _hudProgress.Text = $"四象远征 · 第 {zone + 1:00}/{_world.Route.ZoneCount} 章 {GameData.ThemeLabel(theme)} · 检查点 {_nextGateIndex}/{_world.Gates.Count} · {progress * 100f:0.0}% · 余 {(_world.Route.Length - p.S) / 1000f:0.0} km";
-            _minimap.SetProgress(_world.Route, p.S, $"CH.{zone + 1:00} · {GameData.ThemeLabel(theme)}");
+            _minimap.SetProgress(_world.Route, p.S, $"CH.{zone + 1:00} · {GameData.ThemeLabel(theme)}", _opponent?.Physics.Proj.S);
             if (zone != _lastZone)
             {
                 _lastZone = zone;
@@ -1840,7 +1991,7 @@ public sealed partial class GameRoot : Node3D
             int checkpointTotal = Mathf.Max(0, _world.Gates.Count - 1);
             int checkpointDone = Mathf.Clamp(_nextGateIndex - 1, 0, checkpointTotal);
             _hudProgress.Text = $"赛程进度 {progress * 100f:0.0}%   ·   检查点 {checkpointDone}/{checkpointTotal}   ·   剩余 {(_world.Route.Length - p.S) / 1000f:0.0} km";
-            _minimap.SetProgress(_world.Route, p.S, $"{progress * 100f:0.0}%");
+            _minimap.SetProgress(_world.Route, p.S, $"{progress * 100f:0.0}%", _opponent?.Physics.Proj.S);
         }
         if (_toastTimer > 0f)
         {
@@ -1979,6 +2130,19 @@ public sealed partial class GameRoot : Node3D
             CloseSettings();
             return;
         }
+        if (NetworkRacing)
+        {
+            _paused = false;
+            _pausePanel.Visible = !_pausePanel.Visible;
+            _pauseTitle.Text = "ONLINE MENU";
+            _pauseSubtitle.Text = "联机比赛仍在继续 · 返回大厅将断开连接";
+            _pauseRestartButton.Disabled = true;
+            _audio?.PlayUiClick();
+            return;
+        }
+        _pauseTitle.Text = "PAUSED";
+        _pauseSubtitle.Text = "比赛已暂停 · 时间与燃油冻结";
+        _pauseRestartButton.Disabled = false;
         _paused = !_paused;
         _pausePanel.Visible = _paused;
         _audio?.PlayUiClick();
@@ -1990,7 +2154,7 @@ public sealed partial class GameRoot : Node3D
     {
         if (_settingsOpen || _fadePhase != 0) return;
         _settingsOpen = true;
-        _settingsFromPause = fromPause && _screen == RootScreen.Racing;
+        _settingsFromPause = fromPause && _screen == RootScreen.Racing && !NetworkRacing;
         if (_settingsFromPause)
         {
             _paused = true;
@@ -2262,6 +2426,11 @@ public sealed partial class GameRoot : Node3D
             else if (code == Key.N) NextMusicSetting();
             return;
         }
+        if (_networkScrim.Visible)
+        {
+            if (code == Key.Escape) CloseNetworkPanel();
+            return;
+        }
         if (code == Key.M)
         {
             _audio?.ToggleMute();
@@ -2299,7 +2468,7 @@ public sealed partial class GameRoot : Node3D
         if (_screen == RootScreen.Racing)
         {
             if (code == Key.Escape) TogglePause();
-            else if (code == Key.R && _physics != null && !_paused)
+            else if (code == Key.R && _physics != null && !_paused && !NetworkRacing)
             {
                 _physics.ResetAt(_physics.Proj.S, false);
                 // ResetAt 会把氮气计数清零；同步声音/VFX 记账，避免复位后氮气点火音效丢失。
@@ -2308,7 +2477,7 @@ public sealed partial class GameRoot : Node3D
                 _nitroWasActive = false;
                 _prevRaceS = _physics.Proj.S;
             }
-            else if (code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4) SwitchRaceVehicle((int)code - (int)Key.Key1);
+            else if (!NetworkRacing && code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4) SwitchRaceVehicle((int)code - (int)Key.Key1);
             return;
         }
         if (_screen == RootScreen.Results)
@@ -2340,6 +2509,7 @@ public sealed partial class GameRoot : Node3D
         else if (_screen == RootScreen.Racing || _screen == RootScreen.Results)
         {
             UpdateRace(delta);
+            UpdateNetworkQa();
         }
         if (_captureFrame >= 0 && _frameCounter >= _captureFrame && !string.IsNullOrEmpty(_screenshotPath))
             SaveScreenshotAndQuit();
@@ -2400,7 +2570,7 @@ public sealed partial class GameRoot : Node3D
         {
             GD.PrintErr($"[ApexNative] screenshot failed: {ex.Message}");
         }
-        GetTree().Quit(0);
+        GetTree().Quit(NetworkQaExitCode());
     }
 }
 
@@ -2424,6 +2594,8 @@ public sealed partial class TrackMinimap : Control
     private TrackRoute? _route;
     private Vector2 _carPoint;
     private Vector2 _carDir = Vector2.Up;
+    private Vector2 _opponentPoint;
+    private bool _hasOpponent;
     private float _progress;
     private string _statusText = "LIVE";
     private StyleBoxFlat? _outerStyle;
@@ -2486,7 +2658,7 @@ public sealed partial class TrackMinimap : Control
         QueueRedraw();
     }
 
-    public void SetProgress(TrackRoute route, float s, string status)
+    public void SetProgress(TrackRoute route, float s, string status, float? opponentS = null)
     {
         _route = route;
         _progress = Mathf.Clamp(s / MathF.Max(1f, route.Length), 0f, 1f);
@@ -2496,6 +2668,8 @@ public sealed partial class TrackMinimap : Control
         _carPoint = MapWorld(pos);
         Vector2 dir = new(tan.X, tan.Z);
         _carDir = dir.LengthSquared() > 1e-6f ? dir.Normalized() : Vector2.Up;
+        _hasOpponent = opponentS.HasValue;
+        if (opponentS.HasValue) _opponentPoint = MapWorld(route.SamplePosition(opponentS.Value));
         QueueRedraw();
     }
 
@@ -2570,6 +2744,15 @@ public sealed partial class TrackMinimap : Control
             Vector2 start = _routePts[0];
             DrawCircle(start, 4.2f, new Color(0.98f, 0.94f, 0.82f, 0.95f));
             DrawCircle(start, 2.2f, new Color(0.025f, 0.04f, 0.075f, 0.98f));
+        }
+
+        // 对手标记（AI 或联机对手）。
+        if (_hasOpponent)
+        {
+            DrawCircle(_opponentPoint, 9f, Alpha(AccentB, 0.16f));
+            DrawCircle(_opponentPoint, 5.5f, Alpha(AccentB, 0.95f));
+            DrawCircle(_opponentPoint, 2f, Colors.White);
+            DrawString(_font, _opponentPoint + new Vector2(7f, -5f), "AI", HorizontalAlignment.Left, 24f, 9, AccentB);
         }
 
         // 当前车辆：光晕 + 朝向箭头。

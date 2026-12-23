@@ -764,24 +764,24 @@ public static class CityTreeKit
     // 范围是MultiMesh节点中心到相机的距离：地块越小近景切换越精确，远档用大格降低节点数。
     private static readonly LodTier[] HeroTiers =
     {
-        new(2, 48f, 0f, 75f, true),
-        new(3, 96f, 75f, 200f, true),
-        new(4, 192f, 200f, 460f, false),
-        new(5, 384f, 460f, 786f, false),
+        new(2, 48f, 0f, 52f, true),
+        new(3, 96f, 52f, 132f, false),
+        new(4, 192f, 132f, 270f, false),
+        new(5, 384f, 270f, 420f, false),
     };
 
     private static readonly LodTier[] StreetTiers =
     {
-        new(3, 56f, 0f, 56f, true),
-        new(4, 56f, 56f, 132f, false),
-        new(4, 176f, 132f, 380f, false),
-        new(5, 512f, 380f, 900f, false),
+        new(3, 56f, 0f, 42f, true),
+        new(4, 56f, 42f, 92f, false),
+        new(4, 176f, 92f, 210f, false),
+        new(5, 512f, 210f, 360f, false),
     };
 
     private static readonly LodTier[] FarTiers =
     {
-        new(4, 192f, 0f, 300f, false),
-        new(5, 320f, 300f, 1606f, false),
+        new(4, 192f, 0f, 190f, false),
+        new(5, 320f, 190f, 520f, false),
     };
 
     private static int BuildTier(TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent)

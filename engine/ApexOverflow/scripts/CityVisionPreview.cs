@@ -398,6 +398,7 @@ public sealed partial class CityVisionPreview : Node3D
             VolumetricFogAmbientInject = 0.55f,
             VolumetricFogSkyAffect = 0.0f,
         };
+        RenderQuality.ApplyEnvironment(_env);
         _env.SetGlowLevel(0, 0.0f);
         _env.SetGlowLevel(1, 0.14f);
         _env.SetGlowLevel(2, 0.30f);
@@ -413,7 +414,7 @@ public sealed partial class CityVisionPreview : Node3D
         {
             Name = "VisionSun",
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 260f,
+            DirectionalShadowMaxDistance = RenderQuality.OutdoorShadowDistance,
             DirectionalShadowFadeStart = 0.84f,
             LightVolumetricFogEnergy = 0.9f,
         };

@@ -84,24 +84,22 @@ public sealed partial class RaceWorld : Node3D
         if (string.IsNullOrEmpty(hide) && string.IsNullOrEmpty(only)) return;
         string[] hideNames = hide.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         string[] onlyNames = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        void Walk(Node node)
+        void Walk(Node node, bool inheritedHide, bool inheritedKeep)
         {
-            if (node is GeometryInstance3D geo && node != root)
+            string nodeName = node.Name.ToString();
+            bool matchHide = inheritedHide;
+            bool keep = inheritedKeep || onlyNames.Length == 0;
+            foreach (string name in hideNames)
+                if (nodeName.Contains(name, StringComparison.OrdinalIgnoreCase)) matchHide = true;
+            if (!keep)
             {
-                bool matchHide = false;
-                bool keep = onlyNames.Length == 0;
-                foreach (string name in hideNames)
-                    if (node.Name.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)) matchHide = true;
-                if (!keep)
-                {
-                    foreach (string name in onlyNames)
-                        if (node.Name.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)) keep = true;
-                }
-                if (matchHide || !keep) geo.Visible = false;
+                foreach (string name in onlyNames)
+                    if (nodeName.Contains(name, StringComparison.OrdinalIgnoreCase)) keep = true;
             }
-            foreach (Node child in node.GetChildren()) Walk(child);
+            if (node is GeometryInstance3D geo && node != root && (matchHide || !keep)) geo.Visible = false;
+            foreach (Node child in node.GetChildren()) Walk(child, matchHide, keep);
         }
-        Walk(root);
+        Walk(root, false, onlyNames.Length == 0);
         GD.Print($"[DebugVisibility] hide={hide} only={only}");
     }
 
@@ -241,6 +239,7 @@ public sealed partial class RaceWorld : Node3D
             VolumetricFogTemporalReprojectionEnabled = true,
             VolumetricFogTemporalReprojectionAmount = 0.72f,
         };
+        RenderQuality.ApplyEnvironment(_env);
         _env.SetGlowLevel(0, 0.0f);
         _env.SetGlowLevel(1, 0.12f);
         _env.SetGlowLevel(2, 0.28f);
@@ -258,7 +257,7 @@ public sealed partial class RaceWorld : Node3D
         {
             Name = "KeySun",
             ShadowEnabled = true,
-            DirectionalShadowMaxDistance = 180f,
+            DirectionalShadowMaxDistance = RenderQuality.OutdoorShadowDistance,
             DirectionalShadowFadeStart = 0.82f,
             LightVolumetricFogEnergy = 1.0f,
         };
@@ -298,7 +297,7 @@ public sealed partial class RaceWorld : Node3D
             TrackTheme.City => 0.00020f,
             _ => 0.00012f,
         };
-        _env.VolumetricFogEnabled = true;
+        _env.VolumetricFogEnabled = false;
         _env.VolumetricFogDensity = volDensity * hazeScale;
         _env.VolumetricFogAlbedo = s.Night
             ? new Color(0.68f, 0.72f, 0.90f)
@@ -800,9 +799,9 @@ public sealed partial class RaceWorld : Node3D
                 string profile = HighPolyCityTowerKit.Profiles[(placed + (theme == TrackTheme.City ? 3 : 0)) % HighPolyCityTowerKit.ProfileCount];
                 MeshInstance3D? inst = HighPolyCityTowerKit.CreateTower(profile, false, pos, w, h, d, yaw, this, false);
                 if (inst == null) continue;
-                inst.VisibilityRangeEnd = 2800f;
-                inst.VisibilityRangeEndMargin = 120f;
-                inst.ExtraCullMargin = 80f;
+                inst.VisibilityRangeEnd = 2000f;
+                inst.VisibilityRangeEndMargin = 60f;
+                inst.ExtraCullMargin = 60f;
                 placed++;
             }
             GD.Print($"[RaceWorld] skyline high-poly theme={theme} requested={count} placed={placed} farMinTris={HighPolyCityTowerKit.PrototypeTriangles("low", false)}");
@@ -820,7 +819,7 @@ public sealed partial class RaceWorld : Node3D
             DemMountainKit.PlaceRing(
                 this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
                 10, -18f, 160f, 410f, 0f, Tau, 1.10f, 1.52f, 1, null, GameData.Style(TrackTheme.Dune));
-            SkylineRing(TrackTheme.City, 38, -6f);
+            SkylineRing(TrackTheme.City, 20, -6f);
         }
         else if (Def.Theme == TrackTheme.City)
         {
@@ -831,19 +830,19 @@ public sealed partial class RaceWorld : Node3D
             // 天脊高原：Matterhorn / Eiger / Dolomites / Mont Blanc 真实 DEM 山系环绕。
             DemMountainKit.PlaceRing(
                 this, "AlpineDemRange", center, extent, rng, MinRouteDistXZ,
-                26, -12f, 620f, 1280f, 0f, Tau, 1.0f, 1.42f, 0, null, GameData.Style(TrackTheme.Alpine));
+                18, -12f, 620f, 1280f, 0f, Tau, 1.0f, 1.42f, 0, null, GameData.Style(TrackTheme.Alpine));
         }
         else if (Def.Theme == TrackTheme.Redwood)
         {
             DemMountainKit.PlaceRing(
                 this, "RedwoodDemRange", center, extent, rng, MinRouteDistXZ,
-                30, -14f, 230f, 540f, 0f, Tau, 1.03f, 1.48f, 2, null, GameData.Style(TrackTheme.Redwood));
+                20, -14f, 230f, 540f, 0f, Tau, 1.03f, 1.48f, 2, null, GameData.Style(TrackTheme.Redwood));
         }
         else if (Def.Theme == TrackTheme.Dune)
         {
             DemMountainKit.PlaceRing(
                 this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
-                30, -18f, 220f, 520f, 0f, Tau, 1.04f, 1.54f, 1, null, GameData.Style(TrackTheme.Dune));
+                20, -18f, 220f, 520f, 0f, Tau, 1.04f, 1.54f, 1, null, GameData.Style(TrackTheme.Dune));
         }
 
         towers.Commit(this, "DistantSkyline", MeshBatch.VertexColorMaterial(0.46f, 0.2f), false);
@@ -1354,7 +1353,7 @@ public sealed partial class RaceWorld : Node3D
         HighPolyCityTowerKit.Warmup(false);
         HighPolyCityTowerKit.SetFacadeLighting(st.Night ? 0.68f : 0.42f, st.Night ? 2.15f : 1.15f, st.Night ? 3.05f : 1.65f);
         float len = s1 - s0;
-        int towers = Def.IsEndless ? Mathf.Clamp((int)(len / 42f), 46, 76) : Mathf.Clamp((int)(len / 72f), 300, 440);
+        int towers = Def.IsEndless ? Mathf.Clamp((int)(len / 160f), 14, 26) : Mathf.Clamp((int)(len / 110f), 80, 150);
         int placed = 0;
         int nearPlaced = 0;
         int farPlaced = 0;
@@ -1376,9 +1375,9 @@ public sealed partial class RaceWorld : Node3D
             string profile = HighPolyCityTowerKit.Profiles[placed % HighPolyCityTowerKit.ProfileCount];
             MeshInstance3D? inst = HighPolyCityTowerKit.CreateTower(profile, near, pos, w, h, d, yaw, this, near);
             if (inst == null) continue;
-            inst.VisibilityRangeEnd = near ? 720f : 2800f;
-            inst.VisibilityRangeEndMargin = near ? 96f : 120f;
-            inst.ExtraCullMargin = near ? 48f : 80f;
+            inst.VisibilityRangeEnd = near ? 450f : 900f;
+            inst.VisibilityRangeEndMargin = near ? 40f : 50f;
+            inst.ExtraCullMargin = near ? 40f : 60f;
             if (near) nearPlaced++; else farPlaced++;
             placed++;
         }
@@ -1459,6 +1458,7 @@ public sealed partial class RaceWorld : Node3D
     {
         var rng = new System.Random(Def.Seed + 700 + zone * 59 + resPath.Length);
         float span = s1 - s0;
+        count = Mathf.Max(1, Mathf.RoundToInt((float)count * RenderQuality.PropDensityScale));
         int placed = 0;
         bool flat = Def.Theme == TrackTheme.City || Def.IsEndless;
         // 起点前后 360m 是玩家对画质的第一印象：把一部分密度集中到发车走廊，
@@ -1514,10 +1514,9 @@ public sealed partial class RaceWorld : Node3D
             gi.CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             if (visibilityEnd > 0f)
             {
-                gi.VisibilityRangeEnd = Mathf.Max(visibilityEnd, 560f);
-                gi.VisibilityRangeEndMargin = 64f;
-                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
-                gi.ExtraCullMargin = 32f;
+                gi.VisibilityRangeEnd = Mathf.Clamp(visibilityEnd * 0.72f, 260f, 700f);
+                gi.VisibilityRangeEndMargin = 0f;
+                gi.ExtraCullMargin = 24f;
             }
         }
         foreach (Node child in node.GetChildren()) ApplyAssetRenderRange(child, visibilityEnd, castShadow);
@@ -1583,5 +1582,41 @@ public sealed partial class RaceWorld : Node3D
             x = (x >> 22) ^ x;
             return (x & 0xFFFFFFu) / 16777215f;
         }
+    }
+}
+
+/// <summary>
+/// 轻量版画质与场景密度基线：统一降低 3D 内部分辨率、阴影距离与后处理开销。
+/// </summary>
+public static class RenderQuality
+{
+    public const float SceneScale = 0.65f;
+    public const float OutdoorShadowDistance = 90f;
+    public const float LobbyShadowDistance = 30f;
+    public const float CityCrownChance = 0.035f;
+    public const float PropDensityScale = 0.45f;
+    public const float MidgroundSpacingScale = 2.4f;
+    public const float MidgroundVisibilityScale = 0.6f;
+
+    public static void ApplyViewport(Viewport viewport)
+    {
+        viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+        viewport.Scaling3DScale = SceneScale;
+        viewport.Msaa3D = Viewport.Msaa.Disabled;
+        viewport.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+        viewport.UseDebanding = false;
+        RenderingServer.ViewportSetAnisotropicFilteringLevel(
+            viewport.GetViewportRid(), RenderingServer.ViewportAnisotropicFiltering.Anisotropy2X);
+        RenderingServer.DirectionalShadowAtlasSetSize(2048, false);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow);
+        RenderingServer.PositionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow);
+    }
+
+    public static void ApplyEnvironment(Godot.Environment environment)
+    {
+        environment.SsaoEnabled = false;
+        environment.SsrEnabled = false;
+        environment.VolumetricFogEnabled = false;
+        environment.FogEnabled = true;
     }
 }

@@ -1527,7 +1527,7 @@ public sealed partial class CityVisionPreview
         bool towerBase = variant is "flagship_crown" or "flagship_indigo" or "flagship_copper"
             or "residential_sand_tower" or "residential_brick_tower" or "residential_sage_tower";
         float crownRoll = Hash01(_streetKitCount * 97 + 31);
-        if (towerBase && crownRoll < 0.19f)
+        if (towerBase && crownRoll < RenderQuality.CityCrownChance)
         {
             float extraH = variant switch
             {
@@ -1555,9 +1555,9 @@ public sealed partial class CityVisionPreview
                 frontage * Rand(0.62f, 0.76f), extraH, depth * Rand(0.66f, 0.82f), yaw, this, false);
             if (crown != null)
             {
-                crown.VisibilityRangeEnd = 850f;
-                crown.VisibilityRangeEndMargin = 100f;
-                crown.ExtraCullMargin = 100f;
+                crown.VisibilityRangeEnd = 420f;
+                crown.VisibilityRangeEndMargin = 0f;
+                crown.ExtraCullMargin = 40f;
                 _streetKitCrownCount++;
                 _previewTowerCount++;
             }
@@ -1765,7 +1765,7 @@ public sealed partial class CityVisionPreview
             foreach (KeyValuePair<(int X, int Z), List<CityStreetfrontKit.InstanceSpec>> chunk in chunks)
             {
                 CityStreetfrontKit.CreateBatch(kv.Key, chunk.Value, this,
-                    $"Streetfront_{kv.Key}_{chunk.Key.X}_{chunk.Key.Z}", 780f, true);
+                    $"Streetfront_{kv.Key}_{chunk.Key.X}_{chunk.Key.Z}", 460f, true);
                 nodes++;
             }
         }
@@ -2443,8 +2443,8 @@ public sealed partial class CityVisionPreview
         string[] profiles = { "tall", "terraces", "cantilever", "twin", "slab", "mid", "low", "spire", "mid", "tall" };
         string[] midProfiles = { "mid", "low", "terraces", "slab", "cantilever", "tall", "twin" };
         Vector2[] towerOffsets = { new(0f, 0f), new(-30f, 0f), new(30f, 0f), new(0f, -23f), new(0f, 23f) };
-        const int nearBudget = 6;
-        const int farBudget = 152;
+        const int nearBudget = 4;
+        const int farBudget = 44;
         int nearLeft = nearBudget, farLeft = farBudget;
 
         // 1) 街坊预留基座：街墙 + 塔楼的完整街区核心。
@@ -2466,11 +2466,11 @@ public sealed partial class CityVisionPreview
             float yaw = ((float)rng.NextDouble() - 0.5f) * 0.24f;
             Vector3 pos = new(site.Pos.X, GroundY, site.Pos.Z);
             if (!RectClear(site.Pos, w, d, yaw, true, 3.2f, 0.3f, 0.8f)) continue;
-            MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, near, pos, w, h, d, yaw, this, near || _clearance.Distance(site.Pos) < 430f);
+            MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, near, pos, w, h, d, yaw, this, near || _clearance.Distance(site.Pos) < 300f);
             if (tower == null) continue;
-            tower.VisibilityRangeEnd = near ? 820f : 2100f;
-            tower.VisibilityRangeEndMargin = near ? 150f : 170f;
-            tower.ExtraCullMargin = 120f;
+            tower.VisibilityRangeEnd = near ? 500f : 850f;
+            tower.VisibilityRangeEndMargin = 48f;
+            tower.ExtraCullMargin = 60f;
             OccupyRect(site.Pos, w, d, yaw, 1.6f);
             _previewTowerCount++;
             _streetKitTowerCount++;
@@ -2510,11 +2510,11 @@ public sealed partial class CityVisionPreview
                 {
                     Vector3 p = center + new Vector3(offset.X, 0f, offset.Y);
                     if (!RectClear(p, w, d, yaw, true, 4.0f, 0.8f, 1.8f)) continue;
-                    MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, near, new Vector3(p.X, GroundY, p.Z), w, h, d, yaw, this, near || dist < 430f);
+                    MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, near, new Vector3(p.X, GroundY, p.Z), w, h, d, yaw, this, near || dist < 300f);
                     if (tower == null) continue;
-                    tower.VisibilityRangeEnd = near ? 820f : 2100f;
-                    tower.VisibilityRangeEndMargin = near ? 150f : 170f;
-                    tower.ExtraCullMargin = 120f;
+                    tower.VisibilityRangeEnd = near ? 500f : 850f;
+                    tower.VisibilityRangeEndMargin = 48f;
+                    tower.ExtraCullMargin = 60f;
                     OccupyRect(p, w, d, yaw, 1.6f);
                     _previewTowerCount++;
                     _streetKitTowerCount++;
@@ -2559,8 +2559,11 @@ public sealed partial class CityVisionPreview
         if (routeDistance < HalfW + SidewalkWidth + MathF.Max(w, d) * 0.55f) return false;
         if (!OccupiedClear(pos, w, d, yaw, 2.0f)) return false;
         MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, false, new Vector3(pos.X, GroundY, pos.Z),
-            w, h, d, yaw, this, true);
+            w, h, d, yaw, this, routeDistance < 300f);
         if (tower == null) return false;
+        tower.VisibilityRangeEnd = 620f;
+        tower.VisibilityRangeEndMargin = 48f;
+        tower.ExtraCullMargin = 60f;
         OccupyRect(pos, w, d, yaw, 1.2f);
         _previewTowerCount++;
         return true;
