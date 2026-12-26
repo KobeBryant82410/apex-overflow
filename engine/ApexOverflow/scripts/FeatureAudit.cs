@@ -6,7 +6,7 @@ using System.Reflection;
 namespace ApexOverflowNative;
 
 /// <summary>
-/// 纯逻辑功能验收：飞坡增益、道具模式加速路块、AI 陪跑极速与自动驾驶目标速度。
+/// 纯逻辑功能验收：飞坡/路块氮气加速、道具模式规划、AI 陪跑极速与更激进走线。
 /// 不构造 RaceWorld、不依赖玩家真实设置，可在 headless --selftest 中快速回归。
 /// </summary>
 public static class FeatureAudit
@@ -26,7 +26,7 @@ public static class FeatureAudit
         VehicleDef vehicle = GameData.Vehicles[0];
         float straightS = FindStraightS(route, 420f, 150f, route.Length - 700f);
 
-        // ── 1. 飞坡：落地后 5 秒 +15%，到期消失 ──
+        // ── 1. 飞坡：落地后 5 秒完整氮气加速，到期消失 ──
         {
             var jumper = new VehiclePhysics(vehicle, route);
             jumper.ResetAt(straightS, true, VehiclePhysics.LaneOffset);
@@ -49,24 +49,27 @@ public static class FeatureAudit
             }
             Check(landed, "jump-landed");
             Check(jumper.JumpBoostActive, "jump-active-on-landing");
-            Check(Mathf.Abs(jumper.ActiveBoostMultiplier - 1.15f) < 0.002f, "jump-multiplier-1.15");
+            Check(jumper.AssistNitroActive && jumper.NitroActive, "jump-nitro-active-on-landing");
             Check(jumper.JumpBoostRemaining > 4.94f && jumper.JumpBoostRemaining <= 5.001f, "jump-duration-5s");
             int boostSteps = 0;
-            float peakMultiplier = jumper.ActiveBoostMultiplier;
+            float peakEnvelope = 0f;
+            float peakAccel = 0f;
             while (jumper.JumpBoostActive && boostSteps < 420)
             {
                 jumper.Update(Dt, throttle);
-                peakMultiplier = Mathf.Max(peakMultiplier, jumper.ActiveBoostMultiplier);
+                peakEnvelope = Mathf.Max(peakEnvelope, jumper.AssistNitroEnvelope);
+                peakAccel = Mathf.Max(peakAccel, jumper.ActiveNitroAccel);
                 boostSteps++;
             }
             Check(!jumper.JumpBoostActive, "jump-expired");
             Check(boostSteps >= 290 && boostSteps <= 306, "jump-expiry-steps");
-            Check(peakMultiplier <= 1.151f, "jump-no-stack");
-            Check(Mathf.Abs(jumper.ActiveBoostMultiplier - 1f) < 0.002f, "jump-multiplier-restored");
-            GD.Print($"[FeatureAudit] jump landed={landed} steps={boostSteps} peakMul={peakMultiplier:0.000} activeAfter={jumper.JumpBoostActive}");
+            Check(peakEnvelope > 0.92f && peakEnvelope <= 1.001f, "jump-full-nitro-envelope");
+            Check(peakAccel > jumper.NitroBoostAccel * 0.92f, "jump-nitro-accel");
+            Check(!jumper.AssistNitroActive && !jumper.NitroActive && jumper.NitroEnvelope <= 0.002f, "jump-nitro-restored");
+            GD.Print($"[FeatureAudit] jump landed={landed} steps={boostSteps} peakEnv={peakEnvelope:0.000} peakAccel={peakAccel:0.00} activeAfter={jumper.JumpBoostActive}");
         }
 
-        // ── 2. 加速路块：压过 6 秒 +10%，离开后到期 ──
+        // ── 2. 加速路块：压过 6 秒完整氮气加速，离开后到期 ──
         {
             var driver = new VehiclePhysics(vehicle, route);
             driver.ResetAt(straightS, true, VehiclePhysics.LaneOffset);
@@ -77,7 +80,6 @@ public static class FeatureAudit
                 Lateral = VehiclePhysics.LaneOffset,
                 HalfWidth = 3.2f,
                 Duration = 6f,
-                Multiplier = 1.10f,
                 Label = "audit-pad",
             };
             driver.SetSpeedPads(new[] { pad });
@@ -90,32 +92,38 @@ public static class FeatureAudit
             }
             Check(triggered && driver.SpeedPadTriggers == 1, "pad-triggered-once");
             Check(driver.SpeedPadActive, "pad-active-on-trigger");
-            Check(Mathf.Abs(driver.ActiveBoostMultiplier - 1.10f) < 0.002f, "pad-multiplier-1.10");
+            Check(driver.AssistNitroActive && driver.NitroActive, "pad-nitro-active-on-trigger");
             Check(driver.SpeedPadRemaining > 5.94f && driver.SpeedPadRemaining <= 6.001f, "pad-duration-6s");
             int padSteps = 0;
-            float peakMultiplier = driver.ActiveBoostMultiplier;
+            float peakEnvelope = 0f;
+            float peakAccel = 0f;
             while (driver.SpeedPadActive && padSteps < 480)
             {
                 driver.Update(Dt, throttle);
-                peakMultiplier = Mathf.Max(peakMultiplier, driver.ActiveBoostMultiplier);
+                peakEnvelope = Mathf.Max(peakEnvelope, driver.AssistNitroEnvelope);
+                peakAccel = Mathf.Max(peakAccel, driver.ActiveNitroAccel);
                 padSteps++;
             }
             Check(!driver.SpeedPadActive, "pad-expired");
             Check(padSteps >= 350 && padSteps <= 366, "pad-expiry-steps");
-            Check(peakMultiplier <= 1.101f, "pad-no-stack");
-            Check(Mathf.Abs(driver.ActiveBoostMultiplier - 1f) < 0.002f, "pad-multiplier-restored");
-            GD.Print($"[FeatureAudit] pad triggered={triggered} count={driver.SpeedPadTriggers} steps={padSteps} peakMul={peakMultiplier:0.000} activeAfter={driver.SpeedPadActive}");
+            Check(peakEnvelope > 0.92f && peakEnvelope <= 1.001f, "pad-full-nitro-envelope");
+            Check(peakAccel > driver.NitroBoostAccel * 0.92f, "pad-nitro-accel");
+            Check(!driver.AssistNitroActive && !driver.NitroActive && driver.NitroEnvelope <= 0.002f, "pad-nitro-restored");
+            GD.Print($"[FeatureAudit] pad triggered={triggered} count={driver.SpeedPadTriggers} steps={padSteps} peakEnv={peakEnvelope:0.000} peakAccel={peakAccel:0.00} activeAfter={driver.SpeedPadActive}");
         }
 
-        // ── 3. 飞坡与路块同时生效：取最大倍率，不叠乘成 1.265 ──
+        // ── 3. 飞坡与路块同时生效：共用一条氮气推力，不双倍叠加 ──
         {
             var both = new VehiclePhysics(vehicle, route);
             SetPrivateFloat(both, "_jumpBoostRemaining", 4.5f);
             SetPrivateFloat(both, "_speedPadBoostRemaining", 3.5f);
-            float multiplier = both.ActiveBoostMultiplier;
+            float envelope = both.AssistNitroEnvelope;
+            float accel = both.ActiveNitroAccel;
             Check(both.JumpBoostActive && both.SpeedPadActive, "both-active");
-            Check(Mathf.Abs(multiplier - 1.15f) < 0.0005f && multiplier < 1.151f, "both-max-not-product");
-            GD.Print($"[FeatureAudit] combined multiplier={multiplier:0.000} (expected 1.150, product would be 1.265)");
+            Check(Mathf.Abs(both.AssistNitroRemaining - 4.5f) < 0.001f, "both-longest-timer");
+            Check(envelope > 0.99f && envelope <= 1.001f, "both-max-not-stacked");
+            Check(Mathf.Abs(accel - both.NitroBoostAccel * envelope) < 0.001f, "both-single-thrust");
+            GD.Print($"[FeatureAudit] combined envelope={envelope:0.000} accel={accel:0.00} (single nitro channel)");
         }
 
         // ── 4. 道具模式规划：关闭为 0，开启与飞坡同数量 ──
@@ -135,10 +143,10 @@ public static class FeatureAudit
                 bool timed = onPads.Count > 0;
                 foreach (RouteSpeedPad pad in onPads)
                 {
-                    if (Mathf.Abs(pad.Duration - 6f) > 1e-4f || Mathf.Abs(pad.Multiplier - 1.10f) > 1e-4f)
+                    if (Mathf.Abs(pad.Duration - 6f) > 1e-4f)
                         timed = false;
                 }
-                Check(timed, "item-mode-pad-spec-6s-1.10");
+                Check(timed, "item-mode-pad-spec-6s-nitro");
                 GD.Print($"[FeatureAudit] itemMode offPads={offPads.Count} onPads={onPads.Count} ramps={ramps.Count}");
             }
             finally
@@ -148,13 +156,39 @@ public static class FeatureAudit
             }
         }
 
-        // ── 5. AI 陪跑极速 +8%，联机玩家对手保持 1.0；AutoPilot 目标速度确实提升 ──
+        // ── 5. AI 陪跑极速 +5%～+10% 可调且更激进，联机玩家对手保持 1.0 ──
         {
-            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplier - 1.08f) < 1e-5f, "ai-constant-1.08");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.05f) - 1.05f) < 1e-5f, "ai-min-1.05");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.10f) - 1.10f) < 1e-5f, "ai-max-1.10");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.01f) - 1.05f) < 1e-5f, "ai-clamp-min");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.20f) - 1.10f) < 1e-5f, "ai-clamp-max");
+            float configuredBonus = PlayerProfile.AiSpeedBoost;
+            Check(configuredBonus >= PlayerProfile.AiSpeedBoostMin - 1e-5f
+                  && configuredBonus <= PlayerProfile.AiSpeedBoostMax + 1e-5f, "ai-configured-range");
+            float configuredMultiplier = RaceOpponent.ConfiguredAiTopSpeedMultiplier;
             float baseSpeed = AutoPilotTopSpeedProbe(route, vehicle, straightS, 1f);
-            float aiSpeed = AutoPilotTopSpeedProbe(route, vehicle, straightS, RaceOpponent.AiTopSpeedMultiplier);
+            float aiSpeed = AutoPilotTopSpeedProbe(route, vehicle, straightS, configuredMultiplier);
             float speedRatio = aiSpeed / Mathf.Max(1f, baseSpeed);
-            Check(speedRatio > 1.025f && speedRatio < 1.14f, "ai-autopilot-top-speed-boost");
+            Check(speedRatio > 1.01f && speedRatio < 1.14f, "ai-autopilot-top-speed-boost");
+            var attack = AiStrategies.Get(AiStrategies.Attack);
+            Check(attack.CornerAggression >= 1.42f, "attack-corner-aggression");
+            Check(attack.NitroAggression >= 0.95f, "attack-nitro-aggression");
+            Check(attack.SpeedScale >= 0.98f && attack.RubberBandStrength >= 0.07f, "attack-pursuit-pace");
+            bool competitivePack = true;
+            foreach (string strategyId in AiStrategies.Ids)
+            {
+                AiStrategy tuned = AiStrategies.Get(strategyId);
+                competitivePack &= tuned.SpeedScale >= 0.90f
+                                   && tuned.CornerAggression >= 1.24f
+                                   && tuned.NitroAggression >= 0.65f
+                                   && tuned.RubberBandStrength >= 0.04f;
+            }
+            Check(competitivePack, "all-strategies-competitive");
+            var trafficProbe = AiTrafficAdvisor.Evaluate(attack, -2.8f, 9f, 42f,
+                new[] { new AiTrafficNeighbor(12f, -2.8f, 25f, 0) }, 0.016f);
+            Check(trafficProbe.Action == AiTrafficAdvisor.ActionOvertake, "attack-early-overtake");
+            Check(Mathf.Abs(trafficProbe.LaneDelta) > 0.075f && trafficProbe.PaceScale >= 0.99f,
+                "attack-faster-lane-change");
 
             RaceOpponent? companion = null;
             RaceOpponent? onlineOpponent = null;
@@ -167,9 +201,10 @@ public static class FeatureAudit
                 onlineOpponent = new RaceOpponent(route, vehicle, Array.Empty<CheckpointGate>(),
                     Array.Empty<RouteObstacle>(), Array.Empty<RouteJumpRamp>(), straightS,
                     "PLAYER 2", -2.8f, null, Array.Empty<RouteSpeedPad>());
-                Check(Mathf.Abs(companion.Physics.TopSpeedScale - 1.08f) < 1e-5f, "companion-scale-1.08");
+                Check(Mathf.Abs(companion.Physics.TopSpeedScale - configuredMultiplier) < 1e-5f, "companion-scale-configured");
                 Check(Mathf.Abs(onlineOpponent.Physics.TopSpeedScale - 1f) < 1e-5f, "online-opponent-scale-1.0");
-                GD.Print($"[FeatureAudit] aiScale={companion.Physics.TopSpeedScale:0.000} onlineScale={onlineOpponent.Physics.TopSpeedScale:0.000} autopilotBase={baseSpeed * 3.6f:0.0}kph autopilotAI={aiSpeed * 3.6f:0.0}kph ratio={speedRatio:0.000}");
+                GD.Print($"[FeatureAudit] aiBoost=+{configuredBonus * 100f:0}% range=+5..+10% aiScale={companion.Physics.TopSpeedScale:0.000} onlineScale={onlineOpponent.Physics.TopSpeedScale:0.000} autopilotBase={baseSpeed * 3.6f:0.0}kph autopilotAI={aiSpeed * 3.6f:0.0}kph ratio={speedRatio:0.000}");
+                GD.Print($"[FeatureAudit] aggression attack corner={attack.CornerAggression:0.00} nitro={attack.NitroAggression:0.00} pace={attack.SpeedScale:0.000} overtakeGap=12m laneStep={trafficProbe.LaneDelta:0.000}");
             }
             finally
             {
@@ -179,7 +214,7 @@ public static class FeatureAudit
         }
 
         if (failures.Count == 0)
-            return "[FeatureAudit] PASS jump=5s/+15% pad=6s/+10% max-no-stack itemPlan AI=+8% autopilot boost verified";
+            return "[FeatureAudit] PASS jump=5s-nitro pad=6s-nitro no-stack itemPlan AI=+5..10% slider aggressive tuning verified";
         return $"[FeatureAudit] FAIL {string.Join(",", failures)}";
     }
 

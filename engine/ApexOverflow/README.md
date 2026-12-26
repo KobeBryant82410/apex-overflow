@@ -42,33 +42,13 @@ robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 - 导出后同步 `assets/`，否则 4K 天空、城市高模与音频会缺失。
 - 打包完整 zip：`python D:\APEX OVERFLOW 轻量版\tools\package_native_zip.py`。
 
-## 云湾都会性能与树冠修复（v21 / v22）
+## 高模树木与场景渲染（当前）
 
-旧版 17,244 棵行道树直接重复绘制 `tree_small_02`（2,062,487 面/株）与 `fir_sapling_medium`（685,046 面/株），造成约 1260.6 ms/帧的卡死。
+`CityTreeKit.cs` 直接读取全精度扫描树，在运行期从同一网格生成并压实几何 LOD；不使用离线烘焙目录、纸片树冠替身或独立低模。近景保留完整扫描细节，中远景全部维持至少 10,000 三角面与完整叶冠体积，并按 `Hero / Street / Far` 距离带分块 MultiMesh。
 
-当前 `CityTreeKit.cs` 从同一扫描网格生成并压实显式 LOD，由 `APEX_BAKE_TREE_LODS=1` 离线烘焙至 `assets/models/city_trees_scan/baked/`；v22 再用 `tools/bake_tree_impostors.gd` 从同一棵扫描树渲染正/侧树冠替身。运行时按 `Hero / Street / Far` 距离带分块 MultiMesh：近景保留扫描高模，中远景保留原生扫描枝干/树皮并叠加同源树冠替身，替身缺失时回退到保有完整叶片的 L3。`CityVisionBuildings.cs` 同时收紧街屋/塔冠/塔楼可见距离与阴影预算。
+同树种各 LOD 档共享 96 m 空间格中心，相邻档位保留交叉渐隐带并采用逐实例淡入淡出；`SceneStreamingDirector.cs` 为已显示分块增加迟滞范围，避免高速行驶时树木或地标闪烁。中景由 `MidgroundKit.cs` 与 `MidgroundLod.cs` 生成高面数同源几何档，远景由 `FarShellKit.cs` 生成纯几何高模外壳，三者共同保持全图流式闭环。
 
-当前烘焙目录共 **20 文件 / 57,814,017 字节**（原生 L2–L5、材质、元数据 + 2 组 `impostor.png` / `impostor.json`）。v23 进一步把街墙按 240 m 流式分块并接入 1350 m 预载；无尽 CBD 实拍约 25.4 ms/帧，普通云湾约 34.0 ms/帧。
-
-重新烘焙 LOD（仅修改扫描树或 LOD 参数后执行）：
-
-```powershell
-$env:APEX_BAKE_TREE_LODS='1'
-Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
-& $godot --path . -- --track=neon-metropolis --screen=race --frames=1 "--screenshot=D:/APEX OVERFLOW 轻量版/.tmp-bake.png"
-Remove-Item Env:APEX_BAKE_TREE_LODS
-robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
-```
-
-烘焙结束必须移除 `APEX_BAKE_TREE_LODS`。
-
-若修改树冠替身烘焙脚本或源扫描树，再重新生成 `impostor.png` / `impostor.json`：
-
-```powershell
-Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
-& $godot --path . --script 'D:/APEX OVERFLOW 轻量版/tools/bake_tree_impostors.gd'
-robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
-```
+运行时资源目录不再包含 `assets/models/city_trees_scan/baked/`、`impostor.png` 或 `impostor.json`。修改扫描树源后直接重新构建并导出即可，无需额外烘焙步骤。
 
 ## 内容与操作
 

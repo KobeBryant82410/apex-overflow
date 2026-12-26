@@ -53,7 +53,6 @@ D:\APEX OVERFLOW 轻量版\
 ├─ docs/
 │  └─ TECHNICAL_ARCHITECTURE.md      # 唯一保留的核心技术架构文档
 ├─ tools/
-│  ├─ bake_tree_impostors.gd         # 从扫描树烘焙正/侧树冠替身
 │  └─ package_native_zip.py          # 生成自包含 Windows 完整包
 └─ release/                          # 本地运行版与完整 zip（Git 忽略）
 ```
@@ -72,11 +71,7 @@ D:\APEX OVERFLOW 轻量版\
 | `sky/` | 5 | 75,741,330 |
 | **合计** | **461** | **1,160,857,695（约 1.08 GiB）** |
 
-其中 `assets/models/city_trees_scan/baked/` 为预烘焙行道树 LOD 与 v22 同源树冠替身：
-
-- 20 个文件，共 **57,814,017 字节**；
-- `tree_small_02/` 与 `fir_sapling_medium/` 各包含 `L2.res`–`L5.res`、材质 `.res`、`meta.json`、`impostor.png` 与 `impostor.json`；
-- 运行时同时需要原始 `.gltf` / `.bin` / 贴图作为扫描源与回退来源；`impostor.png` 为 1024×512 RGBA 正/侧双视图图集，由 `tools/bake_tree_impostors.gd` 从同一棵全精度扫描树仅渲染叶片面得到，`impostor.json` 记录包围盒中心与跨度。
+当前运行时只保留全精度扫描源 `.gltf` / `.bin` / 贴图，并在运行期由同一网格生成纯几何 LOD。旧 `assets/models/city_trees_scan/baked/`、`bake_tree_impostors.gd`、`impostor.png` 与 `impostor.json` 均已移除，打包器也将这些低模/替身路径列为禁止项。
 
 Git 仓库不跟踪 1.1 GB 运行时资产与 `release/`，避免单个文件超过 GitHub 限制；仓库只跟踪源码与核心技术文档，完整运行 payload 通过完整 zip 与 GitHub Release（标签 `v1.0.0-godot`）分发。
 
@@ -181,7 +176,9 @@ LOBBY（3D 展厅 + 赛事转播首页）
 - 工坊 City（seed 7701）：13,105 栋建筑体块、2,675 街区、22,953 棵树、675 座塔体、6,201 段沿街立面、484 个树冠组；
 - 净空审计（官方 / 工坊）：街具最小边缘 1.13 m / 1.16 m，树冠最小边缘 0.85 m / 0.85 m，检查门最小边缘 4.43 m / 4.43 m，地面层最小中心距 23.84 m / 22.90 m，四项 `violations=0`。
 
-### 5.5 云湾都会性能事故与修复（v21 / v22）
+### 5.5 云湾都会树木渲染结构（v23 当前实现与历史演进）
+
+**当前实现（v23）。** `CityTreeKit.cs` 只从全精度扫描网格生成纯几何 LOD：运行期调用 `GenerateLods(24f, 60f)`，将 L2–L4 压实为显式 `ArrayMesh`，任何低于 10,000 三角面的档位或叶片不足的档位都会回退到仍有完整叶冠的同源高面数档；纸片替身与独立低模烘焙目录为 0。`Hero / Street / Far` 各档共享空间格中心，通过交叉渐隐带与逐实例淡入淡出切换，消除高速行驶时的整块闪烁。以下 v21/v22 记录仅保留为性能事故与方案演进背景。
 
 #### 5.5.1 根因
 
@@ -208,19 +205,19 @@ LOBBY（3D 展厅 + 赛事转播首页）
 | `tree_small_02` | 2,062,487 | 880,426 | 419,651 | 178,506 | 15,359 | 2,499 |
 | `fir_sapling_medium` | 685,046 | 168,883 | 83,828 | 6,602 | 2,767 | 1,024 |
 
-运行时默认直接 `TryLoadBaked`，仅当烘焙目录不存在、或显式设置 `APEX_BAKE_TREE_LODS=1/true` 时才从源扫描树重算。加载后立即应用 v22 的树种策略与混合显示 LOD（见 5.5.6）：冷杉原生 L3 针叶会显著稀疏，因此其中景 L3 直接沿用仍保有约 8.1 万面的 L2；L4/L5 则保留原生非叶片表面并叠加同源树冠替身，金属/树皮面数与叶片完整性与原生 LOD 表并不等价。
+历史 v21 曾默认读取预烘焙目录；v23 已删除该目录与 `APEX_BAKE_TREE_LODS` 离线路径，所有档位均在运行期由同源全精度网格生成。冷杉 L3 保留完整针叶的 L2 几何，阔叶树叶片不足的档位同样回退到高面数完整叶冠。
 
 #### 5.5.3 距离分档与分块 MultiMesh
 
-`BuildLayered(...)` 不只按单车种建树，而是按 `(来源资产, 空间格 X/Z)` 分桶；每个距离带独立建立 `MultiMeshInstance3D`，节点以格子中心为基准并设置 `VisibilityRangeBegin/End`，禁用半透明交叉淡出：
+`BuildLayered(...)` 按 `(来源资产, 空间格 X/Z)` 分桶；同树种各档使用一致的 96 m 格中心（Far 为 192 m），每个距离带独立建立 `MultiMeshInstance3D`，设置重叠的 `VisibilityRangeBegin/End`、边距以及 `VisibilityRangeFadeMode.Self` 逐实例渐隐：
 
 | 分组 | 0–近距 | 中距 | 远距 | 最远 |
 | --- | --- | --- | --- | --- |
-| Hero | L2，0–75 m，投影 | L3，75–200 m，投影 | L4，200–460 m | L5，460–786 m |
-| Street | L3，0–56 m，投影 | L4，56–132 m | L4，132–380 m | L5，380–900 m |
-| Far | L4，0–300 m | L5，300–1606 m | — | — |
+| Hero | L2，0–68 m，投影 | L3，68–190 m | L4，190–440 m | — |
+| Street | L3，0–52 m，投影 | L4，52–340 m | — | — |
+| Far | L3，0–175 m | L4，175–420 m | — | — |
 
-其中 Street 距离带在 v21 后期已从纯 L4/L5 调整为 `L3 → L4 → L4 → L5`，使相机近处的行道树保留完整高模叶片；v22 的 L4/L5 实际显示网格为“原生枝干/树皮 + 树冠替身”混合网格。日志示例（官方城市，v21 结构）：Hero 118 株 → 76 节点，Street 16,915 株 → 4,594 节点，Far 211 株 → 187 节点；`[CityTreeKitProfile] assets=0 ...` 表示预烘焙资源加载耗时落在 1 ms 内（计时取整为 0）。
+各档网格均为同源纯几何高面数档，不使用纸片 impostor。城市整体还受 `SceneStreamingDirector` 的前方 140 m / 空间 90 m 显隐迟滞保护，避免分块边界来回切换。
 
 #### 5.5.4 建筑可见距离与阴影预算
 
@@ -252,7 +249,7 @@ LOBBY（3D 展厅 + 赛事转播首页）
 
 收益约 **27 倍**（1260.6 → 47.4 ms/帧；同版两轮 45.7–47.4 ms/帧）。该结论为本机可见窗口测量；Windows 隐藏窗口会被后台降频，不能用于帧耗判断。
 
-#### 5.5.6 v22 中后段树冠完整性修复
+#### 5.5.6 v22 中后段树冠完整性修复（历史，v23 已替换为纯几何方案）
 
 **事故现象。** v21 的性能修复后，云湾都会跑至约 8.7% 里程（约 `s=1620 m`）及更远路段，部分行道树只剩枝干、没有叶片；起始路段正常。
 
@@ -345,7 +342,7 @@ v22 导出版自检结果：
 
 ### 5.9.1 AI 陪跑与联机
 
-- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。`AiTrafficAdvisor.cs` 为陪跑 AI 提供超车、防守、避让与湿地速度决策。
+- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。设置页 `AiSpeedBoostSlider` 可将 AI 极速增幅在 `5%–10%` 间拖动调整并持久化到 `ai_speed_boost`，`RaceOpponent.AiTopSpeedMultiplierFor` 将其映射为 `1.05–1.10`（联机玩家对手仍为 `1.0`）；所有陪跑 AI 同时以更高的过弯攻击性、氮气释放阈值、追近橡胶带和提前超车窗口增强竞争力，`AiTrafficAdvisor.cs` 负责更快的变线超车、防守与避让决策。
 - 单机 AI 发车前执行 3 秒倒计时；`_soloLaunchCounting` 期间玩家、AI、物理与比赛计时全部冻结，倒计时结束后统一发车。
 - `NetworkRaceSession.cs` 通过邀请码/ENet 建立双人房间；房主修改地图、天气与房主车辆，客人只修改自己的车辆并实时同步。
 - 双方场景载入完成后才发送/接收同步倒计时；`NetworkRaceOverlay.cs` 显示顶部状态卡与圆盘倒计时（3/2/1/GO），归零前物理、AI 与计时冻结。联机质检由 `WorldNetworkQa` 验证握手、输入/快照、碰撞复制与误差阈值。
@@ -358,7 +355,7 @@ v22 导出版自检结果：
 
 ### 5.10 自检与 QA
 
-- `NativeSelfTest.cs`：验证 6 类赛道自动驾驶、闭环/终点规则、车辆 GLB 面数、物理转向/碰撞、氮气、DEM 山体、隧道、音频探针、存档探针、创意工坊 120 种子、城市净空、飞坡规则，以及 v22 `CITY_TREE_PROBE`（每棵扫描树全精度面数、近景叶片面数、同源树冠替身）。
+- `NativeSelfTest.cs`：验证 6 类赛道自动驾驶、闭环/终点规则、车辆 GLB 面数、物理转向/碰撞、手动氮气、飞坡/路块 `5s/6s` 氮气联动、DEM 山体、隧道、音频探针、存档探针、创意工坊 120 种子、城市净空与 `CITY_TREE_PROBE`（全精度扫描面数、纯几何高面数 LOD、零纸片替身）。
 - `JumpRampAudit.cs`：以 `APEX_JUMP_AUDIT=1` 独立审计所有路线飞坡数量、可跳性与城市 `rampFreeCity=True`。
 - `GameRootQaFlow.cs`：端到端模拟首页、设置、工坊重掷、暂停、重开同线路、返回大厅、完赛写档、新种子无 PB 且旧种子记录保留、退出进程。
 - `TrackInspectionTour.cs` / `CityLapTour.cs`：按弧长站点输出多机位截图，配合净空几何审计排查穿模/压路。
@@ -402,29 +399,11 @@ if ($LASTEXITCODE -ge 8) { throw "asset sync failed: $LASTEXITCODE" }
 - 导出后核对 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 与项目 `.godot/mono/temp/bin/ExportRelease/win-x64/ApexOverflowNative.dll` 的时间戳/大小；
 - `assets/` 同步是必要步骤，否则 `ApexOverflow.pck` 之外的 4K 天空、城市高模和音频会缺失。
 
-### 6.3 重新烘焙城市树 LOD 与树冠替身
+### 6.3 城市树与高模场景资源更新
 
-仅在修改扫描树源或 LOD 参数后执行原生 LOD 烘焙：
+当前没有离线树木烘焙或树冠替身生成步骤。修改扫描树源或几何 LOD 策略后，直接运行 `--selftest` 确认 `CITY_TREE_PROBE ... paperCards=0 PASS`，再重新进行 .NET Release 构建、Godot 导出、手动同步 `ApexOverflowNative.dll` / `.pdb`，最后更新桌面快捷方式。
 
-```powershell
-$env:APEX_BAKE_TREE_LODS='1'
-Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
-& $godot --path . -- --track=neon-metropolis --screen=race --frames=1 "--screenshot=D:/APEX OVERFLOW 轻量版/.tmp-bake.png"
-Remove-Item Env:APEX_BAKE_TREE_LODS
-robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
-```
-
-烘焙完成后**必须移除** `APEX_BAKE_TREE_LODS`；否则每次启动都会重算 LOD。原生 LOD 产物位于 `assets/models/city_trees_scan/baked/*/L2.res`–`L5.res`、材质与 `meta.json`。
-
-若修改树冠替身烘焙脚本或扫描树源，再生成同源树冠替身：
-
-```powershell
-Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
-& $godot --path . --script 'D:/APEX OVERFLOW 轻量版/tools/bake_tree_impostors.gd'
-robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
-```
-
-替身产物为 `assets/models/city_trees_scan/baked/*/impostor.png` 与 `impostor.json`。完成后运行 `--selftest` 确认 `CITY_TREE_PROBE ... impostors=8 PASS`，再重新导出并重打完整包。
+运行时镜像 `release/godot/assets/` 必须保留全精度 `.gltf` / `.bin` / 贴图；若出现 `assets/models/city_trees_scan/baked/`、`impostor.png`、`impostor.json` 或 `tools/bake_tree_impostors.gd`，说明混入了已废弃的低模/替身产物，应删除后重新导出。
 
 ### 6.4 自检与性能复现
 

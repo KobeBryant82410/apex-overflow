@@ -56,19 +56,19 @@ public static class AiStrategies
         {
             [Pace] = new(
                 Pace, "巡航节奏", "稳定节拍与燃油效率，弯前早收油，氮气只在长直道释放。",
-                0.885f, 1.14f, 0.48f, 0.20f, 0f, 0.018f, false, true),
+                0.950f, 1.32f, 0.72f, 0.30f, 0f, 0.040f, false, true),
             [Attack] = new(
                 Attack, "进攻超车", "更晚刹车、主动变线寻找空档，追近对手时提高氮气使用频率。",
-                0.955f, 1.30f, 0.90f, 1.05f, 0f, 0.055f, false, false),
+                1.000f, 1.58f, 1.00f, 1.30f, 0f, 0.100f, false, false),
             [Defend] = new(
                 Defend, "防守卡位", "占据内侧走线，对手逼近时向道路中心收线并用氮气压住节奏。",
-                0.905f, 1.20f, 0.72f, 0.30f, 0f, 0.030f, true, false),
+                0.980f, 1.48f, 0.92f, 0.46f, 0f, 0.080f, true, false),
             [Drift] = new(
                 Drift, "漂移表演", "在高曲率弯主动摆动车尾并用手刹提高观赏性，出弯依赖漂移充能。",
-                0.855f, 1.12f, 0.66f, 1.15f, 1f, 0.022f, false, false),
+                0.945f, 1.38f, 0.88f, 1.40f, 1f, 0.065f, false, false),
             [Rain] = new(
                 Rain, "稳健雨战", "提前制动与保守出弯，湿滑路况下收窄走线，优先保证完赛。",
-                0.825f, 1.02f, 0.34f, 0.08f, 0f, 0.012f, true, true),
+                0.905f, 1.24f, 0.66f, 0.18f, 0f, 0.048f, true, true),
         };
 
     public static AiStrategy Get(string? id)

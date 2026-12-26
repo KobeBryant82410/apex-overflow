@@ -13,7 +13,6 @@ public static class SpeedPadKit
     public const float PadLength = 6.8f;
     public const float PadHalfWidth = 1.78f;
     public const float BoostDuration = 6f;
-    public const float BoostMultiplier = 1.10f;
     public const int FallbackCityPadCount = 14;
 
     public static int LastBuiltPads { get; private set; }
@@ -101,7 +100,6 @@ public static class SpeedPadKit
         Lateral = lateral,
         HalfWidth = PadHalfWidth,
         Duration = BoostDuration,
-        Multiplier = BoostMultiplier,
         Label = $"加速路块 {index + 1:00} · {(lateral > 0f ? "右" : "左")}道",
     };
 
@@ -167,7 +165,7 @@ public static class SpeedPadKit
         LastBuiltTriangles = totalTris;
         LastBuiltMinTriangles = minTris;
         LastBuiltMaxTriangles = maxTris;
-        GD.Print($"[SpeedPadKit] built={LastBuiltPads} tris={totalTris:N0} min={minTris:N0} max={maxTris:N0} track={def.Id} itemMode=on duration={BoostDuration:0.#}s multiplier=+{(BoostMultiplier - 1f) * 100f:0}%");
+        GD.Print($"[SpeedPadKit] built={LastBuiltPads} tris={totalTris:N0} min={minTris:N0} max={maxTris:N0} track={def.Id} itemMode=on duration={BoostDuration:0.#}s effect=nitro");
         return root;
     }
 

@@ -48,6 +48,9 @@ public static class PlayerProfile
     public static float SteerSensitivity { get; private set; } = 1.0f;
     public static bool MusicEnabled { get; private set; } = true;
     public static bool ItemModeEnabled { get; private set; }
+    public const float AiSpeedBoostMin = 0.05f;
+    public const float AiSpeedBoostMax = 0.10f;
+    public static float AiSpeedBoost { get; private set; } = AiSpeedBoostMax;
     public static int AiCompanionCount { get; private set; } = 1;
     private static readonly Dictionary<string, string> AiStrategies = new(StringComparer.OrdinalIgnoreCase);
 
@@ -67,6 +70,8 @@ public static class PlayerProfile
         SteerSensitivity = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "steer_sensitivity", 1.0f), 0.5f, 1.5f);
         MusicEnabled = ReadBool(cfg, SettingsSection, "music_enabled", true);
         ItemModeEnabled = ReadBool(cfg, SettingsSection, "item_mode_enabled", false);
+        AiSpeedBoost = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "ai_speed_boost", AiSpeedBoostMax),
+            AiSpeedBoostMin, AiSpeedBoostMax);
         AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
         AiStrategies.Clear();
         foreach (string key in cfg.GetSectionKeys(SettingsSection))
@@ -130,6 +135,13 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         ItemModeEnabled = enabled;
+        Save();
+    }
+
+    public static void SetAiSpeedBoost(float bonus)
+    {
+        EnsureLoaded();
+        AiSpeedBoost = Mathf.Clamp(bonus, AiSpeedBoostMin, AiSpeedBoostMax);
         Save();
     }
 
@@ -263,6 +275,7 @@ public static class PlayerProfile
         float previousSensitivity = SteerSensitivity;
         bool previousMusic = MusicEnabled;
         bool previousItemMode = ItemModeEnabled;
+        float previousAiSpeedBoost = AiSpeedBoost;
         int previousAiCount = AiCompanionCount;
         var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
         var previousRecords = new Dictionary<string, TrackRecord>(StringComparer.Ordinal);
@@ -282,12 +295,14 @@ public static class PlayerProfile
             Check(WeatherVariant == 0, "default-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.0f) < 1e-4f, "default-sensitivity");
             Check(MusicEnabled, "default-music");
+            Check(Mathf.Abs(AiSpeedBoost - 0.10f) < 1e-4f, "default-ai-speed-boost");
             Check(CompletedTrackCount == 0, "default-records-empty");
 
             SetMasterVolume(0.42f);
             SetWeatherVariant(2);
             SetSteerSensitivity(1.25f);
             SetMusicEnabled(false);
+            SetAiSpeedBoost(0.07f);
 
             var lap = new TrackDef { Id = "probe-lap", Mode = "lap", Layout = "harmonics" };
             RunRecordResult r1 = RecordRun(lap, 100.5f, false, 5000, 5.0f, 200f, "apex-gt", "Apex GT");
@@ -348,6 +363,7 @@ public static class PlayerProfile
             Check(WeatherVariant == 2, "reload-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.25f) < 1e-3f, "reload-sensitivity");
             Check(!MusicEnabled, "reload-music");
+            Check(Mathf.Abs(AiSpeedBoost - 0.07f) < 1e-3f, "reload-ai-speed-boost");
             TrackRecord? lapRec = GetRecord("probe-lap");
             Check(lapRec != null && lapRec.CompletedRuns == 3 && Mathf.Abs(lapRec.BestTimeSeconds - 98.25f) < 1e-3f
                   && lapRec.BestScore == 5200 && Mathf.Abs(lapRec.TopSpeedKph - 220f) < 1e-3f
@@ -379,6 +395,7 @@ public static class PlayerProfile
             SteerSensitivity = previousSensitivity;
             MusicEnabled = previousMusic;
             ItemModeEnabled = previousItemMode;
+            AiSpeedBoost = previousAiSpeedBoost;
             AiCompanionCount = previousAiCount;
             AiStrategies.Clear();
             foreach (KeyValuePair<string, string> kv in previousAiStrategies) AiStrategies[kv.Key] = kv.Value;
@@ -402,6 +419,7 @@ public static class PlayerProfile
         SteerSensitivity = 1.0f;
         MusicEnabled = true;
         ItemModeEnabled = false;
+        AiSpeedBoost = AiSpeedBoostMax;
         AiCompanionCount = 1;
         AiStrategies.Clear();
     }
@@ -454,6 +472,7 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "steer_sensitivity", SteerSensitivity);
         cfg.SetValue(SettingsSection, "music_enabled", MusicEnabled);
         cfg.SetValue(SettingsSection, "item_mode_enabled", ItemModeEnabled);
+        cfg.SetValue(SettingsSection, "ai_speed_boost", AiSpeedBoost);
         cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
         foreach (KeyValuePair<string, string> kv in AiStrategies)
             cfg.SetValue(SettingsSection, "ai_strategy_" + kv.Key, kv.Value);

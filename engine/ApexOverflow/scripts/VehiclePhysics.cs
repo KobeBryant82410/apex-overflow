@@ -40,7 +40,6 @@ public struct RouteSpeedPad
     public float Lateral;
     public float HalfWidth;
     public float Duration;
-    public float Multiplier;
     public string Label;
 }
 
@@ -187,31 +186,20 @@ public sealed class VehiclePhysics
     public float LastJumpPeakHeight { get; private set; }
     public string LastJumpLabel { get; private set; } = "";
     public const float JumpBoostDuration = 5f;
-    public const float JumpBoostMultiplier = 1.15f;
-    public const float JumpBoostAccelMultiplier = 1.15f;
     private float _jumpBoostRemaining;
     public bool JumpBoostActive => _jumpBoostRemaining > 0f;
     public float JumpBoostRemaining => _jumpBoostRemaining;
     public int JumpBoostTriggers { get; private set; }
 
     public const float SpeedPadBoostDuration = 6f;
-    public const float SpeedPadBoostMultiplier = 1.10f;
     private float _speedPadBoostRemaining;
     private int _speedPadInsideIndex = -1;
     public bool SpeedPadActive => _speedPadBoostRemaining > 0f;
     public float SpeedPadRemaining => _speedPadBoostRemaining;
     public int SpeedPadTriggers { get; private set; }
     public int SpeedPadCount => _speedPads.Count;
-    public float ActiveBoostMultiplier
-    {
-        get
-        {
-            float multiplier = 1f;
-            if (JumpBoostActive) multiplier = Mathf.Max(multiplier, JumpBoostMultiplier);
-            if (SpeedPadActive) multiplier = Mathf.Max(multiplier, SpeedPadBoostMultiplier);
-            return multiplier;
-        }
-    }
+    public bool AssistNitroActive => JumpBoostActive || SpeedPadActive;
+    public float AssistNitroRemaining => Mathf.Max(_jumpBoostRemaining, _speedPadBoostRemaining);
 
     // ── 氮气加速 NITRO SURGE（移植自旧版 Abilities.js 的 3s 加速 + 16s 冷却设计）──
     public const float NitroDuration = 3.0f;
@@ -226,12 +214,28 @@ public sealed class VehiclePhysics
     private float _nitroEnvelope;
     public float NitroCharge => _nitroCharge;
     public float NitroCooldownRemaining => _nitroCooldown;
-    public float NitroActiveRemaining => _nitroActiveRemaining;
-    public float NitroEnvelope => _nitroEnvelope;
-    public bool NitroActive => _nitroActiveRemaining > 0f;
+    public bool ManualNitroActive => _nitroActiveRemaining > 0f;
+    public float ManualNitroRemaining => _nitroActiveRemaining;
+    public float NitroActiveRemaining => ManualNitroActive ? _nitroActiveRemaining : AssistNitroRemaining;
+    public float NitroActiveDuration => ManualNitroActive
+        ? NitroDuration
+        : (JumpBoostActive && _jumpBoostRemaining >= _speedPadBoostRemaining ? JumpBoostDuration : SpeedPadBoostDuration);
+    public float AssistNitroEnvelope
+    {
+        get
+        {
+            float envelope = 0f;
+            if (JumpBoostActive) envelope = Mathf.Max(envelope, BoostEnvelope(_jumpBoostRemaining, JumpBoostDuration));
+            if (SpeedPadActive) envelope = Mathf.Max(envelope, BoostEnvelope(_speedPadBoostRemaining, SpeedPadBoostDuration));
+            return envelope;
+        }
+    }
+    public float NitroEnvelope => Mathf.Max(_nitroEnvelope, AssistNitroEnvelope);
+    public bool NitroActive => ManualNitroActive || AssistNitroActive;
     public bool NitroReady => !NitroActive && _nitroCharge >= 1f - 1e-4f && _nitroCooldown <= 0f;
-    public float NitroRatio => NitroActive ? Mathf.Clamp(_nitroActiveRemaining / NitroDuration, 0f, 1f) : Mathf.Clamp(_nitroCharge, 0f, 1f);
+    public float NitroRatio => NitroActive ? Mathf.Clamp(NitroActiveRemaining / NitroActiveDuration, 0f, 1f) : Mathf.Clamp(_nitroCharge, 0f, 1f);
     public float NitroBoostAccel => (NitroJetForce + NitroWheelTorque / Mathf.Max(0.15f, Def.WheelRadius)) / Mathf.Max(600f, Def.Mass);
+    public float ActiveNitroAccel => NitroBoostAccel * NitroEnvelope;
     public int NitroTriggers { get; private set; }
     public float NitroBoostedTime { get; private set; }
 
@@ -301,13 +305,12 @@ public sealed class VehiclePhysics
             foreach (RouteSpeedPad pad in pads)
             {
                 if (!float.IsFinite(pad.S) || !float.IsFinite(pad.Length) || !float.IsFinite(pad.Lateral)
-                    || !float.IsFinite(pad.HalfWidth) || !float.IsFinite(pad.Duration) || !float.IsFinite(pad.Multiplier)) continue;
-                if (pad.Length < 1.5f || pad.HalfWidth < 0.5f || pad.Duration <= 0.05f || pad.Multiplier <= 1f) continue;
+                    || !float.IsFinite(pad.HalfWidth) || !float.IsFinite(pad.Duration)) continue;
+                if (pad.Length < 1.5f || pad.HalfWidth < 0.5f || pad.Duration <= 0.05f) continue;
                 RouteSpeedPad safe = pad;
                 safe.Length = Mathf.Clamp(safe.Length, 1.5f, 16f);
                 safe.HalfWidth = Mathf.Clamp(safe.HalfWidth, 0.5f, 4f);
                 safe.Duration = Mathf.Clamp(safe.Duration, 0.1f, 20f);
-                safe.Multiplier = Mathf.Clamp(safe.Multiplier, 1.01f, 1.5f);
                 safe.Label ??= "";
                 _speedPads.Add(safe);
             }
@@ -428,6 +431,7 @@ public sealed class VehiclePhysics
         if (dt <= 0f) return;
         if (_jumpBoostRemaining > 0f) _jumpBoostRemaining = Mathf.Max(0f, _jumpBoostRemaining - dt);
         if (_speedPadBoostRemaining > 0f) _speedPadBoostRemaining = Mathf.Max(0f, _speedPadBoostRemaining - dt);
+        if (AssistNitroActive && !ManualNitroActive) NitroBoostedTime += dt;
         ImpactThisFrame = false;
         ImpactStrength = 0f;
         GuardrailContact = false;
@@ -455,8 +459,7 @@ public sealed class VehiclePhysics
         float vLong = Velocity.Dot(fwd);
         float vLat = Velocity.Dot(right);
         float absSpeed = Mathf.Abs(vLong);
-        float boostMultiplier = ActiveBoostMultiplier;
-        float effectiveTop = Def.TopSpeed * TopSpeedScale * boostMultiplier;
+        float effectiveTop = Def.TopSpeed * TopSpeedScale;
         float speedFrac = Mathf.Clamp(absSpeed / Mathf.Max(1f, Def.TopSpeed * TopSpeedScale), 0f, 1.25f);
 
         bool offroad = !wasAirborne && Mathf.Abs(p.Lateral) > Route.HalfWidth + 0.25f;
@@ -479,7 +482,7 @@ public sealed class VehiclePhysics
             {
                 float curve = Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Clamp(vLong / effectiveTop, 0f, 1f), 1.75f));
                 float offroadPower = offroad ? Mathf.Lerp(0.42f, 1f, Def.OffroadRetention) : 1f;
-                longAccel += Def.Accel * throttle * curve * offroadPower * boostMultiplier;
+                longAccel += Def.Accel * throttle * curve * offroadPower;
             }
         }
         if (brake > 0.005f)
@@ -498,11 +501,12 @@ public sealed class VehiclePhysics
         {
             longAccel -= Mathf.Sign(vLong) * (0.6f + 1.9f * (1f - Def.OffroadRetention) * (0.5f + offroadDepth) + 0.035f * absSpeed);
         }
-        // 氮气：独立于发动机扭矩曲线的喷气推力 + 轮端扭矩，按质量折算为纵向加速度；倒挡/燃油耗尽不生效。
-        if (_nitroActiveRemaining > 0f && _nitroEnvelope > 0f && !FuelEmpty && vLong > -0.5f)
+        // 手动氮气、飞坡氮气与路块氮气共用同一条喷气推力链路；同时触发时只取最高包络，不叠加。
+        float activeNitroEnvelope = NitroEnvelope;
+        if (activeNitroEnvelope > 0f && !FuelEmpty && vLong > -0.5f)
         {
             float nitroOffroad = offroad ? Mathf.Lerp(0.55f, 1f, Def.OffroadRetention) : 1f;
-            longAccel += NitroBoostAccel * _nitroEnvelope * nitroOffroad;
+            longAccel += NitroBoostAccel * activeNitroEnvelope * nitroOffroad;
         }
         // 氮气结束后超过极速的部分平滑回落，避免松油后长期停留在超速状态。
         if (vLong > effectiveTop) longAccel -= (vLong - effectiveTop) * 1.35f + 0.6f;
@@ -978,6 +982,13 @@ public sealed class VehiclePhysics
         return x * x * (3f - 2f * x);
     }
 
+    private static float BoostEnvelope(float remaining, float duration)
+    {
+        if (remaining <= 0f) return 0f;
+        float elapsed = Mathf.Max(0f, duration - remaining);
+        return NitroSmooth(elapsed / NitroRampIn) * NitroSmooth(remaining / NitroRampOut);
+    }
+
     private void UpdateNitro(float dt, bool wantBoost, float vLong, float absSpeed, bool offroad)
     {
         if (_nitroActiveRemaining > 0f)
@@ -997,7 +1008,7 @@ public sealed class VehiclePhysics
         }
 
         // 按住 Shift：就绪瞬间立即点火；点按同样有效。
-        if (wantBoost && _nitroActiveRemaining <= 0f && _nitroCooldown <= 0f && _nitroCharge >= 1f - 1e-4f && !FuelEmpty)
+        if (wantBoost && !AssistNitroActive && _nitroActiveRemaining <= 0f && _nitroCooldown <= 0f && _nitroCharge >= 1f - 1e-4f && !FuelEmpty)
         {
             _nitroCharge = 0f;
             _nitroActiveRemaining = NitroDuration;
@@ -1163,7 +1174,7 @@ public sealed class VehiclePhysics
         float latGrip = 21f * aggression;
         float safeFar = Mathf.Sqrt(latGrip / Mathf.Max(0.0008f, kFar));
         float safeNear = Mathf.Sqrt(latGrip * 0.85f / Mathf.Max(0.0012f, kNear));
-        float topLimit = Def.TopSpeed * TopSpeedScale * ActiveBoostMultiplier;
+        float topLimit = Def.TopSpeed * TopSpeedScale * (NitroActive ? 1.12f : 1f);
         float desiredSpeed = Mathf.Min(topLimit * speedScale, Mathf.Min(safeFar, safeNear));
         if (Offroad) desiredSpeed *= Mathf.Lerp(0.55f, 0.85f, Def.OffroadRetention);
         if (Mathf.Abs(angErr) > 0.55f) desiredSpeed = Mathf.Min(desiredSpeed, 16f);

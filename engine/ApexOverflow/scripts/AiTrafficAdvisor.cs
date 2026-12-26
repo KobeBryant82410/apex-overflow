@@ -52,7 +52,7 @@ public static class AiTrafficAdvisor
             AiTrafficNeighbor other = neighbors[i];
             if (!float.IsFinite(other.DeltaS) || !float.IsFinite(other.Lateral)) continue;
             float lateralGap = Mathf.Abs(other.Lateral - lane);
-            if (other.DeltaS > 1.5f && other.DeltaS < 36f && lateralGap < 2.35f && other.DeltaS < aheadGap)
+            if (other.DeltaS > 1.5f && other.DeltaS < 46f && lateralGap < 2.60f && other.DeltaS < aheadGap)
             {
                 aheadGap = other.DeltaS;
                 nearestAhead = other;
@@ -77,7 +77,7 @@ public static class AiTrafficAdvisor
             paceScale *= Mathf.Lerp(0.98f, 0.84f, proximity);
             action = ActionFollow;
 
-            if (strategy.Id == AiStrategies.Attack && aheadGap < desiredGap * 0.95f)
+            if (strategy.Id == AiStrategies.Attack && aheadGap < desiredGap * 1.20f)
             {
                 float passSide = other.Lateral <= 0f ? 1f : -1f;
                 float passLane = other.Lateral + passSide * 3.05f;
@@ -87,7 +87,7 @@ public static class AiTrafficAdvisor
                     passLane = other.Lateral + passSide * 3.05f;
                 }
                 targetLane = Mathf.Clamp(passLane, -routeLimit, routeLimit);
-                paceScale = Mathf.Max(paceScale, aheadGap < followGap ? 0.92f : 0.98f);
+                paceScale = Mathf.Max(paceScale, aheadGap < followGap ? 0.96f : 1.00f);
                 action = ActionOvertake;
             }
             else if (strategy.Id == AiStrategies.Defend && aheadGap < desiredGap * 0.85f)
@@ -118,11 +118,11 @@ public static class AiTrafficAdvisor
 
         float laneRate = strategy.Id switch
         {
-            AiStrategies.Attack => 4.2f,
-            AiStrategies.Defend => 2.8f,
-            AiStrategies.Drift => 3.1f,
-            AiStrategies.Rain => 2.0f,
-            _ => 2.25f,
+            AiStrategies.Attack => 5.4f,
+            AiStrategies.Defend => 3.35f,
+            AiStrategies.Drift => 3.45f,
+            AiStrategies.Rain => 2.25f,
+            _ => 2.55f,
         };
         float maxStep = laneRate * dt;
         float laneDelta = Mathf.Clamp(targetLane - lane, -maxStep, maxStep);

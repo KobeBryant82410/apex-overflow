@@ -110,8 +110,10 @@ public sealed partial class GameRoot : Node3D
     private Control _settingsPanel = null!;
     private HSlider _volumeSlider = null!;
     private HSlider _sensitivitySlider = null!;
+    private HSlider _aiSpeedSlider = null!;
     private Label _lblVolumeValue = null!;
     private Label _lblSensitivityValue = null!;
+    private Label _lblAiSpeedValue = null!;
     private Label _lblWeatherValue = null!;
     private Label _lblMusicInfo = null!;
     private Button _btnMusicToggle = null!;
@@ -822,7 +824,7 @@ public sealed partial class GameRoot : Node3D
         _uiRoot.AddChild(scrim);
         _settingsScrim = scrim;
 
-        var panel = MakePanel(scrim, new Vector2(470, 38), new Vector2(660, 824),
+        var panel = MakePanel(scrim, new Vector2(470, 8), new Vector2(660, 884),
             new Color(0.025f, 0.040f, 0.075f, 0.985f), new Color(0.38f, 0.64f, 0.90f, 0.88f), 18);
         _settingsPanel = panel;
         panel.AddChild(new ColorRect
@@ -897,14 +899,29 @@ public sealed partial class GameRoot : Node3D
         _btnAiStrategy = MakeButton(panel, "", new Vector2(338, 562), new Vector2(278, 44), CycleAiStrategySetting, 15);
         _btnAiStrategy.Name = "AiStrategyButton";
         _lblAiStrategyValue = MakeLabel(panel, "", 11, new Color("#8fb0d2"), new Vector2(44, 612), new Vector2(572, 22), false, HorizontalAlignment.Left);
-        MakeLabel(panel, "关闭陪跑不生成 AI；1–3 名陪跑分别套用各车策略。主音量同时控制引擎声与背景音乐；曲库含 Scott Buckley CC-BY 4.0 与用户本地导入曲目。", 10, new Color("#7892b0"),
-            new Vector2(44, 638), new Vector2(572, 28), false, HorizontalAlignment.Left, true);
+        MakeLabel(panel, "AI 极速增幅  /  AI SPEED BOOST", 12, new Color("#b9cde5"), new Vector2(44, 642), new Vector2(360, 18), true);
+        _lblAiSpeedValue = UseFont(MakeLabel(panel, "+10%", 16, _accentA, new Vector2(488, 639), new Vector2(128, 22), true, HorizontalAlignment.Right), _fontNumeric, 16);
+        _aiSpeedSlider = new HSlider
+        {
+            Position = new Vector2(44, 666),
+            Size = new Vector2(572, 26),
+            MinValue = 5,
+            MaxValue = 10,
+            Step = 1,
+            Value = Mathf.Round(PlayerProfile.AiSpeedBoost * 100f),
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            Name = "AiSpeedBoostSlider",
+        };
+        panel.AddChild(_aiSpeedSlider);
+        _aiSpeedSlider.ValueChanged += OnAiSpeedBoostChanged;
+        MakeLabel(panel, "关闭陪跑不生成 AI；1–3 名陪跑分别套用各车策略；AI 极速增幅可拖动调整 5%–10%。主音量同时控制引擎声与背景音乐；曲库含 Scott Buckley CC-BY 4.0 与用户本地导入曲目。", 10, new Color("#7892b0"),
+            new Vector2(44, 700), new Vector2(572, 28), false, HorizontalAlignment.Left, true);
 
-        _btnSettingsReturnLobby = MakeButton(panel, "返回大厅", new Vector2(44, 674), new Vector2(280, 48), SettingsReturnToLobby, 17);
-        MakeButton(panel, "退出游戏", new Vector2(336, 674), new Vector2(280, 48), QuitGame, 17);
-        MakeButton(panel, "关闭并继续  ESC", new Vector2(44, 734), new Vector2(572, 50), CloseSettings, 18);
+        _btnSettingsReturnLobby = MakeButton(panel, "返回大厅", new Vector2(44, 740), new Vector2(280, 48), SettingsReturnToLobby, 17);
+        MakeButton(panel, "退出游戏", new Vector2(336, 740), new Vector2(280, 48), QuitGame, 17);
+        MakeButton(panel, "关闭并继续  ESC", new Vector2(44, 798), new Vector2(572, 50), CloseSettings, 18);
         MakeLabel(panel, "快捷键：O 设置  ·  Q 天气  ·  B 背景音乐  ·  N 切歌  ·  ESC 返回", 11, new Color("#6f89a8"),
-            new Vector2(0, 798), new Vector2(660, 18), false, HorizontalAlignment.Center);
+            new Vector2(0, 856), new Vector2(660, 18), false, HorizontalAlignment.Center);
         RefreshSettingsUi();
     }
 
@@ -1627,12 +1644,14 @@ public sealed partial class GameRoot : Node3D
         if (_physics.JumpLandings > _lastJumpLandings)
         {
             _lastJumpLandings = _physics.JumpLandings;
-            ShowToast("飞坡加速 · 极速 +15% · 5s", new Color("#ffd166"));
+            _audio?.PlayNitroIgnite();
+            ShowToast("飞坡氮气 · 5s 喷射加速", new Color("#ffd166"));
         }
         if (_physics.SpeedPadTriggers > _lastSpeedPadTriggers)
         {
             _lastSpeedPadTriggers = _physics.SpeedPadTriggers;
-            ShowToast("加速路块 · 极速 +10% · 6s", new Color("#36e6ff"));
+            _audio?.PlayNitroIgnite();
+            ShowToast("加速路块 · 氮气 6s", new Color("#36e6ff"));
         }
         _audio?.UpdateAudio(dt * steps, _physics.SpeedKph,
             Mathf.Clamp(_physics.Rpm / Mathf.Max(1000f, _physics.RedlineRpm), 0f, 1.02f),
@@ -2125,8 +2144,10 @@ public sealed partial class GameRoot : Node3D
 
         if (active)
         {
-            ratio = Mathf.Clamp(_physics.NitroActiveRemaining / VehiclePhysics.NitroDuration, 0f, 1f);
-            msg = $"喷射 {_physics.NitroActiveRemaining:0.0}s";
+            ratio = Mathf.Clamp(_physics.NitroActiveRemaining / Mathf.Max(0.1f, _physics.NitroActiveDuration), 0f, 1f);
+            msg = _physics.AssistNitroActive && !_physics.ManualNitroActive
+                ? $"氮气 {_physics.NitroActiveRemaining:0.0}s"
+                : $"喷射 {_physics.NitroActiveRemaining:0.0}s";
             fillColor = orange.Lerp(new Color("#ffe2a8"), env * 0.72f);
             msgColor = new Color("#ffd2a1").Lerp(Colors.White, env * 0.35f);
             badgeBg = orange.Lerp(new Color("#ffd08a"), env * 0.4f);
@@ -2282,13 +2303,15 @@ public sealed partial class GameRoot : Node3D
 
     private void RefreshSettingsUi()
     {
-        if (_volumeSlider == null || _sensitivitySlider == null) return;
+        if (_volumeSlider == null || _sensitivitySlider == null || _aiSpeedSlider == null) return;
         _updatingSettings = true;
         _volumeSlider.Value = Mathf.Round(PlayerProfile.MasterVolume * 100f);
         _sensitivitySlider.Value = Mathf.Round(PlayerProfile.SteerSensitivity * 100f);
+        _aiSpeedSlider.Value = Mathf.Round(PlayerProfile.AiSpeedBoost * 100f);
         _updatingSettings = false;
         _lblVolumeValue.Text = $"{Mathf.RoundToInt(PlayerProfile.MasterVolume * 100f)}%";
         _lblSensitivityValue.Text = $"{Mathf.RoundToInt(PlayerProfile.SteerSensitivity * 100f)}%";
+        _lblAiSpeedValue.Text = $"+{Mathf.RoundToInt(PlayerProfile.AiSpeedBoost * 100f)}%";
         TrackTheme theme = _selectedTrack.IsEndless ? TrackTheme.Alpine : _selectedTrack.Theme;
         WeatherPreset preset = WeatherSystem.PresetAt(theme, _weatherVariant);
         string[] labels = { "晴朗", "多云", "雨雾" };
@@ -2360,6 +2383,19 @@ public sealed partial class GameRoot : Node3D
         _steerSensitivity = Mathf.Clamp((float)value / 100f, 0.5f, 1.5f);
         PlayerProfile.SetSteerSensitivity(_steerSensitivity);
         if (_lblSensitivityValue != null) _lblSensitivityValue.Text = $"{Mathf.RoundToInt(_steerSensitivity * 100f)}%";
+    }
+
+    private void OnAiSpeedBoostChanged(double value)
+    {
+        if (_updatingSettings) return;
+        float bonus = Mathf.Clamp((float)value / 100f, PlayerProfile.AiSpeedBoostMin, PlayerProfile.AiSpeedBoostMax);
+        PlayerProfile.SetAiSpeedBoost(bonus);
+        if (_lblAiSpeedValue != null) _lblAiSpeedValue.Text = $"+{Mathf.RoundToInt(bonus * 100f)}%";
+        if (_screen == RootScreen.Racing && !NetworkRacing)
+        {
+            _opponent?.RefreshAiSpeedScale();
+            foreach (RaceOpponent companion in _aiCompanions) companion.RefreshAiSpeedScale();
+        }
     }
 
     private void CycleWeatherSetting()
