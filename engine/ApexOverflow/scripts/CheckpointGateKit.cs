@@ -232,7 +232,10 @@ public static class CheckpointGateKit
                 if (g == 0) title = "START · 无尽地平线";
                 else
                 {
-                    title = $"章节 {g + 1:00} · {CloudBayDistricts.Get(g).Name}";
+                    string chapter = def.CheckpointNames.Length > 0
+                        ? def.CheckpointNames[g % def.CheckpointNames.Length]
+                        : route.ThemeAt(s).ToString();
+                    title = $"章节 {g + 1:00} · {chapter}";
                 }
             }
             else if (g == 0) title = $"START · {def.ShortName}";

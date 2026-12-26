@@ -242,6 +242,46 @@ notices:
     `VehicleModel.cs` for the 900 HP Volcano Red hidden-car livery. No
     decimation is applied; all source triangles and embedded maps remain.
 
+### Gallery 高模车辆（16 款，CC-BY-4.0）
+
+以下 Gallery 车型同样来自 Sketchfab / Objaverse，按 **CC-BY-4.0** 分发；原始
+`asset.extras` 中的标题、作者、来源与许可元数据保留在各 GLB 内。本工程只对
+朝向、展示比例、车漆/玻璃/轮胎/灯组材质和展示底座做运行期适配，不删减源网格
+面数，并为每款车从真实 GLB 渲染 640×360 高模缩略图。
+
+- `porsche_911_gt3.glb` — **Porsche 911 GT3** by **ChevroletSS** (239,088 tris)
+  — https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792
+- `lamborghini_aventador_svj.glb` — **Lamborghini Aventador SVJ SDC (FREE)** by **SDC PERFORMANCE** (508,324 tris)
+  — https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2
+- `bmw_m4_cs.glb` — **BMW M4 CS G82 2021 (Sapphire Black Metallic)** by **eldaaar** (275,391 tris)
+  — https://sketchfab.com/3d-models/bmw-m4-cs-g82-2021-sapphire-black-metallic-a05107b16891426c98d0ab4b271acf03
+- `aston_martin_valkyrie.glb` — **Aston Martin Valkyrie** by **Jojoking0611** (255,299 tris)
+  — https://sketchfab.com/3d-models/aston-martin-valkyrie-62925942d1b94097bd778c320cb0439a
+- `amg_gt_black.glb` — **Mercedes-AMG GT Black Series 2021** by **GY4N** (135,522 tris)
+  — https://sketchfab.com/3d-models/mercedes-amg-gt-black-series-2021-20db8f28297044ecb864c2e9e9dc19ad
+- `nissan_gtr_r35.glb` — **Custom 2017 Nissan GTR** by **Socksthecat** (194,859 tris)
+  — https://sketchfab.com/3d-models/custom-2017-nissan-gtr-a79151120b524854a958ce46a3b064a8
+- `mclaren_720s.glb` — **Mclaren 720s** by **Andrew Deltoro** (888,289 tris)
+  — https://sketchfab.com/3d-models/mclaren-720s-ac20678eb5fc451a98de7ae6b42e66c7
+- `lamborghini_veneno.glb` — **Lamborghini Veneno 2013 3D Model** by **IPfuentes** (919,684 tris)
+  — https://sketchfab.com/3d-models/lamborghini-veneno-2013-3d-model-13e3590d9cc440f28d03bc02512f37e4
+- `koenigsegg_agera.glb` — **Koenigsegg Agera Custompaint** by **Miguelangelo Rosario** (1,106,795 tris)
+  — https://sketchfab.com/3d-models/koenigsegg-agera-custompaint-0646cd41a45549aea095bd45323989fa
+- `pagani_zonda_c12.glb` — **Pagani Zonda C12** by **jpo1703** (704,303 tris)
+  — https://sketchfab.com/3d-models/pagani-zonda-c12-de954b33bc8e4552903f98941ae41be2
+- `mercedes_slr_mclaren.glb` — **Mercedes Benz SLR Mclaren 3D model** by **IPfuentes** (850,620 tris)
+  — https://sketchfab.com/3d-models/mercedes-benz-slr-mclaren-3d-model-378c7f3227a24ebe9859b4f9b936b2ef
+- `corvette_c8.glb` — **2020 Chevy Corvette C8** by **David_Holiday** (466,278 tris)
+  — https://sketchfab.com/3d-models/2020-chevy-corvette-c8-5f143d22b5ca43aeb90e85f19940d5e8
+- `aston_martin_vulcan.glb` — **2016 Aston Martin Vulcan** by **Nishantgurjar** (428,987 tris)
+  — https://sketchfab.com/3d-models/2016-aston-martin-vulcan-c5f6b96a6c1c45e7b8d9de7b61fac547
+- `mazda_rx7.glb` — **Mazda RX-7** by **wallon** (361,462 tris)
+  — https://sketchfab.com/3d-models/mazda-rx-7-45cb02e634ed477a9a04bb19813443f2
+- `audi_r8.glb` — **Audi R8 3D model** by **IPfuentes** (364,880 tris)
+  — https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c
+- `bmw_m3_e46.glb` — **BMW M3 E46** by **Márcio Meireles** (846,922 tris)
+  — https://sketchfab.com/3d-models/bmw-m3-e46-f1b00ff37d504629b10031da32bc7497
+
 `engine/ApexOverflow/scripts/VehicleModel.cs` is the current native adapter for
 these assets; it handles orientation, wheel extraction, physics dimension matching
 and runtime livery materials without altering the original source geometry.

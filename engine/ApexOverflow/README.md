@@ -61,10 +61,11 @@ robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 | `endless-horizon` 无尽地平线 | 42,000 m 开放向前 | Camaro 752.7 s 完赛，余油 133.5 L |
 | `workshop` 创意工坊 | 10.0–25.9 km 随机闭环 | seed 7701 演示 253.9 s |
 
-载具（运行期直接加载全精度 GLB）：Ferrari 458 358,788 面；Audi 90 GTO 199,748 面；Corvette C7 Grand Sport 1,070,389 面；GR Supra A90 1,443,726 面；Camaro LS-DC 627,042 面；隐藏 McLaren P1 900HP 231,449 面（标定极速 331.2 km/h）。
+载具（运行期直接加载全精度 GLB）：Gallery 目录共 22 款（21 款可见 + 隐藏 McLaren P1 900HP），首页可编辑 6 车编组；卡片与槽位使用真实 GLB 离屏渲染的 640×360 高模缩略图，完整署名见仓库 `THIRD_PARTY_NOTICES.md`。
 
 - 大厅：`←/→` / `A/D` 选赛道，`↑/↓` / `W/S` / `Tab` 轮换五车（解锁隐藏车后为六车），`1–6` 直选赛道卡，`Enter/Space` 发车，`O` 设置，`R` 重掷工坊。
 - 驾驶：`W/S` 油门/刹车，`A/D` 或方向键转向，`Shift` 氮气，`Space` 手刹，`R` 复位，`1–5` 换车，`Esc` 暂停/设置。
+- 首页顶部：`Gallery 图鉴 · 22`、`联机对战`、`设置 · O`；`G` 打开 Gallery。
 - 设置：主音量、天气、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑 0–3 名及按车策略、AI 极速增幅 0%–10%、道具模式、隐藏车辆解锁、返回大厅、退出；存档写入 `user://apex_profile.cfg`。
 
 ## 自检

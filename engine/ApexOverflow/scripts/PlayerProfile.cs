@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace ApexOverflowNative;
 
@@ -51,6 +52,9 @@ public static class PlayerProfile
     public static int SelectedMusicTrack { get; private set; }
     public static bool ItemModeEnabled { get; private set; }
     public static bool HiddenVehicleUnlocked { get; private set; }
+    public static bool MultiplayerLiteRendering { get; private set; } = true;
+    private static string[] _selectedGarageVehicleIds = (string[])GameData.DefaultGarageIds.Clone();
+    public static string[] SelectedGarageVehicleIds => (string[])_selectedGarageVehicleIds.Clone();
     public const float AiSpeedBoostMin = 0.00f;
     public const float AiSpeedBoostMax = 0.10f;
     public static float AiSpeedBoost { get; private set; } = AiSpeedBoostMax;
@@ -77,6 +81,11 @@ public static class PlayerProfile
             0, Math.Max(0, GameMusic.Tracks.Length - 1));
         ItemModeEnabled = ReadBool(cfg, SettingsSection, "item_mode_enabled", false);
         HiddenVehicleUnlocked = ReadBool(cfg, SettingsSection, "hidden_vehicle_unlocked", false);
+        MultiplayerLiteRendering = ReadBool(cfg, SettingsSection, "multiplayer_lite_rendering", true);
+        string garageIds = ReadString(cfg, SettingsSection, "garage_vehicle_ids", "");
+        _selectedGarageVehicleIds = SanitizeGarageIds(
+            garageIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            HiddenVehicleUnlocked);
         AiSpeedBoost = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "ai_speed_boost", AiSpeedBoostMax),
             AiSpeedBoostMin, AiSpeedBoostMax);
         AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
@@ -163,7 +172,49 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         HiddenVehicleUnlocked = unlocked;
+        _selectedGarageVehicleIds = SanitizeGarageIds(_selectedGarageVehicleIds, HiddenVehicleUnlocked);
         Save();
+    }
+
+    public static void SetMultiplayerLiteRendering(bool enabled)
+    {
+        EnsureLoaded();
+        MultiplayerLiteRendering = enabled;
+        Save();
+    }
+
+    public static void SetGarageVehicles(IEnumerable<string> ids)
+    {
+        EnsureLoaded();
+        _selectedGarageVehicleIds = SanitizeGarageIds(ids ?? Array.Empty<string>(), HiddenVehicleUnlocked);
+        Save();
+    }
+
+    /// <summary>
+    /// 将指定车辆放入首页六车编组的某个槽位；若该车已在另一个槽位，则两个槽位互换。
+    /// 未解锁的隐藏车辆会被拒绝，六车编组始终保持满员。
+    /// </summary>
+    public static bool SetGarageSlot(int slot, string vehicleId)
+    {
+        EnsureLoaded();
+        if (slot < 0 || slot >= GameData.GarageSlotCount || string.IsNullOrWhiteSpace(vehicleId)) return false;
+        VehicleDef? def = GameData.AllVehicles.FirstOrDefault(v =>
+            string.Equals(v.Id, vehicleId, StringComparison.OrdinalIgnoreCase));
+        if (def == null || (GameData.IsHiddenVehicle(def.Id) && !HiddenVehicleUnlocked)) return false;
+        var list = new List<string>(_selectedGarageVehicleIds);
+        int existing = list.FindIndex(id => string.Equals(id, def.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing == slot) return true;
+        if (existing >= 0)
+        {
+            (list[existing], list[slot]) = (list[slot], list[existing]);
+        }
+        else
+        {
+            list[slot] = def.Id;
+        }
+        _selectedGarageVehicleIds = SanitizeGarageIds(list, HiddenVehicleUnlocked);
+        Save();
+        return true;
     }
 
     public static void SetAiSpeedBoost(float bonus)
@@ -306,6 +357,8 @@ public static class PlayerProfile
         int previousMusicTrack = SelectedMusicTrack;
         bool previousItemMode = ItemModeEnabled;
         bool previousHiddenUnlocked = HiddenVehicleUnlocked;
+        bool previousMultiplayerLite = MultiplayerLiteRendering;
+        string[] previousGarageIds = SelectedGarageVehicleIds;
         float previousAiSpeedBoost = AiSpeedBoost;
         int previousAiCount = AiCompanionCount;
         var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
@@ -334,6 +387,8 @@ public static class PlayerProfile
             SetAiSpeedBoost(-0.05f);
             Check(Mathf.Abs(AiSpeedBoost - 0.00f) < 1e-4f, "clamp-ai-speed-boost-min");
             Check(!HiddenVehicleUnlocked, "default-hidden-vehicle-locked");
+            Check(MultiplayerLiteRendering, "default-multiplayer-lite-on");
+            Check(SelectedGarageVehicleIds.SequenceEqual(GameData.DefaultGarageIds), "default-garage-six");
             Check(CompletedTrackCount == 0, "default-records-empty");
 
             SetMasterVolume(0.42f);
@@ -344,6 +399,17 @@ public static class PlayerProfile
             SetSelectedMusicTrack(GameMusic.Tracks.Length - 1);
             SetAiSpeedBoost(0.07f);
             SetHiddenVehicleUnlocked(true);
+            SetMultiplayerLiteRendering(false);
+            var customGarage = new[]
+            {
+                "porsche-911-gt3", "lamborghini-aventador-svj", "bmw-m4-cs",
+                "aston-martin-valkyrie", "amg-gt-black", "nissan-gtr-r35",
+            };
+            SetGarageVehicles(customGarage);
+            Check(SelectedGarageVehicleIds.SequenceEqual(customGarage), "garage-six-custom");
+            Check(SetGarageSlot(0, "mclaren-p1"), "garage-hidden-slot");
+            Check(SelectedGarageVehicleIds[0] == "mclaren-p1" && SelectedGarageVehicleIds.Length == 6,
+                "garage-hidden-replaces-slot");
 
             var lap = new TrackDef { Id = "probe-lap", Mode = "lap", Layout = "harmonics" };
             RunRecordResult r1 = RecordRun(lap, 100.5f, false, 5000, 5.0f, 200f, "apex-gt", "Apex GT");
@@ -408,6 +474,9 @@ public static class PlayerProfile
             Check(SelectedMusicTrack == GameMusic.Tracks.Length - 1, "reload-music-track");
             Check(Mathf.Abs(AiSpeedBoost - 0.07f) < 1e-3f, "reload-ai-speed-boost");
             Check(HiddenVehicleUnlocked, "reload-hidden-vehicle-unlocked");
+            Check(!MultiplayerLiteRendering, "reload-multiplayer-lite-off");
+            Check(SelectedGarageVehicleIds.Length == 6 && SelectedGarageVehicleIds[0] == "mclaren-p1",
+                "reload-garage-six");
             TrackRecord? lapRec = GetRecord("probe-lap");
             Check(lapRec != null && lapRec.CompletedRuns == 3 && Mathf.Abs(lapRec.BestTimeSeconds - 98.25f) < 1e-3f
                   && lapRec.BestScore == 5200 && Mathf.Abs(lapRec.TopSpeedKph - 220f) < 1e-3f
@@ -442,6 +511,8 @@ public static class PlayerProfile
             SelectedMusicTrack = previousMusicTrack;
             ItemModeEnabled = previousItemMode;
             HiddenVehicleUnlocked = previousHiddenUnlocked;
+            MultiplayerLiteRendering = previousMultiplayerLite;
+            _selectedGarageVehicleIds = SanitizeGarageIds(previousGarageIds, HiddenVehicleUnlocked);
             AiSpeedBoost = previousAiSpeedBoost;
             AiCompanionCount = previousAiCount;
             AiStrategies.Clear();
@@ -469,6 +540,8 @@ public static class PlayerProfile
         SelectedMusicTrack = 0;
         ItemModeEnabled = false;
         HiddenVehicleUnlocked = false;
+        MultiplayerLiteRendering = true;
+        _selectedGarageVehicleIds = (string[])GameData.DefaultGarageIds.Clone();
         AiSpeedBoost = AiSpeedBoostMax;
         AiCompanionCount = 1;
         AiStrategies.Clear();
@@ -525,6 +598,8 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "music_track_index", SelectedMusicTrack);
         cfg.SetValue(SettingsSection, "item_mode_enabled", ItemModeEnabled);
         cfg.SetValue(SettingsSection, "hidden_vehicle_unlocked", HiddenVehicleUnlocked);
+        cfg.SetValue(SettingsSection, "multiplayer_lite_rendering", MultiplayerLiteRendering);
+        cfg.SetValue(SettingsSection, "garage_vehicle_ids", string.Join(",", _selectedGarageVehicleIds));
         cfg.SetValue(SettingsSection, "ai_speed_boost", AiSpeedBoost);
         cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
         foreach (KeyValuePair<string, string> kv in AiStrategies)
@@ -547,6 +622,14 @@ public static class PlayerProfile
     }
 
     private static string RecordSection(string trackId) => "record_" + trackId;
+
+    private static string[] SanitizeGarageIds(IEnumerable<string>? ids, bool hiddenUnlocked)
+    {
+        VehicleDef[] resolved = GameData.GarageVehicles(ids, hiddenUnlocked);
+        var result = new string[resolved.Length];
+        for (int i = 0; i < resolved.Length; i++) result[i] = resolved[i].Id;
+        return result;
+    }
 
     private static float ReadFloat(ConfigFile cfg, string section, string key, float fallback)
     {

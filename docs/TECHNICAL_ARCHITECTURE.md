@@ -295,7 +295,9 @@ v22 导出版自检结果：
 | `camaro-ls` | Camaro LS-DC | 627,042 |
 | `mclaren-p1` | McLaren P1 900HP（隐藏车辆；231,449 面；`ModelYawRad = π` 修正车头朝前） | 231,449 |
 
-默认五车合计 3,699,693 三角面，六车合计 3,931,142 三角面。`ModelYawRad`、归一化与材质配置修复了 C7/Camaro/P1 的朝向和观感；自检 `STEER_MAP cars=6` 验证 A 左转、D 右转；P1 标定极速 `TopSpeed = 92 m/s = 331.2 km/h`，氮气/飞坡/加速路块期间可短时超过标定值。视觉层负责四轮转动/前轮转向、车身侧倾、刹车灯与涂装材质；车体碰撞尺寸与物理参数由 `GameData.VehicleDef` 独立定义。
+上述 6 款为项目最初的核心车型；v23 Gallery 扩展后总目录共 22 款（21 款可见 + 隐藏 McLaren P1），新增 720S、Veneno、Agera、Zonda C12、SLR McLaren、Corvette C8、Vulcan、RX-7、R8 与 M3 E46 等 16 款 Gallery 高模车，并支持首页 6 槽自由编组。`ModelYawRad`、归一化与材质配置修复了各车朝向和观感；所有车辆运行期加载全精度 GLB，由 `VehicleVisual` 统一完成朝向、落地、材质与渲染；`GameData.VehicleDef` 独立定义车体碰撞尺寸与物理参数。
+
+**Gallery 与高模缩略图。** `GalleryDesign.cs` 在大厅顶部提供独立 `Gallery 图鉴 · 22` 入口（不再放在设置内）。卡片与 6 槽编组使用 `assets/ui/gallery_thumbs/<vehicle-id>.png` 的真实 GLB 离屏渲染图（640×360、透明背景、MSAA 4×、聚光布光与接触阴影），由 `--generate-gallery-thumbs` 统一生成；仅在缩略图缺失时才退回程序化线稿。`VehicleModel.cs` 的 GLB 模板缓存按 LRU 限制为 3 套，并在展示模式下隐藏模型自带的展示底座材质。
 
 ### 5.7 天空、天气与道路材质
 
@@ -333,7 +335,7 @@ v22 导出版自检结果：
 
 ### 5.9 首页、设置与个人记录
 
-- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏、缩小字号、右侧车库列表（默认 5 行，隐藏车辆解锁后 6 行）与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。
+- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏（含独立 `Gallery 图鉴 · 22`、`联机对战`、`设置 · O`）、缩小字号、右侧 6 槽可编辑车库列表与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。Gallery 负责在 22 款目录与首页 6 槽之间替换/对调编组并持久化。
 - **设置：** `GameRoot` 设置面板提供总音量、背景音乐独立音量、天气预设、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑 0–3 名、按车辆映射陪跑策略、AI 极速增幅 0%–10%、道具模式、隐藏车辆解锁、返回大厅、退出游戏；选项型控件采用滚轮/翻页卡片降低误触和生硬感，修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
 - **个人记录：** `PlayerProfile.cs` 写入 `user://apex_profile.cfg`：
   - 官方图按赛道 ID 记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；

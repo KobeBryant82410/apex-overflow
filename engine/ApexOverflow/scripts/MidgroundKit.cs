@@ -889,10 +889,10 @@ public static class MidgroundKit
             Material material = ResolveDuneMaterial();
             bool endless = _def.IsEndless;
             float latStart = 14f;
-            float latEnd = endless ? 44f : 95f;
-            int columns = endless ? 13 : 21;
-            float alongStep = endless ? 5f : 4f;
-            float chunkLength = endless ? 700f : 820f;
+            float latEnd = 95f;
+            int columns = 21;
+            float alongStep = 4f;
+            float chunkLength = 820f;
             int chunkCount = Mathf.Max(1, Mathf.CeilToInt((zoneS1 - zoneS0) / chunkLength));
             Color sandTint = new("#e8ad83");
             Color brightSand = new("#ffd4a8");
@@ -926,7 +926,7 @@ public static class MidgroundKit
                             y += (zoneEdge || col == 0 || col == columns - 1) ? -0.12f : 0.12f;
                             int vi = ring * columns + col;
                             verts[vi] = new Vector3(pos.X, y, pos.Z);
-                            float crest = Mathf.Clamp(bandH / (endless ? 7f : 11f), 0f, 1f);
+                            float crest = Mathf.Clamp(bandH / 11f, 0f, 1f);
                             colors[vi] = sandTint
                                 .Lerp(st.RockColor, 0.20f + (1f - crest) * 0.26f)
                                 .Lerp(brightSand, crest * 0.34f)
@@ -1014,7 +1014,7 @@ public static class MidgroundKit
             RouteSample smp = _route.Samples[idx];
             pos = smp.Pos + smp.Right * side * (_route.HalfWidth + lat);
             pos.Y = smp.Pos.Y;
-            bool flat = _def.IsEndless;
+            bool flat = st.Theme == TrackTheme.City;
 
             float baseY;
             if (flat || lat <= 96f)
@@ -1024,7 +1024,7 @@ public static class MidgroundKit
                     : FallbackTerrainRise(_route, idx, pos, lat, flat, st);
                 baseY = pos.Y - 0.06f + rise;
             }
-            else if (theme == TrackTheme.Dune)
+            else if (theme == TrackTheme.Dune && !_def.IsEndless)
             {
                 baseY = -7.5f + DuneOuterHillHeight(rawS, side, lat, pos);
             }
@@ -1152,7 +1152,6 @@ public static class MidgroundKit
             if (spec.Spacing <= 0.1f || s1 - s0 < 10f) return;
             float latMin = spec.LatMin;
             float latMax = spec.LatMax;
-            if (_def.IsEndless) latMax = Mathf.Min(latMax, 44f);
             if (_def.IsEndless && theme == TrackTheme.City) latMax = Mathf.Min(latMax, 11.6f);
             if (latMax <= latMin + 0.5f) return;
 
@@ -1181,15 +1180,16 @@ public static class MidgroundKit
                 _def.Seed + zone * 97 + (int)theme * 31 + layerIndex * 131 + spec.Id.Length * 17 + spec.AssetPath.Length * 7);
             float grovePhase = (float)rng.NextDouble() * Tau;
             float spacingScale = RenderQuality.MidgroundSpacingScale;
+            float densityRelief = RenderQuality.MidgroundDensityRelief;
             if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
             {
                 // 山林主题结构性补密：山脊林带用原始间距铺满轮廓，近中景杉/松与灌木适度加密，
                 // 避免旧版全局 2.4 倍间距把第一张图与赤杉的中景抽空。
-                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) spacingScale = Mathf.Min(spacingScale, 1.0f);
+                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) spacingScale = Mathf.Min(spacingScale, 1.0f * densityRelief);
                 else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("pine", StringComparison.Ordinal)
                          || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
-                    spacingScale = Mathf.Min(spacingScale, 1.15f);
-                else spacingScale = Mathf.Min(spacingScale, 1.85f);
+                    spacingScale = Mathf.Min(spacingScale, 1.15f * densityRelief);
+                else spacingScale = Mathf.Min(spacingScale, 1.85f * densityRelief);
             }
             for (int side = -1; side <= 1; side += 2)
             {
@@ -1234,12 +1234,6 @@ public static class MidgroundKit
             if (spec.ClusterSpacing <= 1f || s1 - s0 < 20f) return;
             float latMin = spec.LatMin;
             float latMax = spec.LatMax;
-            if (_def.IsEndless)
-            {
-                if (spec.Id.Contains("mesa", StringComparison.Ordinal)) return;
-                latMin = Mathf.Min(latMin, 27f);
-                latMax = Mathf.Min(latMax, 44f);
-            }
             if (latMax - latMin < Mathf.Max(3f, spec.Radius * 0.55f)) return;
 
             KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight);
@@ -1257,7 +1251,8 @@ public static class MidgroundKit
                 _def.Seed + zone * 113 + (int)theme * 37 + clusterIndex * 173 + spec.Id.Length * 19 + 907);
             float phase = (float)rng.NextDouble() * Tau;
             float usableHalfLat = Mathf.Max(0f, (latMax - latMin) * 0.34f);
-            float clusterSpacing = spec.ClusterSpacing * RenderQuality.MidgroundSpacingScale * 0.85f;
+            float clusterSpacing = spec.ClusterSpacing * RenderQuality.MidgroundSpacingScale *
+                                   RenderQuality.MidgroundDensityRelief * 0.85f;
             for (int side = -1; side <= 1; side += 2)
             {
                 float s = s0 + clusterSpacing * (0.12f + 0.68f * (float)rng.NextDouble());
@@ -1318,17 +1313,14 @@ public static class MidgroundKit
                 _stats.RouteRejected++;
                 return false;
             }
-            if (!_def.IsEndless && theme == TrackTheme.Dune && lat > 96f &&
+            if (_def.IsEndless && theme == TrackTheme.Dune && lat > 96f &&
                 _proximity.Distance(pos) < _route.HalfWidth + 38f) return false;
-            if (!_def.IsEndless)
-            {
-                float distanceToStart = _route.Closed ? Mathf.Min(wrapped, _route.Length - wrapped) : wrapped;
-                float distanceToEnd = _route.Length - wrapped;
-                if (distanceToStart < 18f && lat < 24f) return false;
-                if (_route.Closed && distanceToEnd < 18f && lat < 24f) return false;
-                if (wrapped > 16f && wrapped < 132f && lat < 18f) return false;
-                if (!_route.Closed && distanceToEnd < 18f && lat < 18f) return false;
-            }
+            float distanceToStart = _route.Closed ? Mathf.Min(wrapped, _route.Length - wrapped) : wrapped;
+            float distanceToEnd = _route.Length - wrapped;
+            if (distanceToStart < 18f && lat < 24f) return false;
+            if (_route.Closed && distanceToEnd < 18f && lat < 24f) return false;
+            if (wrapped > 16f && wrapped < 132f && lat < 18f) return false;
+            if (!_route.Closed && distanceToEnd < 18f && lat < 18f) return false;
 
             ThemeStyle st = _styleAt(wrapped);
             float centerY = SurfaceYCore(theme, rawS, side, lat, terrainS0, terrainS1, st, out _, out _);

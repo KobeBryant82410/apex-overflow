@@ -49,9 +49,9 @@ public sealed record AiTrackTuning(
                 0.014f, 1.05f, 0.05f, 0.86f, 1.08f, 1.04f, 1.04f, 1.08f, 1.18f, 1.16f, 1.02f,
                 "宽街精准 · 快变线超车"),
             ["endless-horizon"] = new(
-                "endless-horizon", "云湾 · 无尽九章",
-                0.010f, 1.03f, 0.03f, 0.90f, 1.12f, 1.08f, 1.08f, 1.03f, 1.10f, 1.08f, 0.96f,
-                "九段耐力 · 稳定追近与节奏"),
+                "endless-horizon", "四象 · 无尽全地形",
+                0.016f, 1.06f, 0.05f, 0.98f, 1.15f, 1.14f, 1.10f, 1.06f, 1.12f, 1.08f, 1.00f,
+                "全地形切换 · 氮气窗口与抓地节奏自适应"),
         };
 
     public static readonly string[] OfficialTrackIds =

@@ -111,8 +111,8 @@ public sealed partial class GameRoot : Node3D
         _networkEntryButton = new Button
         {
             Name = "NetworkEntryButton",
-            Position = new Vector2(1272f, 24f),
-            Size = new Vector2(144f, 38f),
+            Position = new Vector2(1274f, 24f),
+            Size = new Vector2(142f, 38f),
             Text = "联机对战",
         };
         StyleQuietLobbyButton(_networkEntryButton, 12);

@@ -248,6 +248,8 @@ public static class CrowdSystem
         int seatSeed,
         float visibilityRange)
     {
+        int densityColumns = Mathf.Max(2, Mathf.FloorToInt(columns * RenderQuality.CrowdDensityScale));
+        columns = Mathf.Min(columns, densityColumns);
         Color trim = TrimFor(style.Theme);
         for (int side = -1; side <= 1; side += 2)
         {
@@ -401,7 +403,7 @@ public static class CrowdSystem
         float noise = Mathf.Sin(p.X * 0.013f + p.Z * 0.007f) * 0.52f
                       + Mathf.Sin(p.Z * 0.021f - p.X * 0.004f) * 0.31f
                       + Mathf.Sin((p.X + p.Z) * 0.043f) * 0.17f;
-        bool flat = route.Def.Theme == TrackTheme.City || route.Def.IsEndless;
+        bool flat = style.Theme == TrackTheme.City;
         float rollAmp = flat ? 0.32f : 1.85f * style.TerrainDetail;
         float rise = drop * ease + envelope2 * noise * rollAmp;
         if (style.Theme == TrackTheme.Dune)

@@ -60,8 +60,12 @@ public sealed class TrackRoute
         Closed = def.Mode != "endless" && def.Layout != "redwood";
         if (def.IsEndless)
         {
-            ZoneThemes = new TrackTheme[RaceRules.EndlessChapterCount];
-            Array.Fill(ZoneThemes, TrackTheme.City);
+            // 无尽地平线由 GameData 统一编排四象九章的地形序列；路线几何、地形、中远景
+            // 与门架都以这一份 ZoneThemes 为唯一真源，不能在别处再假定全图都是城市。
+            TrackTheme[] sequence = GameData.EndlessZoneSequence(def.Seed);
+            ZoneThemes = new TrackTheme[Mathf.Max(1, Mathf.Min(RaceRules.EndlessChapterCount, sequence.Length))];
+            for (int i = 0; i < ZoneThemes.Length; i++)
+                ZoneThemes[i] = sequence[i] == TrackTheme.Endless ? TrackTheme.Alpine : sequence[i];
         }
         else
         {
@@ -585,24 +589,19 @@ public sealed class TrackRoute
     }
 
     /// <summary>
-    /// 无尽云湾：九个约 4.7km 的连续城市片区沿一条舒展的弧线向前展开。每章采用不同平面母题
-    /// （滨水回环、大道 S 弯、阶梯滨廊、老城双回头等），但全部保持写实城市道路曲率与连续坡度。
-    /// 章节视觉身份由 RaceWorld 的九章构建器提供，路线只负责给每章稳定、互不重叠的空间容器。
+    /// 四象九章：九个约 4.7km 的连续地形分区沿一条舒展的弧线向前展开。每章按 ZoneThemes
+    /// 使用雪峰、红木、赤漠或云湾的不同平面母题（滨水回环、大道 S 弯、阶梯滨廊、双回头等），
+    /// 保持连续坡度且避免相邻章节自交。
     /// </summary>
     private List<Vector2> BuildEndlessHorizon(int seed)
     {
-        const int zoneCount = 9;
+        int zoneCount = ZoneThemes.Length;
         const float zoneTarget = 3000f;
         const float turnRadius = 300f;
         const float startHeading = -90f;
         const float endHeading = 90f;
-        const float headingStep = (endHeading - startHeading) / (zoneCount - 1);
-        const float arcLen = headingStep * MathF.PI / 180f * turnRadius;
-        TrackTheme[] shapeThemes =
-        {
-            TrackTheme.Alpine, TrackTheme.Dune, TrackTheme.Redwood, TrackTheme.City, TrackTheme.City,
-            TrackTheme.Alpine, TrackTheme.Dune, TrackTheme.Redwood, TrackTheme.City,
-        };
+        float headingStep = zoneCount > 1 ? (endHeading - startHeading) / (zoneCount - 1) : 0f;
+        float arcLen = headingStep * MathF.PI / 180f * turnRadius;
 
         var rng = new Random(unchecked(seed * 397 ^ 0x51ED270B));
         float phase = (float)rng.NextDouble() * Tau;
@@ -619,7 +618,7 @@ public sealed class TrackRoute
         for (int i = 0; i < zoneCount; i++)
         {
             sk.Key(baseHeight[i]);
-            TrackTheme theme = shapeThemes[i];
+            TrackTheme theme = ZoneThemes[i];
             int occ = occurrences[(int)theme]++;
             string kind;
             if (i == 0)

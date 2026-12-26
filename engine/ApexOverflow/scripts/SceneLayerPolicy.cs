@@ -30,14 +30,16 @@ public static class SceneLayerPolicy
     public const float MidForwardCoverage = 0.48f;
     public const float FarForwardCoverage = 0.62f;
 
+    private static float DensityVisibilityScale => RenderQuality.IsMultiplayerLite ? 0.86f : 1f;
+
     public static float MidgroundVisibility(float authoredDistance)
-        => Mathf.Clamp(authoredDistance * 0.90f, 320f, 1000f);
+        => Mathf.Clamp(authoredDistance * 0.90f * DensityVisibilityScale, 320f, 1000f);
 
     public static float MidgroundFade(float visibility)
         => Mathf.Clamp(visibility * 0.15f, 52f, 150f);
 
     public static float ActorVisibility(float authoredDistance)
-        => Mathf.Clamp(authoredDistance * 0.78f, 300f, 820f);
+        => Mathf.Clamp(authoredDistance * 0.78f * DensityVisibilityScale, 300f, 820f);
 
     public static float ActorFade(float visibility)
         => Mathf.Clamp(visibility * 0.15f, 36f, 120f);

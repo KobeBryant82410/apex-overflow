@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -161,6 +162,23 @@ public sealed partial class GameRoot
 
     private void QaCheckLobbyLayout()
     {
+        Button? galleryEntry = _lobbyUi.FindChild("GalleryEntryButton", true, false) as Button;
+        Button? networkEntry = _lobbyUi.FindChild("NetworkEntryButton", true, false) as Button;
+        Button? settingsEntry = _lobbyUi.FindChild("SettingsEntryButton", true, false) as Button;
+        bool topEntriesPresent = galleryEntry != null && networkEntry != null && settingsEntry != null;
+        QaCheck(topEntriesPresent, "top-navigation-has-gallery-network-settings");
+        if (topEntriesPresent)
+        {
+            Rect2 g = galleryEntry!.GetGlobalRect();
+            Rect2 n = networkEntry!.GetGlobalRect();
+            Rect2 s = settingsEntry!.GetGlobalRect();
+            bool clear = !g.Intersects(n) && !n.Intersects(s) && !g.Intersects(s);
+            bool inDock = g.Position.Y >= 12f && g.End.Y <= 75f && s.End.X <= 1580f && n.End.Y <= 75f;
+            QaCheck(clear && inDock && g.End.X <= 1266f && n.Position.X >= 1270f,
+                "top-navigation-gallery-independent-and-clear",
+                $"gallery=({g.Position.X:0},{g.Position.Y:0} {g.Size.X:0}x{g.Size.Y:0}) " +
+                $"network=({n.Position.X:0},{n.Position.Y:0} {n.Size.X:0}x{n.Size.Y:0})");
+        }
         var rects = new List<Rect2>();
         int trackCount = QaTrackCardCount;
         for (int i = 0; i < trackCount; i++)
@@ -276,14 +294,66 @@ public sealed partial class GameRoot
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby, "boot-into-lobby", $"screen={_screen}");
         QaCheck(_lobbyUi.Visible && _lobbyRoot != null && !_hud.Visible, "lobby-visible");
-        QaCheck(GameData.Tracks.Length == 6 && GameData.Vehicles.Length == 5, "catalog-counts",
-            $"tracks={GameData.Tracks.Length} vehicles={GameData.Vehicles.Length}");
-        QaCheck(QaTrackCardCount == GameData.Tracks.Length && QaVehicleCardCount == GameData.Vehicles.Length, "ui-card-counts",
+        QaCheck(GameData.Tracks.Length == 6 && GameData.Vehicles.Length == 21
+                && GameData.AllVehicles.Length == 22 && GameData.DefaultGarageIds.Length == 6
+                && GameData.GarageSlotCount == 6, "catalog-counts",
+            $"tracks={GameData.Tracks.Length} vehicles={GameData.Vehicles.Length} all={GameData.AllVehicles.Length}");
+        QaCheck(QaTrackCardCount == GameData.Tracks.Length && QaVehicleCardCount == 6, "ui-card-counts",
             $"trackCards={QaTrackCardCount}(design={_dTrackButtons.Count}/legacy={_trackCards.Count}) " +
             $"vehicleCards={QaVehicleCardCount}(design={_dVehicleButtons.Count}/legacy={_vehicleCards.Count})");
         QaCheckLobbyLayout();
         await QaWaitFrames(3);
         QaCapture("01-lobby-initial");
+
+        // ---- 汽车 Gallery：全目录 12 款、首页固定 6 槽、锁定隐藏车保护、替换后首页即时联动 ----
+        await QaPressKey(Key.G);
+        await QaWaitFrames(2);
+        QaCheck(_galleryOpen && _galleryScrim != null && _galleryScrim.Visible, "gallery-open-hotkey-g");
+        QaCheck(_galleryVehicleButtons.Count == GameData.AllVehicles.Length
+                && _gallerySlotButtons.Count == GallerySlotCount,
+            "gallery-full-catalog-and-six-slots",
+            $"cars={_galleryVehicleButtons.Count} slots={_gallerySlotButtons.Count}");
+        QaCheck(_galleryScroll != null && _galleryListHost != null
+                && _galleryListHost.CustomMinimumSize.Y > _galleryScroll.Size.Y + 100f,
+            "gallery-catalog-scrollable",
+            $"content={_galleryListHost?.CustomMinimumSize.Y ?? 0:0} viewport={_galleryScroll?.Size.Y ?? 0:0}");
+        if (_galleryScroll != null)
+        {
+            _galleryScroll.ScrollVertical = 360;
+            await QaWaitFrames(1);
+            QaCheck(_galleryScroll.ScrollVertical > 100, "gallery-mouse-scroll-range", $"{_galleryScroll.ScrollVertical}");
+            _galleryScroll.ScrollVertical = 0;
+        }
+        VehicleDef[] galleryDefaultDeck = HomeGarageDeck();
+        bool defaultGarageOk = galleryDefaultDeck.Length == 6;
+        for (int i = 0; i < galleryDefaultDeck.Length; i++)
+        {
+            if (galleryDefaultDeck[i].Id != GameData.DefaultGarageIds[i]) defaultGarageOk = false;
+        }
+        QaCheck(defaultGarageOk && galleryDefaultDeck.All(v => v.Id != GameData.HiddenVehicle.Id),
+            "gallery-default-six-excludes-hidden", string.Join(",", galleryDefaultDeck.Select(v => v.Id)));
+        QaCheck(!AssignGalleryVehicleToSlot(GameData.HiddenVehicle.Id, 5)
+                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
+            "gallery-locked-hidden-rejected");
+        QaCapture("01a-auto-gallery");
+        SelectGallerySlot(5);
+        await QaWaitFrames(1);
+        QaCheck(AssignGalleryVehicleToSlot("lamborghini-aventador-svj", 5)
+                && HomeGarageDeck()[5].Id == "lamborghini-aventador-svj"
+                && QaVehicleCardCount == 6,
+            "gallery-replace-slot-syncs-lobby", HomeGarageDeck()[5].Id);
+        QaCheck(_selectedVehicle.Id == "lamborghini-aventador-svj" && QaVehicleNameText == _selectedVehicle.Name,
+            "gallery-selection-updates-showcase", $"{_selectedVehicle.Id}/{QaVehicleNameText}");
+        QaCapture("01a-auto-gallery-edited");
+        ResetGalleryGarage();
+        await QaWaitFrames(1);
+        QaCheck(HomeGarageDeck().Select(v => v.Id).SequenceEqual(GameData.DefaultGarageIds)
+                && _selectedVehicle.Id == GameData.DefaultGarageIds[0]
+                && QaVehicleCardCount == 6,
+            "gallery-reset-restores-six-defaults", string.Join(",", HomeGarageDeck().Select(v => v.Id)));
+        await QaPressKey(Key.Escape);
+        await QaWaitFrames(1);
+        QaCheck(!_galleryOpen && _galleryScrim != null && !_galleryScrim.Visible, "gallery-close-esc");
 
         // ---- 六张赛道卡逐个切换，检查大厅标题/说明/标签同步 ----
         for (int i = 0; i < GameData.Tracks.Length; i++)
@@ -345,12 +415,13 @@ public sealed partial class GameRoot
         await QaWaitFrames(3);
         QaCapture("02-lobby-workshop");
 
-        // ---- 四台载具切换 ----
-        for (int i = 0; i < GameData.Vehicles.Length; i++)
+        // ---- 首页六车编组逐个切换 ----
+        VehicleDef[] lobbyDeck = HomeGarageDeck();
+        for (int i = 0; i < lobbyDeck.Length; i++)
         {
             SelectVehicle(i);
             await QaWaitFrames(1);
-            QaCheck(_selectedVehicle.Id == GameData.Vehicles[i].Id && QaVehicleNameText == GameData.Vehicles[i].Name,
+            QaCheck(_selectedVehicle.Id == lobbyDeck[i].Id && QaVehicleNameText == lobbyDeck[i].Name,
                 $"select-vehicle-{i + 1}-{_selectedVehicle.Id}", QaVehicleNameText);
         }
         SelectVehicle(0);
@@ -360,24 +431,31 @@ public sealed partial class GameRoot
         await QaPressKey(Key.O);
         await QaWaitFrames(2);
         QaCheck(_settingsOpen && _settingsScrim.Visible, "settings-open-hotkey-o");
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length,
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
             "hidden-vehicle-default-locked", $"cards={QaVehicleCardCount}");
         OnHiddenVehicleUnlockChanged(true);
         await QaWaitFrames(2);
-        QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.AllVehicles.Length,
-            "hidden-vehicle-unlock-shows-sixth", $"cards={QaVehicleCardCount}");
+        QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
+            "hidden-vehicle-unlock-keeps-six-home-cars", $"cards={QaVehicleCardCount}");
         QaCheckLobbyLayout();
-        SelectVehicle(GameData.Vehicles.Length);
+        QaCheck(AssignGalleryVehicleToSlot(GameData.HiddenVehicle.Id, 5)
+                && HomeGarageDeck()[5].Id == GameData.HiddenVehicle.Id,
+            "hidden-vehicle-selectable-via-gallery", HomeGarageDeck()[5].Id);
         await QaWaitFrames(3);
         QaCheck(_selectedVehicle.Id == GameData.HiddenVehicle.Id && QaVehicleNameText == GameData.HiddenVehicle.Name
                 && _selectedVehicle.PowerHp >= 900f,
             "hidden-vehicle-selectable-and-900hp", $"{_selectedVehicle.Id}/{_selectedVehicle.PowerHp:0}");
         QaCapture("01b-hidden-vehicle-unlocked");
+        ResetGalleryGarage();
+        await QaWaitFrames(1);
         OnHiddenVehicleUnlockChanged(false);
         await QaWaitFrames(2);
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length
-                && _selectedVehicle.Id != GameData.HiddenVehicle.Id,
-            "hidden-vehicle-relock-restores-five", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+                && _selectedVehicle.Id != GameData.HiddenVehicle.Id
+                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
+            "hidden-vehicle-relock-restores-six", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
         QaCheck(Mathf.Abs((float)_volumeSlider.Value - Mathf.Round(PlayerProfile.MasterVolume * 100f)) < 0.5f, "settings-slider-initial-sync",
             $"slider={_volumeSlider.Value} profile={PlayerProfile.MasterVolume:0.00}");
         QaCheck(Mathf.Abs((float)_musicVolumeSlider.Value - Mathf.Round(PlayerProfile.MusicVolume * 100f)) < 0.5f,
@@ -402,6 +480,17 @@ public sealed partial class GameRoot
             $"profile={PlayerProfile.SteerSensitivity:0.00} live={_steerSensitivity:0.00} label={_lblSensitivityValue.Text}");
         QaCheck(Mathf.Abs((float)_aiSpeedSlider.MinValue - 0f) < 0.01f && Mathf.Abs((float)_aiSpeedSlider.MaxValue - 10f) < 0.01f,
             "settings-ai-speed-range-0-10", $"min={_aiSpeedSlider.MinValue} max={_aiSpeedSlider.MaxValue}");
+        QaCheck(PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite != null
+                && _btnMultiplayerLite.Text == "开 ON",
+            "settings-multiplayer-lite-default-on", _btnMultiplayerLite?.Text ?? "null");
+        ToggleMultiplayerLiteSetting();
+        await QaWaitFrames(1);
+        QaCheck(!PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite.Text == "关 OFF",
+            "settings-multiplayer-lite-toggle-off", _btnMultiplayerLite.Text);
+        ToggleMultiplayerLiteSetting();
+        await QaWaitFrames(1);
+        QaCheck(PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite.Text == "开 ON",
+            "settings-multiplayer-lite-toggle-on", _btnMultiplayerLite.Text);
         _aiSpeedSlider.Value = 0;
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0f) < 0.001f && _lblAiSpeedValue.Text == "+0%"
@@ -744,13 +833,16 @@ public sealed partial class GameRoot
             "config-music-track-persisted", $"{cfgMusicTrack:0}/{_gameMusic.SelectedTrackIndex}");
         QaCheck(QaConfigNumber("settings", "ai_speed_boost", out float cfgAiBoost) && MathF.Abs(cfgAiBoost - 0.10f) < 0.005f,
             "config-ai-speed-persisted", $"{cfgAiBoost:0.000}");
+        QaCheck(QaConfigBool("settings", "multiplayer_lite_rendering", out bool cfgMultiplayerLite) && cfgMultiplayerLite,
+            "config-multiplayer-lite-persisted", $"{cfgMultiplayerLite}");
     }
 
     private async Task QaRunVerifyProfileAsync()
     {
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby && _lobbyUi.Visible, "verify-boot-lobby");
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length,
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
             "verify-hidden-vehicle-remains-locked", $"cards={QaVehicleCardCount}");
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f, "verify-loaded-volume", $"{PlayerProfile.MasterVolume:0.00}");
         QaCheck(Mathf.Abs(PlayerProfile.MusicVolume - 0.66f) < 0.011f
@@ -764,6 +856,9 @@ public sealed partial class GameRoot
                 && Mathf.Abs((float)_aiSpeedSlider.MinValue - 0f) < 0.01f
                 && Mathf.Abs((float)_aiSpeedSlider.MaxValue - 10f) < 0.01f,
             "verify-loaded-ai-speed-range", $"{PlayerProfile.AiSpeedBoost:0.000} min={_aiSpeedSlider.MinValue} max={_aiSpeedSlider.MaxValue}");
+        QaCheck(PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite != null
+                && _btnMultiplayerLite.Text == "开 ON",
+            "verify-loaded-multiplayer-lite", $"{PlayerProfile.MultiplayerLiteRendering}/{_btnMultiplayerLite?.Text}");
         QaCheck(!PlayerProfile.MusicEnabled && !_gameMusic.Enabled && !_gameMusic.IsPlaying, "verify-loaded-music-off", _gameMusic.StatusSummary);
         QaCheck(PlayerProfile.SelectedMusicTrack == _gameMusic.SelectedTrackIndex
                 && _gameMusic.IsLobbyMode && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex && _gameMusic.IsLooping,

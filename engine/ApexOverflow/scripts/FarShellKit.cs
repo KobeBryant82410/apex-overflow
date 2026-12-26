@@ -106,7 +106,6 @@ public static class FarShellKit
         var placements = new List<Placement>();
         int zoneCount = route.ZoneThemes.Length;
         float block = def.IsEndless ? route.BlockLength : route.Length;
-        bool hasCity = false;
         for (int zone = 0; zone < zoneCount; zone++)
         {
             TrackTheme theme = route.ZoneThemes[zone];
@@ -115,9 +114,9 @@ public static class FarShellKit
             int salt = def.Seed + zone * 977 + (int)theme * 71;
             if (theme == TrackTheme.City)
             {
-                hasCity = true;
                 // 云湾都会外圈用真实高模岛树/冷杉形成远山林带，遮住天际线塔楼之间的远向缺口。
                 PlaceHorizonTreeWall(route, theme, s0, s1, salt ^ 0x3D19, minRouteDist, placements);
+                PlaceHorizonGrid(route, TrackTheme.Redwood, salt ^ 0x2F53, minRouteDist, placements, s0, s1);
             }
             else if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
             {
@@ -125,7 +124,7 @@ public static class FarShellKit
                 PlaceHorizonTreeWall(route, theme, s0, s1, salt ^ 0x4F3A, minRouteDist, placements);
                 if (theme == TrackTheme.Alpine)
                     PlaceAlpineRockOutcrops(route, s0, s1, salt ^ 0x2C71, minRouteDist, placements);
-                PlaceHorizonGrid(route, theme, salt ^ 0x6D2B, minRouteDist, placements);
+                PlaceHorizonGrid(route, theme, salt ^ 0x6D2B, minRouteDist, placements, s0, s1);
             }
             else if (theme == TrackTheme.Dune)
             {
@@ -134,8 +133,6 @@ public static class FarShellKit
             }
             stats.Themes++;
         }
-        if (hasCity)
-            PlaceHorizonGrid(route, TrackTheme.Redwood, def.Seed ^ 0x2F53, minRouteDist, placements);
         if (!def.IsEndless && def.Theme == TrackTheme.Dune)
             PlaceBasinMesas(route, def.Seed ^ 0x5D17, minRouteDist, placements);
         Commit(parent, placements, stats);
@@ -307,13 +304,21 @@ public static class FarShellKit
 
     private static void PlaceHorizonGrid(
         TrackRoute route, TrackTheme theme, int seed,
-        Func<Vector3, float> minRouteDist, List<Placement> output)
+        Func<Vector3, float> minRouteDist, List<Placement> output, float s0 = 0f, float s1 = -1f)
     {
         if (route.Samples.Length == 0) return;
+        int first = 0;
+        int last = route.Samples.Length - 1;
+        if (s1 > s0)
+        {
+            first = Mathf.Clamp(Mathf.FloorToInt(s0 / route.Ds), 0, route.Samples.Length - 1);
+            last = Mathf.Clamp(Mathf.CeilToInt(s1 / route.Ds), 0, route.Samples.Length - 1);
+        }
         float minX = float.MaxValue, maxX = float.MinValue;
         float minZ = float.MaxValue, maxZ = float.MinValue;
-        foreach (RouteSample sample in route.Samples)
+        for (int i = first; i <= last; i++)
         {
+            RouteSample sample = route.Samples[i];
             minX = Mathf.Min(minX, sample.Pos.X);
             maxX = Mathf.Max(maxX, sample.Pos.X);
             minZ = Mathf.Min(minZ, sample.Pos.Z);
@@ -329,9 +334,11 @@ public static class FarShellKit
             if (rng.NextDouble() > 0.70) continue;
             var pos = new Vector3(
                 x + ((float)rng.NextDouble() - 0.5f) * treeSpacing * 0.72f,
-                -7.55f,
+                0f,
                 z + ((float)rng.NextDouble() - 0.5f) * treeSpacing * 0.72f);
             if (minRouteDist(pos) < treeSafety) continue;
+            if (route.Def.IsEndless && !NearRouteDomain(route, pos, s0, s1)) continue;
+            pos.Y = GridGroundY(route, pos);
             float roll = (float)rng.NextDouble();
             FarAssetId assetId;
             float height;
@@ -385,15 +392,60 @@ public static class FarShellKit
             if (rng.NextDouble() > 0.34) continue;
             var pos = new Vector3(
                 x + ((float)rng.NextDouble() - 0.5f) * rockSpacing * 0.65f,
-                -7.72f,
+                0f,
                 z + ((float)rng.NextDouble() - 0.5f) * rockSpacing * 0.65f);
             if (minRouteDist(pos) < rockSafety) continue;
+            if (route.Def.IsEndless && !NearRouteDomain(route, pos, s0, s1)) continue;
+            pos.Y = GridGroundY(route, pos);
             FarAssetId assetId = rng.NextDouble() < 0.68 ? FarAssetId.CliffMesa : FarAssetId.RockFace;
             float height = 34f + (float)rng.NextDouble() * 36f;
             float aspect = 0.98f + (float)rng.NextDouble() * 0.36f;
             AddPlacement(output, assetId, FarShellKind.Rock, TrackTheme.Alpine, pos,
                 (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
         }
+    }
+
+    private static bool NearRouteDomain(TrackRoute route, Vector3 pos, float s0, float s1)
+    {
+        int step = Mathf.Max(1, route.Samples.Length / 900);
+        int best = 0;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < route.Samples.Length; i += step)
+        {
+            float dx = route.Samples[i].Pos.X - pos.X;
+            float dz = route.Samples[i].Pos.Z - pos.Z;
+            float d = dx * dx + dz * dz;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = i;
+            }
+        }
+        float s = route.Samples[best].S;
+        return s >= s0 - 32f && s <= s1 + 32f;
+    }
+
+    private static float GridGroundY(TrackRoute route, Vector3 pos)
+    {
+        int step = Mathf.Max(1, route.Samples.Length / 900);
+        int best = 0;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < route.Samples.Length; i += step)
+        {
+            float dx = route.Samples[i].Pos.X - pos.X;
+            float dz = route.Samples[i].Pos.Z - pos.Z;
+            float d = dx * dx + dz * dz;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = i;
+            }
+        }
+        RouteSample sample = route.Samples[best];
+        float beyond = Mathf.Sqrt(bestD) - route.HalfWidth;
+        float f = Mathf.Clamp((beyond - 3.2f) / 92.8f, 0f, 1f);
+        float ease = f * f * (3f - 2f * f);
+        return sample.Pos.Y - 0.06f + (-7.5f + 0.06f - sample.Pos.Y) * ease;
     }
 
     private static void PlaceDuneTreeBelt(
@@ -519,6 +571,9 @@ public static class FarShellKit
     {
         FarAsset? asset = AssetCache.TryGetValue(assetId, out FarAsset? cached) ? cached : null;
         if (asset == null || asset.Variants.Count == 0) return;
+        // 联机节能档只轻度抽稀远景带，仍保留完整 2.3km 轮廓闭环与所有主题。
+        float density = RenderQuality.FarDensityScale;
+        if (density < 0.999f && rng.NextDouble() > density) return;
         output.Add(new Placement
         {
             Asset = asset,

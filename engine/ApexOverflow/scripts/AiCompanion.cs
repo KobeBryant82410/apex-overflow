@@ -149,8 +149,9 @@ public static class AiCompanionRoster
         if (count == 0) return Array.Empty<AiCompanionEntrant>();
 
         string playerId = GameData.Vehicle(playerVehicleId ?? "").Id;
-        var candidates = GameData.Vehicles.Where(vehicle => vehicle.Id != playerId).ToList();
-        if (candidates.Count == 0) candidates.AddRange(GameData.Vehicles);
+        VehicleDef[] garageDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        var candidates = garageDeck.Where(vehicle => vehicle.Id != playerId).ToList();
+        if (candidates.Count == 0) candidates.AddRange(garageDeck);
 
         var rng = new Random(unchecked(seed * 397 ^ weatherVariant * 7919 ^ 0x41A1));
         for (int i = candidates.Count - 1; i > 0; i--)

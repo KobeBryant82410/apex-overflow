@@ -22,6 +22,8 @@ public sealed partial class GameRoot : Node3D
     private string _screenshotPath = "";
     private bool _raceArgs;
     private bool _openSettingsAtStart;
+    private bool _openGalleryAtStart;
+    private bool _showcaseQuality;
     private bool _crowdQaCam;
     private float _startS = -1f;
     private int _weatherVariant = -1;
@@ -120,6 +122,7 @@ public sealed partial class GameRoot : Node3D
     private Label _lblMusicInfo = null!;
     private Button _btnMusicToggle = null!;
     private Button _btnItemMode = null!;
+    private SettingsToggleButton _btnMultiplayerLite = null!;
     private SettingsToggleButton _btnHiddenVehicleUnlock = null!;
     private SettingsSliderPaint _volumeRail = null!;
     private SettingsSliderPaint _musicVolumeRail = null!;
@@ -201,9 +204,15 @@ public sealed partial class GameRoot : Node3D
             GetTree().Quit(exit);
             return;
         }
-        RenderQuality.ApplyViewport(GetViewport());
+        if (args.Contains("--generate-gallery-thumbs"))
+        {
+            RunGalleryThumbnailCaptureFromCli();
+            return;
+        }
         PlayerProfile.EnsureLoaded();
         ParseArgs(args);
+        RenderQuality.SetMultiplayerLite(false, _showcaseQuality);
+        RenderQuality.ApplyViewport(GetViewport());
         if (_captureFrame < 0 &&
             !DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
         {
@@ -231,6 +240,7 @@ public sealed partial class GameRoot : Node3D
         {
             ShowLobby();
             if (_openSettingsAtStart) OpenSettings(false);
+            else if (_openGalleryAtStart) OpenGallery();
         }
         BeginQaFlowIfRequested();
         CallDeferred("StartNetworkFromCommandLine");
@@ -262,6 +272,9 @@ public sealed partial class GameRoot : Node3D
         else
             _weatherVariant = PlayerProfile.WeatherVariant;
         _openSettingsAtStart = args.Contains("--open-settings");
+        _openGalleryAtStart = args.Contains("--open-gallery");
+        string quality = Val("--quality=").Trim().ToLowerInvariant();
+        _showcaseQuality = quality is "showcase" or "max" or "high" or "ultra";
         if (int.TryParse(Val("--workshop-seed=", ""), out int ws)) _workshopForcedSeed = ws;
         if (int.TryParse(Val("--workshop-theme=", ""), out int wt)) _workshopForcedTheme = Mathf.Clamp(wt, 0, 3);
         ParseQaArgs(args);
@@ -291,6 +304,7 @@ public sealed partial class GameRoot : Node3D
         BuildPauseUi();
         BuildResultsUi();
         BuildSettingsUi();
+        BuildGalleryUi();
         _fadeRect = new ColorRect
         {
             Name = "FadeOverlay",
@@ -304,7 +318,7 @@ public sealed partial class GameRoot : Node3D
     private void EnsureOverlayLayerOrder()
     {
         // 联机 UI 在基础 UI 之后创建；将暂停 / 结算 / 设置 / 转场统一提到最上层，避免倒计时浮层压住设置面板。
-        foreach (Control overlay in new Control[] { _pausePanel, _resultsPanel, _settingsScrim, _fadeRect })
+        foreach (Control overlay in new Control[] { _pausePanel, _resultsPanel, _galleryScrim!, _settingsScrim, _fadeRect })
         {
             if (overlay != null && overlay.GetParent() == _uiRoot)
                 _uiRoot.MoveChild(overlay, _uiRoot.GetChildCount() - 1);
@@ -961,34 +975,34 @@ public sealed partial class GameRoot : Node3D
             SettingsPalette.Dim, new Vector2(18f, 116f), new Vector2(492f, 20f));
 
         // ---------- 右栏 04：AI 陪跑 ----------
-        Panel aiCard = MakeSettingsCard(panel, new Vector2(568f, 94f), new Vector2(528f, 486f),
+        Panel aiCard = MakeSettingsCard(panel, new Vector2(568f, 94f), new Vector2(528f, 386f),
             "04", "AI 陪跑阵容", "");
         _lblAiCountValue = MakeSettingsLabel(aiCard, "", 10, SettingsPalette.CyanBright,
             new Vector2(268f, 14f), new Vector2(242f, 18f), true, HorizontalAlignment.Right);
         MakeSettingsLabel(aiCard, "陪跑数量  /  GRID SIZE", 10, new Color("#9DB5D1"),
-            new Vector2(18f, 44f), new Vector2(300f, 16f), true);
-        _aiCountWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 66f), new Vector2(492f, 94f), "");
+            new Vector2(18f, 38f), new Vector2(300f, 14f), true);
+        _aiCountWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 55f), new Vector2(492f, 68f), "");
         _aiCountWheel.SelectionChanged += index =>
         {
             PlayerProfile.SetAiCompanionCount(Mathf.Clamp(index, 0, 3));
             _audio?.PlayUiClick();
             RefreshSettingsUi();
         };
-        aiCard.AddChild(SettingsRule(new Vector2(18f, 172f), new Vector2(492f, 1f)));
+        aiCard.AddChild(SettingsRule(new Vector2(18f, 129f), new Vector2(492f, 1f)));
         MakeSettingsLabel(aiCard, "车辆与策略映射  /  STRATEGY MATRIX", 10, new Color("#9DB5D1"),
-            new Vector2(18f, 183f), new Vector2(360f, 16f), true);
-        _aiVehicleWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 204f), new Vector2(240f, 94f), "分配车辆 / VEHICLE");
+            new Vector2(18f, 137f), new Vector2(360f, 14f), true);
+        _aiVehicleWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 154f), new Vector2(240f, 78f), "分配车辆 / VEHICLE");
         _aiVehicleWheel.SelectionChanged += index =>
         {
-            VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+            VehicleDef[] deck = HomeGarageDeck();
             _settingsAiVehicleIndex = Mathf.Clamp(index, 0, Mathf.Max(0, deck.Length - 1));
             _audio?.PlayUiClick();
             RefreshSettingsUi();
         };
-        _aiStrategyWheel = MakeSettingsWheel(aiCard, new Vector2(270f, 204f), new Vector2(240f, 94f), "驾驶策略 / STRATEGY");
+        _aiStrategyWheel = MakeSettingsWheel(aiCard, new Vector2(270f, 154f), new Vector2(240f, 78f), "驾驶策略 / STRATEGY");
         _aiStrategyWheel.SelectionChanged += index =>
         {
-            VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+            VehicleDef[] deck = HomeGarageDeck();
             if (deck.Length == 0) return;
             int vehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, deck.Length - 1);
             VehicleDef vehicle = deck[vehicleIndex];
@@ -998,37 +1012,48 @@ public sealed partial class GameRoot : Node3D
             RefreshSettingsUi();
         };
         _lblAiStrategyValue = MakeSettingsLabel(aiCard, "", 10, new Color("#90A9C6"),
-            new Vector2(18f, 303f), new Vector2(492f, 34f), false, HorizontalAlignment.Left, true);
-        aiCard.AddChild(SettingsRule(new Vector2(18f, 346f), new Vector2(492f, 1f)));
+            new Vector2(18f, 235f), new Vector2(492f, 30f), false, HorizontalAlignment.Left, true);
+        aiCard.AddChild(SettingsRule(new Vector2(18f, 268f), new Vector2(492f, 1f)));
         MakeSettingsLabel(aiCard, "AI 极速增幅  /  AI SPEED BOOST", 11, new Color("#C8D9ED"),
-            new Vector2(18f, 358f), new Vector2(350f, 18f), true);
+            new Vector2(18f, 276f), new Vector2(350f, 16f), true);
         _lblAiSpeedValue = UseFont(MakeSettingsLabel(aiCard, "+10%", 15, SettingsPalette.CyanBright,
-            new Vector2(410f, 354f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
-        _aiSpeedSlider = MakeSettingsSlider(aiCard, new Vector2(18f, 384f), new Vector2(492f, 26f),
+            new Vector2(410f, 272f), new Vector2(100f, 20f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _aiSpeedSlider = MakeSettingsSlider(aiCard, new Vector2(18f, 299f), new Vector2(492f, 24f),
             0, 10, 1, Mathf.Round(PlayerProfile.AiSpeedBoost * 100f), "AiSpeedBoostSlider",
             OnAiSpeedBoostChanged, out _aiSpeedRail);
-        MakeSettingsLabel(aiCard, "+0% 原始", 9, SettingsPalette.Dim, new Vector2(18f, 412f), new Vector2(120f, 14f));
-        MakeSettingsLabel(aiCard, "+5% 均衡", 9, SettingsPalette.Dim, new Vector2(204f, 412f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
-        MakeSettingsLabel(aiCard, "+10% 激进", 9, SettingsPalette.Dim, new Vector2(372f, 412f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
+        MakeSettingsLabel(aiCard, "+0% 原始", 9, SettingsPalette.Dim, new Vector2(18f, 326f), new Vector2(120f, 14f));
+        MakeSettingsLabel(aiCard, "+5% 均衡", 9, SettingsPalette.Dim, new Vector2(204f, 326f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(aiCard, "+10% 激进", 9, SettingsPalette.Dim, new Vector2(372f, 326f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
         MakeSettingsLabel(aiCard, "关闭陪跑时不生成 AI；0% 保留原始极速，最高 +10%；增幅影响全部 AI 的极速上限。", 10,
-            new Color("#8299B6"), new Vector2(18f, 438f), new Vector2(492f, 32f), false, HorizontalAlignment.Left, true);
+            new Color("#8299B6"), new Vector2(18f, 348f), new Vector2(492f, 28f), false, HorizontalAlignment.Left, true);
 
         // ---------- 右栏 05：进阶玩法与隐藏车库 ----------
-        Panel extrasCard = MakeSettingsCard(panel, new Vector2(568f, 592f), new Vector2(528f, 204f),
+        Panel extrasCard = MakeSettingsCard(panel, new Vector2(568f, 492f), new Vector2(528f, 304f),
             "05", "进阶玩法与隐藏车库", "EXTRAS");
         MakeSettingsLabel(extrasCard, "道具模式  ·  加速路块 +10% / 6 秒", 12, new Color("#DCE9F8"),
-            new Vector2(18f, 46f), new Vector2(338f, 20f), true);
+            new Vector2(18f, 42f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard, "开启后路面生成少量加速路块，踩中触发 6 秒氮气加速。", 10, new Color("#8299B6"),
-            new Vector2(18f, 69f), new Vector2(332f, 32f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 64f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
         _btnItemMode = MakeSettingsToggle(extrasCard, "ItemModeButton", "关 OFF",
-            new Vector2(368f, 54f), new Vector2(142f, 38f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
-        extrasCard.AddChild(SettingsRule(new Vector2(18f, 112f), new Vector2(492f, 1f)));
+            new Vector2(368f, 48f), new Vector2(142f, 36f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 100f), new Vector2(492f, 1f)));
         MakeSettingsLabel(extrasCard, "隐藏车辆解锁  ·  900 HP", 12, SettingsPalette.Gold,
-            new Vector2(18f, 124f), new Vector2(338f, 20f), true);
+            new Vector2(18f, 108f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard, "解锁隐藏超跑 McLaren P1；解锁后展示在主页车库。", 10, new Color("#8299B6"),
-            new Vector2(18f, 147f), new Vector2(332f, 32f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 130f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
         _btnHiddenVehicleUnlock = MakeSettingsToggle(extrasCard, "HiddenVehicleUnlockButton", "未解锁",
-            new Vector2(368f, 132f), new Vector2(142f, 38f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
+            new Vector2(368f, 114f), new Vector2(142f, 36f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 166f), new Vector2(492f, 1f)));
+        MakeSettingsLabel(extrasCard, "联机低功耗高帧率  ·  渲染裁切", 12, SettingsPalette.CyanBright,
+            new Vector2(18f, 174f), new Vector2(338f, 20f), true);
+        MakeSettingsLabel(extrasCard,
+            "仅联机比赛生效：3D 分辨率 0.55×、关闭 MSAA、缩短阴影，略减中远景密植与观众；保留道路、近景高模与远景轮廓。",
+            10, new Color("#8299B6"), new Vector2(18f, 196f), new Vector2(332f, 54f),
+            false, HorizontalAlignment.Left, true);
+        _btnMultiplayerLite = MakeSettingsToggle(extrasCard, "MultiplayerLiteButton", "开 ON",
+            new Vector2(368f, 188f), new Vector2(142f, 36f), true, SettingsPalette.Cyan, ToggleMultiplayerLiteSetting);
+        MakeSettingsLabel(extrasCard, "单人、展厅与最高画质截图不受此裁切影响。", 9, SettingsPalette.Dim,
+            new Vector2(18f, 262f), new Vector2(492f, 16f));
 
         // ---------- 底部操作区 ----------
         _btnSettingsReturnLobby = MakeSettingsFooterButton(panel, "返回大厅", new Vector2(24f, 810f),
@@ -1436,6 +1461,8 @@ public sealed partial class GameRoot : Node3D
 
     private void ShowLobby()
     {
+        RenderQuality.SetMultiplayerLite(false, _showcaseQuality);
+        RenderQuality.ApplyViewport(GetViewport());
         if (_selectedVehicle.Id == GameData.HiddenVehicle.Id && !PlayerProfile.HiddenVehicleUnlocked)
         {
             _selectedVehicle = GameData.Vehicles[0];
@@ -1457,6 +1484,8 @@ public sealed partial class GameRoot : Node3D
         _settingsOpen = false;
         _settingsFromPause = false;
         if (_settingsScrim != null) _settingsScrim.Visible = false;
+        _galleryOpen = false;
+        if (_galleryScrim != null) _galleryScrim.Visible = false;
         _hud.Visible = false;
         _pausePanel.Visible = false;
         _resultsPanel.Visible = false;
@@ -1580,7 +1609,8 @@ public sealed partial class GameRoot : Node3D
     private void SelectVehicle(int index)
     {
         if (_screen != RootScreen.Lobby || _fadePhase != 0) return;
-        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        if (_galleryOpen) return;
+        VehicleDef[] deck = HomeGarageDeck();
         index = (index % deck.Length + deck.Length) % deck.Length;
         if (_selectedVehicle.Id == deck[index].Id) return;
         _selectedVehicle = deck[index];
@@ -1593,6 +1623,7 @@ public sealed partial class GameRoot : Node3D
 
     private void BeginFadeToRace()
     {
+        if (_galleryOpen) return;
         if (NetworkRacing && _screen == RootScreen.Results)
         {
             BeginFadeToLobby();
@@ -1645,6 +1676,8 @@ public sealed partial class GameRoot : Node3D
     private void StartRaceImmediate(bool fromCli)
     {
         FreeRace();
+        RenderQuality.SetMultiplayerLite(NetworkRacing && PlayerProfile.MultiplayerLiteRendering, _showcaseQuality);
+        RenderQuality.ApplyViewport(GetViewport());
         if (_selectedTrack.Id == "workshop" && !_workshopRolled)
         {
             // CLI 直接开赛或跳过大厅选图时，先掷出与预览一致的随机赛程。
@@ -2402,13 +2435,23 @@ public sealed partial class GameRoot : Node3D
         {
             int zone = _world.Route.ZoneAt(p.S);
             var theme = _world.Route.ThemeAt(p.S);
-            string districtName = CloudBayDistricts.Get(zone).Name;
-            _hudProgress.Text = $"云湾九章 · 第 {zone + 1:00}/{_world.Route.ZoneCount} 章 {districtName} · 检查点 {_nextGateIndex}/{_world.Gates.Count} · {progress * 100f:0.0}% · 余 {(_world.Route.Length - p.S) / 1000f:0.0} km";
-            _minimap.SetProgress(_world.Route, p.S, $"CH.{zone + 1:00} · {districtName}", _opponent?.Physics.Proj.S);
+            string chapterName = _world.Def.CheckpointNames.Length > 0
+                ? _world.Def.CheckpointNames[zone % _world.Def.CheckpointNames.Length]
+                : theme.ToString();
+            string terrainLabel = theme switch
+            {
+                TrackTheme.Alpine => "雪峰",
+                TrackTheme.Redwood => "红杉",
+                TrackTheme.Dune => "赤漠",
+                TrackTheme.City => "云湾都会",
+                _ => "全地形",
+            };
+            _hudProgress.Text = $"四象九章 · 第 {zone + 1:00}/{_world.Route.ZoneCount} 章 {chapterName} · {terrainLabel} · 检查点 {_nextGateIndex}/{_world.Gates.Count} · {progress * 100f:0.0}% · 余 {(_world.Route.Length - p.S) / 1000f:0.0} km";
+            _minimap.SetProgress(_world.Route, p.S, $"CH.{zone + 1:00} · {chapterName}", _opponent?.Physics.Proj.S);
             if (zone != _lastZone)
             {
                 _lastZone = zone;
-                ShowToast($"进入 · {districtName} · {CloudBayDistricts.Get(zone).English}", _world.CurrentStyle.AccentA);
+                ShowToast($"进入 · {chapterName} · {terrainLabel}", _world.CurrentStyle.AccentA);
             }
         }
         else
@@ -2579,10 +2622,10 @@ public sealed partial class GameRoot : Node3D
 
     private void OpenSettings(bool fromPause)
     {
-        if (_settingsOpen || _fadePhase != 0) return;
+        if (_settingsOpen || _galleryOpen || _fadePhase != 0) return;
         _settingsOpen = true;
         _settingsFromPause = fromPause && _screen == RootScreen.Racing && !NetworkRacing;
-        VehicleDef[] aiDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        VehicleDef[] aiDeck = HomeGarageDeck();
         _settingsAiVehicleIndex = Math.Max(0, Array.IndexOf(aiDeck, _selectedVehicle));
         if (_settingsFromPause)
         {
@@ -2644,6 +2687,13 @@ public sealed partial class GameRoot : Node3D
             _btnItemMode.Text = itemOn ? "开 ON" : "关 OFF";
             if (_btnItemMode is SettingsToggleButton itemToggle)
                 itemToggle.SetOn(itemOn, SettingsPalette.Cyan);
+        }
+
+        if (_btnMultiplayerLite != null)
+        {
+            bool liteOn = PlayerProfile.MultiplayerLiteRendering;
+            _btnMultiplayerLite.Text = liteOn ? "开 ON" : "关 OFF";
+            _btnMultiplayerLite.SetOn(liteOn, SettingsPalette.Cyan);
         }
 
         bool hiddenUnlocked = PlayerProfile.HiddenVehicleUnlocked;
@@ -2785,6 +2835,14 @@ public sealed partial class GameRoot : Node3D
         bool enabled = !PlayerProfile.HiddenVehicleUnlocked;
         PlayerProfile.SetHiddenVehicleUnlocked(enabled);
         OnHiddenVehicleUnlockChanged(enabled);
+        RefreshSettingsUi();
+        _audio?.PlayUiClick();
+    }
+
+    private void ToggleMultiplayerLiteSetting()
+    {
+        bool enabled = !PlayerProfile.MultiplayerLiteRendering;
+        PlayerProfile.SetMultiplayerLiteRendering(enabled);
         RefreshSettingsUi();
         _audio?.PlayUiClick();
     }
@@ -2967,6 +3025,13 @@ public sealed partial class GameRoot : Node3D
             else if (code == Key.N) NextMusicSetting();
             return;
         }
+        if (_galleryOpen)
+        {
+            if (code is Key.Escape or Key.G) CloseGallery();
+            else if (code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 or Key.Key5 or Key.Key6)
+                SelectGallerySlot((int)code - (int)Key.Key1);
+            return;
+        }
         if (_networkScrim.Visible)
         {
             if (code == Key.Escape) CloseNetworkPanel();
@@ -2992,8 +3057,9 @@ public sealed partial class GameRoot : Node3D
         }
         if (_screen == RootScreen.Lobby && _fadePhase == 0)
         {
-            VehicleDef[] lobbyDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+            VehicleDef[] lobbyDeck = HomeGarageDeck();
             if (code == Key.O) OpenSettings(false);
+            else if (code == Key.G) OpenGallery();
             else if (code is Key.Left or Key.A) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) - 1);
             else if (code is Key.Right or Key.D) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) + 1);
             else if (code is Key.Up or Key.W) SelectVehicle(Array.IndexOf(lobbyDeck, _selectedVehicle) - 1);

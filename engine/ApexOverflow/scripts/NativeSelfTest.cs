@@ -153,6 +153,8 @@ public static class NativeSelfTest
             if (!ok) failures++;
             GD.Print($"[ApexSelfTest] VEHICLE {def.Id} mode={actual} tris={visual.RenderedTriangles} " +
                      $"info=\"{visual.LoadInfo}\" {(ok ? "PASS" : "FAIL")}");
+            holder.RemoveChild(visual);
+            visual.Free();
         }
 
         GD.Print("[ApexSelfTest] ===== checkpoint gates + gate crowds =====");
@@ -838,10 +840,12 @@ public static class NativeSelfTest
                 string passedStatus = info.IsStart ? "START · GO" : info.IsFinish ? "FINISH · COMPLETE" : "CHECKPOINT · PASSED";
                 bool finishFlagOk = info.IsFinish == (!def.IsEndless && !route.Closed && i == gates.Count - 1);
                 bool finishTitleOk = !info.IsFinish || info.Title.StartsWith("FINISH ·", StringComparison.Ordinal);
+                bool chapterTitleOk = !def.IsEndless || i == 0 || def.CheckpointNames.Length == 0
+                                      || info.Title.Contains(def.CheckpointNames[i % def.CheckpointNames.Length], StringComparison.Ordinal);
                 bool labelsOk = titleFront != null && titleFront.Text == info.Title
                                 && statusFront != null && statusFront.Font != null
                                 && statusFront.Text.Contains(waitingStatus)
-                                && finishFlagOk && finishTitleOk;
+                                && finishFlagOk && finishTitleOk && chapterTitleOk;
                 gate.SetPassed(true, false);
                 var matA = ((MeshInstance3D)gate.GetNode("GateLightsA")).MaterialOverride as StandardMaterial3D;
                 bool passOk = gate.Passed && gate.VisualBlend >= 0.999f
@@ -867,7 +871,12 @@ public static class NativeSelfTest
                 themes.Add(info.Theme);
             }
             bool themeCoverage = !def.IsEndless
-                || route.ZoneCount == RaceRules.EndlessChapterCount && themes.Count == 1 && themes.Contains(TrackTheme.City);
+                || route.ZoneCount == RaceRules.EndlessChapterCount
+                && themes.Count == 4
+                && themes.Contains(TrackTheme.Alpine)
+                && themes.Contains(TrackTheme.Redwood)
+                && themes.Contains(TrackTheme.Dune)
+                && themes.Contains(TrackTheme.City);
             ok &= themeCoverage;
             if (!ok) failures++;
             GD.Print($"[ApexSelfTest] GATE_AUDIT track={def.Id} count={gates.Count}/{expectedCount} minTris={minTris} maxTris={maxTris} " +

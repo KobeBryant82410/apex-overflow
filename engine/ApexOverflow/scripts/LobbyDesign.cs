@@ -171,6 +171,31 @@ void fragment() {
         button.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
     }
 
+    private void StyleGalleryNavButton(Button button, int fontSize = 11)
+    {
+        StyleBoxFlat Make(Color fill, Color border, float width)
+        {
+            var style = LobbyDraw.Rounded(fill, border, width, 9);
+            style.ContentMarginLeft = 12f;
+            style.ContentMarginRight = 12f;
+            return style;
+        }
+        button.AddThemeStyleboxOverride("normal",
+            Make(LobbyPalette.A(LobbyPalette.Cyan, 0.115f), LobbyPalette.A(LobbyPalette.Cyan, 0.72f), 1.2f));
+        button.AddThemeStyleboxOverride("hover",
+            Make(LobbyPalette.A(LobbyPalette.Cyan, 0.22f), LobbyPalette.CyanBright, 1.4f));
+        button.AddThemeStyleboxOverride("pressed",
+            Make(LobbyPalette.A(LobbyPalette.Cyan, 0.075f), LobbyPalette.Cyan, 1.2f));
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        button.AddThemeFontOverride("font", LobbyFonts.CjkMedium);
+        button.AddThemeFontSizeOverride("font_size", fontSize);
+        button.AddThemeColorOverride("font_color", LobbyPalette.CyanBright);
+        button.AddThemeColorOverride("font_hover_color", Colors.White);
+        button.AddThemeColorOverride("font_pressed_color", LobbyPalette.Text);
+        button.FocusMode = Control.FocusModeEnum.None;
+        button.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+    }
+
     private static void ApplyDesignTrackButtonStyle(Button button, bool selected)
     {
         StyleBoxFlat Make(Color fill, Color border, bool glow)
@@ -276,15 +301,27 @@ void fragment() {
         LobbyRule(_dPbGlass, new Vector2(340f, 10f), new Vector2(1f, 42f), 0.12f);
         LobbyText(_dPbGlass, "个人最佳  /  PERSONAL BEST", new Vector2(362f, 8f), new Vector2(300f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted);
-        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(690f, 9f), new Vector2(420f, 15f),
+        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(690f, 9f), new Vector2(396f, 15f),
             LobbyFonts.CjkRegular, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
         _dPbRecord = LobbyText(_dPbGlass, "", new Vector2(362f, 27f), new Vector2(744f, 24f),
             LobbyFonts.CjkMedium, 13, LobbyPalette.Text);
 
+        _galleryEntryButton = new Button
+        {
+            Name = "GalleryEntryButton",
+            Position = new Vector2(1112f, 22f),
+            Size = new Vector2(154f, 40f),
+            Text = $"Gallery 图鉴  ·  {GameData.AllVehicles.Length:00}",
+            TooltipText = "打开汽车 Gallery（快捷键 G）",
+        };
+        StyleGalleryNavButton(_galleryEntryButton, 11);
+        _galleryEntryButton.Pressed += OpenGallery;
+        _lobbyUi.AddChild(_galleryEntryButton);
+
         var settingsButton = new Button
         {
             Name = "SettingsEntryButton",
-            Position = new Vector2(1428f, 24f),
+            Position = new Vector2(1424f, 24f),
             Size = new Vector2(136f, 38f),
             Text = "设置  ·  O",
         };
@@ -405,15 +442,15 @@ void fragment() {
             _dTrackPaints.Add(paint);
         }
 
-        // 右侧：车库（默认五车；隐藏开关解锁后动态追加第六台旗舰）。
-        VehicleDef[] vehicleDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        // 右侧：首页六车编组（由 Gallery 从完整车辆目录中挑选，始终保持六辆不重复）。
+        VehicleDef[] vehicleDeck = HomeGarageDeck();
         _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 16f);
         LobbyText(_dGarageGlass, "选择载具", new Vector2(16f, 12f), new Vector2(90f, 18f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
-        _dGarageCount = LobbyText(_dGarageGlass, $"GARAGE  /  {vehicleDeck.Length:00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
+        _dGarageCount = LobbyText(_dGarageGlass, $"LINEUP  /  {Mathf.Min(vehicleDeck.Length, GallerySlotCount):00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
-        for (int i = 0; i < vehicleDeck.Length; i++)
+        for (int i = 0; i < Mathf.Min(vehicleDeck.Length, GallerySlotCount); i++)
         {
             int index = i;
             var button = new Button
@@ -493,7 +530,7 @@ void fragment() {
         _dGarageGlass.AddChild(_dStartBtn);
 
         string hint1 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
-            "←/→ 选赛道  ·  ↑/↓ 选载具  ·  Enter 发车", 10, 328f);
+            "←/→ 选赛道 · ↑/↓ 选首页载具 · G Gallery · Enter 发车", 10, 328f);
         string hint2 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
             "W/S 油门 · A/D 转向 · Space 手刹 · Shift 氮气", 10, 328f);
         LobbyText(_dGarageGlass, hint1, new Vector2(16f, 714f), new Vector2(328f, 15f),
@@ -890,8 +927,10 @@ void fragment() {
         _dStats?.SetVehicle(vd, LobbyPalette.Cyan, LobbyPalette.Cyan);
         _dSpecs?.SetVehicle(vd);
 
-        VehicleDef[] vehicleDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
-        if (_dGarageCount != null) _dGarageCount.Text = $"GARAGE  /  {vehicleDeck.Length:00}";
+        VehicleDef[] vehicleDeck = HomeGarageDeck();
+        if (_galleryEntryButton != null)
+            _galleryEntryButton.Text = $"Gallery 图鉴  ·  {GameData.AllVehicles.Length:00}";
+        if (_dGarageCount != null) _dGarageCount.Text = $"LINEUP  /  {Mathf.Min(vehicleDeck.Length, GallerySlotCount):00}";
         for (int i = 0; i < _dVehiclePaints.Count && i < vehicleDeck.Length; i++)
         {
             VehicleDef def = vehicleDeck[i];
@@ -926,13 +965,15 @@ void fragment() {
     {
         if (PlayerProfile.HiddenVehicleUnlocked != unlocked)
             PlayerProfile.SetHiddenVehicleUnlocked(unlocked);
+        VehicleDef[] deck = HomeGarageDeck();
         if (!unlocked && _selectedVehicle.Id == GameData.HiddenVehicle.Id)
         {
-            _selectedVehicle = GameData.Vehicles[0];
+            _selectedVehicle = deck.Length > 0 ? deck[0] : GameData.Vehicles[0];
             _audio?.SetVehicle(_selectedVehicle.Id);
             RebuildLobbyVehicle();
         }
         RebuildLobbyUi();
+        if (_galleryOpen) RefreshGalleryUi();
         if (_screen == RootScreen.Lobby)
             _audio?.PlayUiConfirm();
     }

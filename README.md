@@ -22,14 +22,14 @@
 
 ## 关于 APEX OVERFLOW
 
-**APEX OVERFLOW** 是一款可离线运行、支持局域网联机的 Windows 桌面高模竞速游戏：默认车库有 5 台高精度跑车，在设置中解锁隐藏车辆后追加 900 HP 的 McLaren P1 旗舰超跑；穿越雪峰高原、红木雨林、赤漠峡谷与日光都会，在「无尽地平线」的云湾九章写实都会中一路向前，或按 `R` 重掷随机创意工坊赛道。单机可配置 0–3 名 AI 陪跑与五种驾驶策略，联机在双方载入完成后同步倒计时发车。
+**APEX OVERFLOW** 是一款可离线运行、支持局域网联机的 Windows 桌面高模竞速游戏：顶部 **Gallery 图鉴**收录 21 款可选高模跑车（解锁隐藏车辆后为 22 款，含 900 HP 的 McLaren P1），可自由编入首页 6 车阵容；穿越雪峰高原、红木雨林、赤漠峡谷与日光都会，在「无尽地平线」的云湾九章写实都会中一路向前，或按 `R` 重掷随机创意工坊赛道。单机可配置 0–3 名 AI 陪跑与五种驾驶策略，联机在双方载入完成后同步倒计时发车。
 
 游戏基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+** 原生构建，不加载浏览器、WebView2 或 Node.js，没有联网请求与遥测。完整包自带 Windows 导出版、.NET 10 运行时、全部建模/天空/音频资产与源码，**解压即玩**。
 
 <details>
 <summary><b>English Overview</b></summary>
 
-**APEX OVERFLOW** is a high-poly arcade racing game for Windows x64, built with **Godot 4.8 Mono**, **C# 12 (.NET 10)** and **Vulkan Forward+**. It features five default high-poly cars plus a hidden 900 HP McLaren P1 (about 3.93 million triangles in total), five official routes — including the realistic nine-district 42 km *Endless Horizon* run with doubled fuel — deterministic track generation, 0–3 configurable AI companions, synchronized online races, and a streamed full-map render loop. The game UI is currently Simplified Chinese only.
+**APEX OVERFLOW** is a high-poly arcade racing game for Windows x64, built with **Godot 4.8 Mono**, **C# 12 (.NET 10)** and **Vulkan Forward+**. Its top-level Gallery catalog contains 21 selectable high-poly cars (22 with the hidden 900 HP McLaren P1 unlocked), a six-car home garage lineup, real GLB-rendered thumbnails, five official routes — including the realistic nine-district 42 km *Endless Horizon* run with doubled fuel — deterministic track generation, 0–3 configurable AI companions, synchronized online races, and a streamed full-map render loop. The game UI is currently Simplified Chinese only.
 
 </details>
 
@@ -59,12 +59,14 @@
 | ![天脊大奖赛雪峰高原](docs/screenshots/godot-weather-alpine.png) | ![落日峡谷红岩晚霞](docs/screenshots/godot-weather-dune.png) |
 | **赤杉拉力 · 雨中冲线** | **冲线结算 · 个人最佳自动写入** |
 | ![赤杉拉力雨中冲线](docs/screenshots/godot-redwood-finish.png) | ![冲线结算](docs/screenshots/ui-v20/08-results.png) |
+| **Gallery 图鉴 · 22 款高模车与真实渲染缩略图** | **顶部独立 Gallery 入口** |
+| ![Gallery 图鉴](screenshots/showcase/gallery-delivery-check.png) | ![顶部 Gallery 入口](screenshots/showcase/lobby-gallery-entry.png) |
 
 > 截图取自 v23 开发分支实机运行画面；完整验收图位于 `docs/screenshots/v23/`。
 
 ## 核心亮点
 
-- **六台高模赛车，合计 3,931,142 三角面。** 默认车库为 Ferrari 458、Audi 90 GTO、Corvette C7 Grand Sport、GR Supra 与 Camaro LS-DC；设置页打开“隐藏车辆解锁”后追加 900 HP 的 McLaren P1（231,449 面）。全部运行期加载全精度 GLB、不降面，并通过 A 左转 / D 右转与车头朝向自检；P1 已按车头朝前校正，不会倒置或倒开。
+- **Gallery 22 车高模图鉴。** 顶部独立 Gallery 入口替代旧设置页入口，21 款可见车 + 隐藏 McLaren P1；新增 McLaren 720S、Lamborghini Veneno、Koenigsegg Agera、Pagani Zonda C12、Mercedes SLR McLaren、Corvette C8、Aston Martin Vulcan、Mazda RX-7、Audi R8、BMW M3 E46。右侧 6 槽首页编组可自由替换，卡片与槽位均使用真实 GLB 离屏渲染的 640×360 高模缩略图，不再使用手绘线稿；全部运行期加载全精度 GLB、不降面。
 - **云湾九章写实无尽 + 随机创意工坊。** 无尽模式采用 9 个概念各异的写实云湾片区，双倍油箱确保 42 km 全程可完成；创意工坊每次重掷生成 10.0–25.9 km 全新闭环。
 - **AI 陪跑与联机对战。** 单机可选 0–3 名 AI 和 pace / attack / defend / drift / rain 五种策略，并在设置中按车辆映射策略；AI 极速增幅可在设置页用滑杆/热键在 `0%–10%` 间调整（默认 10%，可拉低至 0% 避免失衡），并以更晚刹车、更积极切弯、更高氮气频率和更强追近节奏提高竞争力；联机由房主选地图/天气/房主车、客人调校自己的车辆，双端载入完成后同步 3 秒倒计时。
 - **结构化景观与渲染闭环。** 近/中/远景分层重建、按 240 m 流式分块，1350 m 预载进入目视范围；岩石覆盖全图表面审计，单面岩石为 0。
@@ -89,7 +91,7 @@
 
 **路线自检：** 官方路线在自检中验证闭环/终点、长度与自动驾驶完赛；创意工坊 `RunProbe(120)` 对 120 组种子验证全部闭环、无自交、长度误差 ≤ 0.02 m，实测最小曲率半径约 62.1 m（探针门槛 55 m）。
 
-## 六台高模赛车（5 台默认 + 1 台隐藏）
+## 核心 6 款车型（已并入 Gallery 22 车总目录）
 
 | 载具 | 定位 | 游戏内动力设定 | 三角面 |
 | --- | --- | --- | ---: |
@@ -101,7 +103,7 @@
 | **McLaren P1 900HP**（隐藏车辆） | 终极混动旗舰超跑 | 3.8L V8 双涡轮混动 · 900 HP · AWD · 100 L 油箱 · 标定极速 331 km/h | 231,449 |
 | **合计** | | | **3,931,142** |
 
-> P1 默认锁定；在设置页“进阶玩法与隐藏车库”中打开“隐藏车辆解锁”后，首页车库会从 5 行扩展为 6 行并出现 `McLaren P1 900HP`。动力、驱动形式、油箱与评分均为游戏内街机化设定，不等同于现实车辆参数。车辆视觉模型来自 Sketchfab / three.js 社区，遵循 CC-BY 4.0；各作者署名、来源与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> Gallery 另有 16 款可选高模跑车，完整目录共 22 款；P1 默认锁定，可在设置页“隐藏车辆解锁”打开后入库并编入首页。动力、驱动形式、油箱与评分均为游戏内街机化设定，不等同于现实车辆参数。车辆视觉模型来自 Sketchfab / Objaverse / three.js 社区，遵循 CC-BY 4.0；各作者署名、来源与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 操作方式
 
@@ -110,10 +112,10 @@
 | 场景 | 按键 | 作用 |
 | --- | --- | --- |
 | 大厅 | `←` / `→` 或 `A` / `D` | 切换 6 项赛道（含创意工坊） |
-| 大厅 | `↑` / `↓` 或 `W` / `S` / `Tab` | 切换默认 5 台载具（解锁隐藏车后为 6 台） |
+| 大厅 | `↑` / `↓` 或 `W` / `S` / `Tab` | 切换首页 6 车编组中的载具 |
 | 大厅 | `1–6` | 直选赛道 / 模式卡 |
 | 大厅 | `Enter` / `Space` | 发车 |
-| 大厅 | `O` / `R` | 打开设置 / 重掷创意工坊 |
+| 大厅 | `G` / 顶部 Gallery / `O` / `R` | 打开 Gallery 图鉴 / 设置 / 重掷创意工坊 |
 | 驾驶 | `W` / `S` 或 `↑` / `↓` | 油门 / 刹车与倒车 |
 | 驾驶 | `A` / `D` 或 `←` / `→` | 转向 |
 | 驾驶 | `Shift` / `Space` | 氮气增压 / 手刹漂移 |

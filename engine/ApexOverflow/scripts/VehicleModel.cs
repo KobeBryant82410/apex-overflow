@@ -26,7 +26,9 @@ public sealed partial class VehicleVisual : Node3D
     private bool _showroom;
 
     private static readonly Dictionary<string, Node3D> GlbCache = new();
+    private static readonly List<string> GlbCacheOrder = new();
     private static readonly Dictionary<string, string> GlbFailure = new();
+    private const int GlbCacheLimit = 3;
 
     private readonly record struct ModelFit(
         float RawLength,
@@ -43,6 +45,7 @@ public sealed partial class VehicleVisual : Node3D
             if (GodotObject.IsInstanceValid(node)) node.Free();
         }
         GlbCache.Clear();
+        GlbCacheOrder.Clear();
     }
 
     public void Build(VehicleDef def, bool allowGlb = true)
@@ -127,10 +130,17 @@ public sealed partial class VehicleVisual : Node3D
                     return false;
                 }
                 GlbCache[def.Id] = template;
+                TouchGlbCache(def.Id);
+                TrimGlbCache(def.Id);
                 GD.Print($"[VehicleVisual] {def.Id}: GLB 高模加载完成 {(Time.GetTicksMsec() - t0)}ms");
+            }
+            else
+            {
+                TouchGlbCache(def.Id);
             }
             var inst = template.Duplicate() as Node3D;
             if (inst == null) return false;
+            PrunePresentationGeometry(inst);
 
             ModelFit fitData = GetModelFit(def, inst, out bool calibrated);
             if (fitData.RawLength < 1e-4f) return false;
@@ -158,6 +168,67 @@ public sealed partial class VehicleVisual : Node3D
             GD.Print($"[VehicleVisual] {def.Id}: GLB 加载异常 {ex.Message}，使用程序化车身");
             return false;
         }
+    }
+
+    private static void TouchGlbCache(string id)
+    {
+        GlbCacheOrder.Remove(id);
+        GlbCacheOrder.Add(id);
+    }
+
+    private static void TrimGlbCache(string keepId)
+    {
+        while (GlbCacheOrder.Count > GlbCacheLimit)
+        {
+            string evict = GlbCacheOrder.FirstOrDefault(id => id != keepId) ?? GlbCacheOrder[0];
+            GlbCacheOrder.Remove(evict);
+            if (GlbCache.Remove(evict, out Node3D? node) && GodotObject.IsInstanceValid(node))
+                node.Free();
+        }
+    }
+
+    private static void PrunePresentationGeometry(Node node)
+    {
+        if (node is MeshInstance3D mi && mi.Mesh != null)
+        {
+            int surfaces = mi.Mesh.GetSurfaceCount();
+            string meshName = mi.Name.ToString().ToLowerInvariant();
+            bool namedDisplay = meshName.StartsWith("stand", StringComparison.Ordinal) ||
+                                meshName.StartsWith("floor_0", StringComparison.Ordinal) ||
+                                meshName.StartsWith("turntable", StringComparison.Ordinal) ||
+                                meshName.StartsWith("display_base", StringComparison.Ordinal);
+            bool allDisplayMaterials = surfaces > 0;
+            string firstMaterial = "";
+            for (int s = 0; s < surfaces; s++)
+            {
+                var mat = mi.GetActiveMaterial(s) ?? mi.GetSurfaceOverrideMaterial(s);
+                string name = (mat?.ResourceName ?? "").Trim().ToLowerInvariant();
+                if (s == 0) firstMaterial = name;
+                if (!IsPresentationMaterial(name))
+                {
+                    allDisplayMaterials = false;
+                    break;
+                }
+            }
+            if (namedDisplay || allDisplayMaterials ||
+                meshName == "mesh_1" && firstMaterial == "stand")
+            {
+                mi.Visible = false;
+            }
+        }
+        foreach (Node child in node.GetChildren())
+            PrunePresentationGeometry(child);
+    }
+
+    private static bool IsPresentationMaterial(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        return name == "floor" ||
+               name.StartsWith("stand", StringComparison.Ordinal) ||
+               name.Contains("turntable", StringComparison.Ordinal) ||
+               name.Contains("studio_floor", StringComparison.Ordinal) ||
+               name.Contains("display_base", StringComparison.Ordinal) ||
+               name.Contains("ground_plane", StringComparison.Ordinal);
     }
 
     private static ModelFit GetModelFit(VehicleDef def, Node3D inst, out bool calibrated)
@@ -194,7 +265,7 @@ public sealed partial class VehicleVisual : Node3D
         {
             Transform3D t = parent;
             if (node is Node3D n3) t = parent * n3.Transform;
-            if (node is MeshInstance3D mi && mi.Mesh != null)
+            if (node is MeshInstance3D mi && mi.Mesh != null && mi.Visible)
             {
                 Aabb box = t * mi.GetAabb();
                 acc = acc.HasValue ? acc.Value.Merge(box) : box;
@@ -208,7 +279,7 @@ public sealed partial class VehicleVisual : Node3D
     private static int CountMeshTriangles(Node node)
     {
         int total = 0;
-        if (node is MeshInstance3D mi && mi.Mesh != null)
+        if (node is MeshInstance3D mi && mi.Mesh != null && mi.Visible)
         {
             int surfaces = mi.Mesh.GetSurfaceCount();
             for (int s = 0; s < surfaces; s++)
@@ -249,6 +320,7 @@ public sealed partial class VehicleVisual : Node3D
 
     private static void ConfigureGlbMaterials(Node node, VehicleDef def, bool showroom)
     {
+        if (node is MeshInstance3D hidden && !hidden.Visible) return;
         if (node is MeshInstance3D mi)
         {
             mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
@@ -304,6 +376,222 @@ public sealed partial class VehicleVisual : Node3D
             case "mclaren-p1":
                 ApplyMcLarenMaterial(bm, mat, node, def, showroom);
                 break;
+            case "porsche-911-gt3":
+            case "lamborghini-aventador-svj":
+            case "bmw-m4-cs":
+            case "aston-martin-valkyrie":
+            case "amg-gt-black":
+            case "nissan-gtr-r35":
+            case "mclaren-720s":
+            case "lamborghini-veneno":
+            case "koenigsegg-agera":
+            case "pagani-zonda-c12":
+            case "mercedes-slr-mclaren":
+            case "corvette-c8":
+            case "aston-martin-vulcan":
+            case "mazda-rx7":
+            case "audi-r8":
+            case "bmw-m3-e46":
+                ApplyGallerySportsMaterial(bm, mat, node, def, showroom);
+                break;
+        }
+    }
+
+    private static bool HasNameToken(string value, params string[] tokens)
+    {
+        foreach (string token in tokens)
+            if (value.Contains(token, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Gallery 第三方高模的通用材质整理：保留原作者贴图与 UV，只用语义命名识别车漆、玻璃、
+    /// 轮胎、锻造轮毂、制动与灯组，并增强展台清漆层次，避免新车在首页发灰发暗。
+    /// </summary>
+    private static void ApplyGallerySportsMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        string id = $"{mat} {node}".ToLowerInvariant();
+        bool textured = bm.AlbedoTexture != null;
+        Color baseColor = bm.AlbedoColor;
+
+        if (HasNameToken(mat, "tire", "tyre", "rubber", "pneu"))
+        {
+            bm.Metallic = Mathf.Min(bm.Metallic, 0.08f);
+            bm.Roughness = Mathf.Max(0.82f, bm.Roughness);
+            bm.MetallicSpecular = 0.22f;
+            bm.ClearcoatEnabled = false;
+            return;
+        }
+
+        if (def.Id == "amg-gt-black" && mat == "material_12")
+        {
+            Color amgPaint = showroom ? ShowroomPaintBoost(def.Primary) : def.Primary;
+            SetPaint(bm, amgPaint, 0.42f, showroom ? 0.12f : 0.24f, 0.96f,
+                showroom ? 0.025f : 0.052f, 0.15f);
+            if (showroom) bm.RimTint = 0.72f;
+            return;
+        }
+        if (def.Id == "aston-martin-valkyrie" && mat == "auto" && node.Contains("mesh6", StringComparison.Ordinal))
+        {
+            Color valkPaint = showroom ? ShowroomPaintBoost(def.Primary) : def.Primary;
+            SetPaint(bm, valkPaint, 0.44f, showroom ? 0.115f : 0.23f, 0.98f,
+                showroom ? 0.022f : 0.048f, 0.16f);
+            if (showroom) bm.RimTint = 0.72f;
+            return;
+        }
+
+        bool glassMaterial = HasNameToken(mat, "glass", "window", "windshield", "windscr", "glas");
+        bool lampNode = HasNameToken(node, "light", "lamp", "headlight", "taillight", "drl");
+        if (glassMaterial && HasNameToken(id, "headlight", "head_light", "taillight", "tail_light", "blinker", "indicator", "signal", "drl"))
+        {
+            bool redLamp = HasNameToken(id, "tail", "rear", "brake");
+            if (redLamp)
+            {
+                SetEmission(bm, new Color("#7a0710"), new Color(1f, 0.03f, 0.05f), showroom ? 1.15f : 1.9f, 0.10f);
+                bm.AlbedoColor = new Color(0.62f, 0.025f, 0.035f, 0.52f);
+            }
+            else
+            {
+                SetEmission(bm, new Color("#d7e9ff"), new Color(0.82f, 0.92f, 1f), showroom ? 0.38f : 1.15f, 0.09f);
+                bm.AlbedoColor = new Color(0.78f, 0.88f, 0.98f, 0.42f);
+            }
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            return;
+        }
+
+        if (glassMaterial && !HasNameToken(mat, "glass_fiber", "glassfibre", "glass_fibre"))
+        {
+            float alpha = Mathf.Clamp(bm.AlbedoColor.A < 0.95f ? bm.AlbedoColor.A : 0.27f, 0.16f, 0.42f);
+            SetGlass(bm, new Color(0.03f, 0.052f, 0.075f), alpha, 0.36f, 0.035f);
+            bm.AlbedoTexture = textured ? bm.AlbedoTexture : null;
+            return;
+        }
+
+        if (HasNameToken(mat, "tail_light", "taillight", "rear_light", "rearlight", "brake_light"))
+        {
+            SetEmission(bm, new Color("#7a0710"), new Color(1f, 0.03f, 0.05f), showroom ? 1.15f : 1.9f, 0.10f);
+            return;
+        }
+        if (HasNameToken(mat, "head_light", "headlight", "drl", "daylight", "front_light") ||
+            (lampNode && HasNameToken(mat, "lamp", "light_emit", "emission")))
+        {
+            SetEmission(bm, new Color("#d7e9ff"), new Color(0.82f, 0.92f, 1f), showroom ? 0.45f : 1.1f, 0.09f);
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.AlbedoColor = new Color(0.78f, 0.88f, 0.98f, 0.44f);
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            return;
+        }
+
+        bool brakePart = HasNameToken(mat, "brake", "caliper", "disc", "rotor", "drilled");
+        if (brakePart)
+        {
+            if (HasNameToken(mat, "caliper"))
+                SetPaint(bm, def.Accent, 0.34f, 0.24f, 0.82f, 0.06f, 0.08f);
+            else
+                SetMetal(bm, new Color("#737b86"), 0.88f, 0.30f, 0.18f, 0.12f);
+            return;
+        }
+
+        bool rimPart = HasNameToken(mat, "rim", "wheel", "alloy", "felge", "jante", "llanta") &&
+                       !HasNameToken(mat, "steering_wheel", "steeringwheel");
+        if (rimPart)
+        {
+            if (textured)
+            {
+                bm.Metallic = Mathf.Max(bm.Metallic, 0.82f);
+                bm.Roughness = Mathf.Clamp(bm.Roughness, 0.13f, 0.30f);
+            }
+            else
+            {
+                SetMetal(bm, baseColor.S < 0.18f ? new Color("#2a3039") : new Color("#aeb7c3"),
+                    0.94f, 0.17f, 0.46f, 0.075f);
+            }
+            return;
+        }
+
+        bool paintPart = HasNameToken(mat, "carpaint", "car_paint", "car body", "car_body", "frontcolor", "paint", "lacquer", "coachwork", "exterior_paint", "veneno", "orange_paint") ||
+                         mat == "mclaren" || mat == "mb_test" ||
+                         (HasNameToken(mat, "body", "bodywork") &&
+                          !HasNameToken(mat, "body_light", "body_glass", "underbody", "body_plastic", "body_trim"));
+        if (paintPart)
+        {
+            if (textured)
+            {
+                bm.Metallic = Mathf.Clamp(bm.Metallic, 0.26f, 0.62f);
+                bm.Roughness = showroom ? 0.14f : 0.24f;
+                bm.MetallicSpecular = 0.66f;
+                bm.ClearcoatEnabled = true;
+                bm.Clearcoat = 0.96f;
+                bm.ClearcoatRoughness = showroom ? 0.028f : 0.050f;
+                bm.RimEnabled = true;
+                bm.Rim = 0.10f;
+                bm.RimTint = 0.64f;
+            }
+            else
+            {
+                Color paint = showroom ? ShowroomPaintBoost(def.Primary) : def.Primary;
+                SetPaint(bm, paint, 0.44f, showroom ? 0.115f : 0.23f, 0.98f,
+                    showroom ? 0.022f : 0.048f, 0.15f);
+                if (showroom)
+                {
+                    bm.MetallicSpecular = 0.68f;
+                    bm.RimTint = 0.76f;
+                }
+            }
+            return;
+        }
+
+        if (HasNameToken(mat, "carbon", "carbonfiber", "carbon_fibre", "carbonfiber"))
+        {
+            if (textured)
+            {
+                bm.Roughness = showroom ? 0.19f : 0.27f;
+                bm.Metallic = Mathf.Clamp(bm.Metallic, 0.28f, 0.58f);
+                bm.ClearcoatEnabled = true;
+                bm.Clearcoat = 0.88f;
+                bm.ClearcoatRoughness = 0.06f;
+            }
+            else
+            {
+                SetPaint(bm, new Color("#111419"), 0.40f, showroom ? 0.20f : 0.29f, 0.88f, 0.055f, 0.10f);
+            }
+            return;
+        }
+
+        if (HasNameToken(mat, "chrome", "chromium", "polished", "mirror", "exhaust"))
+        {
+            SetMetal(bm, new Color("#c1c9d3"), 0.96f, 0.13f, 0.42f, 0.07f);
+            return;
+        }
+
+        if (HasNameToken(mat, "leather", "alcantara", "seat", "interior", "carpet", "plastic", "trim"))
+        {
+            if (!textured)
+            {
+                float rough = HasNameToken(mat, "leather", "alcantara") ? 0.66f : 0.48f;
+                bm.Roughness = Mathf.Max(bm.Roughness, rough);
+                bm.ClearcoatEnabled = false;
+            }
+            return;
+        }
+
+        if (HasNameToken(mat, "metal", "steel", "aluminium", "aluminum", "titanium", "alloy"))
+        {
+            if (!textured)
+            {
+                bm.Metallic = Mathf.Max(bm.Metallic, 0.86f);
+                bm.Roughness = Mathf.Clamp(bm.Roughness, 0.14f, 0.34f);
+            }
+            return;
+        }
+
+        // 命名不明确的材质若没有贴图且明显是高反射清漆，则保留原色并只加强展台高光。
+        if (!textured && showroom && bm.ClearcoatEnabled && bm.Clearcoat >= 0.4f && bm.AlbedoColor.A > 0.95f)
+        {
+            bm.Roughness = Mathf.Min(bm.Roughness, 0.22f);
+            bm.Clearcoat = Mathf.Max(bm.Clearcoat, 0.9f);
+            bm.ClearcoatRoughness = Mathf.Min(bm.ClearcoatRoughness, 0.045f);
         }
     }
 
