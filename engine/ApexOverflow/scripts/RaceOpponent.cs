@@ -43,6 +43,14 @@ public sealed partial class RaceOpponent : Node3D
 
 	private float _recoveryStableTime;
 
+	private float _strategyClock;
+
+	private float _driftPulseRemaining;
+
+	private float _driftCooldown;
+
+	private string _trafficAction = AiTrafficAdvisor.ActionClear;
+
 	public VehiclePhysics Physics { get; }
 
 	public VehicleVisual Visual { get; }
@@ -61,14 +69,19 @@ public sealed partial class RaceOpponent : Node3D
 
 	public bool IsAi { get; }
 
+	public AiCompanionProfile? Profile { get; }
+
+	public string StrategyLabel => Profile?.Strategy.Name ?? "经典节奏";
+
 	public float ProgressRatio => Mathf.Clamp(RaceS / Mathf.Max(1f, Physics.Route.Length), 0f, 1f);
 
-	public RaceOpponent(TrackRoute route, VehicleDef vehicle, IReadOnlyList<CheckpointGate> gates, IEnumerable<RouteObstacle> obstacles, IEnumerable<RouteJumpRamp> jumpRamps, float startS, string? driverName = null, float laneOffset = -2.8f)
+	public RaceOpponent(TrackRoute route, VehicleDef vehicle, IReadOnlyList<CheckpointGate> gates, IEnumerable<RouteObstacle> obstacles, IEnumerable<RouteJumpRamp> jumpRamps, float startS, string? driverName = null, float laneOffset = -2.8f, AiCompanionProfile? companionProfile = null)
 	{
-		IsAi = driverName == null;
-		DisplayName = driverName ?? "APEX-01";
+		Profile = companionProfile;
+		IsAi = driverName == null || companionProfile != null;
+		DisplayName = companionProfile?.DriverName ?? driverName ?? "APEX-01";
 		_laneOffset = laneOffset;
-		Name = (IsAi ? "AiOpponent_APEX01" : "NetworkOpponent");
+		Name = (IsAi ? "AiOpponent_" + DisplayName.Replace("-", "") : "NetworkOpponent");
 		_gates = gates;
 		Physics = new VehiclePhysics(vehicle, route);
 		Physics.ResetAt(startS, refuel: true, laneOffset);
@@ -89,7 +102,7 @@ public sealed partial class RaceOpponent : Node3D
 		_tag = new Label3D
 		{
 			Name = "OpponentTag",
-			Text = (IsAi ? ("AI · " + DisplayName) : ("ONLINE · " + DisplayName)),
+			Text = (IsAi ? ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name)) : ("ONLINE · " + DisplayName)),
 			Font = AppFonts.SansBold,
 			FontSize = 40,
 			PixelSize = 0.007f,
@@ -133,6 +146,8 @@ public sealed partial class RaceOpponent : Node3D
 		if (IsRecovering = _recoveryTimer > 0f || Mathf.Abs(num) > 0.85f || Mathf.Abs(num2) > 4f)
 		{
 			input = RecoveryInput(num, num2);
+			_driftPulseRemaining = 0f;
+			_trafficAction = AiTrafficAdvisor.ActionClear;
 			_recoveryTimer = Mathf.Max(0f, _recoveryTimer - dt);
 			bool flag2 = Mathf.Abs(num) < 0.16f && Mathf.Abs(num2) < 1f && Mathf.Abs(Physics.SlipAngle) < 0.25f && !Physics.VehicleContact;
 			_recoveryStableTime = (flag2 ? (_recoveryStableTime + dt) : 0f);
@@ -143,20 +158,166 @@ public sealed partial class RaceOpponent : Node3D
 		}
 		else
 		{
-			float num3 = 1f;
-			if (float.IsFinite(playerRaceS))
+			if (Profile == null)
 			{
-				num3 += Mathf.Clamp((playerRaceS - RaceS) / 900f, -0.05f, 0.07f);
+				float num3 = 1f;
+				if (float.IsFinite(playerRaceS))
+				{
+					num3 += Mathf.Clamp((playerRaceS - RaceS) / 900f, -0.05f, 0.07f);
+				}
+				input = Physics.AutoPilot(num3, 1.35f, _laneOffset);
+				input.Boost = Physics.NitroReady;
 			}
-			input = Physics.AutoPilot(num3, 1.35f, _laneOffset);
-			input.Boost = Physics.NitroReady;
+			else
+			{
+				input = CompanionInput(dt, playerRaceS);
+			}
 			_recoveryStableTime = 0f;
 		}
-		_tag.Text = (IsRecovering ? ("AI · " + DisplayName + " · RECOVER") : ("AI · " + DisplayName));
+		string trafficSuffix = _trafficAction switch
+		{
+			AiTrafficAdvisor.ActionOvertake => " · 超车",
+			AiTrafficAdvisor.ActionBlock => " · 封线",
+			_ => "",
+		};
+		_tag.Text = (IsRecovering ? ("AI · " + DisplayName + " · RECOVER") : ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name + trafficSuffix)));
 		_tag.Modulate = (IsRecovering ? new Color("#ffd166") : new Color("#7fe4ff"));
 		Physics.Update(dt, input);
 		Visual.Sync(Physics, dt);
 		return UpdateProgress(raceTime);
+	}
+
+	private DriveInput CompanionInput(float dt, float playerRaceS)
+	{
+		AiStrategy strategy = Profile!.Strategy;
+		_strategyClock += dt;
+		_driftCooldown = Mathf.Max(0f, _driftCooldown - dt);
+		float relative = float.IsFinite(playerRaceS) ? playerRaceS - RaceS : 0f;
+		float pace = strategy.SpeedScale;
+		if (float.IsFinite(playerRaceS))
+		{
+			// 只在有限范围内追随领跑节奏，避免突然加速破坏可预测性。
+			pace += Mathf.Clamp(relative / 150f, -1f, 1f) * strategy.RubberBandStrength;
+		}
+
+		float routeLimit = Mathf.Max(2.4f, Physics.Route.HalfWidth - 2.35f);
+		float weave = Mathf.Sin(_strategyClock * (0.42f + strategy.LaneWeave * 0.21f) + Profile.GridSlot * 1.7f);
+		float lane = _laneOffset;
+		switch (strategy.Id)
+		{
+			case AiStrategies.Attack:
+				lane += weave * 1.05f * strategy.LaneWeave;
+				if (float.IsFinite(playerRaceS) && relative > -10f && relative < 95f)
+				{
+					pace += 0.018f;
+					lane *= 0.72f;
+				}
+				break;
+			case AiStrategies.Defend:
+				if (float.IsFinite(playerRaceS) && relative > -72f && relative < 10f)
+				{
+					// 对手在身后时收起外线，占据更靠近道路内侧的防守位置。
+					float insideLine = lane - Mathf.Sign(lane == 0f ? -1f : lane) * 1.3f;
+					lane = Mathf.Lerp(lane, insideLine,
+						Mathf.Clamp(1f - Mathf.Abs(relative + 28f) / 58f, 0.3f, 0.86f));
+					pace += 0.012f;
+				}
+				break;
+			case AiStrategies.Drift:
+				float curvature = CurrentCurvature();
+				float driftLine = Mathf.Clamp(curvature / 0.006f, 0f, 1f);
+				lane += weave * 1.25f * strategy.LaneWeave * driftLine;
+				if (driftLine > 0.45f)
+				{
+					pace *= Mathf.Lerp(1f, 0.965f, driftLine);
+				}
+				break;
+			case AiStrategies.Rain:
+				lane = Mathf.Lerp(lane, 0f, 0.26f) + weave * strategy.LaneWeave;
+				break;
+			default:
+				lane += weave * strategy.LaneWeave;
+				break;
+		}
+		float trafficPace = ApplyTrafficAwareness(dt, strategy, ref lane, routeLimit);
+		lane = Mathf.Clamp(lane, -routeLimit, routeLimit);
+		pace = Mathf.Clamp(pace * trafficPace, 0.68f, 1.0f);
+		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression, lane);
+
+		if (strategy.DriftChance > 0f)
+		{
+			bool curveReady = CurrentCurvature() > 0.0036f;
+			bool roomToSlide = Mathf.Abs(Physics.Proj.Lateral) < Physics.Route.HalfWidth - 3.4f;
+			if (_driftPulseRemaining > 0f)
+			{
+				input.Handbrake = true;
+				input.Steer = Mathf.Clamp(input.Steer * 1.16f, -1f, 1f);
+				input.Throttle *= 0.78f;
+				_driftPulseRemaining = Mathf.Max(0f, _driftPulseRemaining - dt);
+			}
+			else if (_driftCooldown <= 0f && curveReady && roomToSlide
+			         && Physics.ForwardSpeed > 23f && Physics.ForwardSpeed < 57f
+			         && Mathf.Abs(input.Steer) > 0.16f && Mathf.Abs(Physics.SlipAngle) < 0.16f)
+			{
+				_driftPulseRemaining = 0.16f;
+				_driftCooldown = 1.25f;
+				input.Handbrake = true;
+			}
+		}
+
+		float ahead = Mathf.Clamp(Physics.ForwardSpeed * 2.6f, 48f, 190f);
+		float curveAhead = Physics.Route.MaxCurvatureAhead(Physics.Proj.S, ahead, 16);
+		float straightLimit = strategy.Id switch
+		{
+			AiStrategies.Pace => 0.00135f,
+			AiStrategies.Attack => 0.00225f,
+			AiStrategies.Defend => 0.00175f,
+			AiStrategies.Drift => 0.00265f,
+			_ => 0.00095f,
+		};
+		bool rivalClose = float.IsFinite(playerRaceS) && relative > -85f && relative < 120f;
+		bool tacticalBoost = strategy.Id == AiStrategies.Defend ? (relative > -58f && relative < 5f)
+			: strategy.Id == AiStrategies.Drift ? (_driftPulseRemaining > 0f || _driftCooldown > 0.55f)
+			: rivalClose;
+		bool useNitro = curveAhead <= straightLimit
+		                && (tacticalBoost || strategy.NitroAggression >= 0.58f)
+		                && strategy.NitroAggression >= 0.32f;
+		input.Boost = Physics.NitroReady && useNitro;
+		return input;
+	}
+
+	private float ApplyTrafficAwareness(float dt, AiStrategy strategy, ref float lane, float routeLimit)
+	{
+		var neighbors = new List<AiTrafficNeighbor>(3);
+		Node? parent = GetParent();
+		if (parent != null)
+		{
+			foreach (Node sibling in parent.GetChildren())
+			{
+				if (ReferenceEquals(sibling, this) || sibling is not RaceOpponent other || !other.IsAi || other.Finished)
+					continue;
+				float deltaS = other.Physics.Proj.S - Physics.Proj.S;
+				if (Physics.Route.Closed)
+				{
+					float length = Physics.Route.Length;
+					if (deltaS < -length * 0.5f) deltaS += length;
+					else if (deltaS > length * 0.5f) deltaS -= length;
+				}
+				neighbors.Add(new AiTrafficNeighbor(deltaS, other.Physics.Proj.Lateral,
+					other.Physics.ForwardSpeed, other.Profile?.GridSlot ?? 0));
+			}
+		}
+		AiTrafficDecision decision = AiTrafficAdvisor.Evaluate(strategy, lane, routeLimit,
+			Mathf.Max(0f, Physics.ForwardSpeed), neighbors, dt);
+		lane += decision.LaneDelta;
+		_trafficAction = decision.Action;
+		return decision.PaceScale;
+	}
+
+	private float CurrentCurvature()
+	{
+		int index = Mathf.Clamp(Physics.Proj.Index, 0, Physics.Route.Samples.Length - 1);
+		return Mathf.Abs(Physics.Route.Samples[index].Curvature);
 	}
 
 	public bool AdvancePlayer(float dt, float raceTime, DriveInput input)

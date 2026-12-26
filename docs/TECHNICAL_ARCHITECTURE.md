@@ -1,14 +1,14 @@
 # APEX OVERFLOW 技术架构文档
 
-> 适用版本：Godot 4.8 Mono 原生 Windows 版 v22（2026-12-20）  
-> 交付对象：`release/godot/ApexOverflow.exe` 与 `release/APEX-OVERFLOW-v1.0-win64.zip`  
+> 适用版本：Godot 4.8 Mono 原生 Windows 版 v23（2026-12-26）  
+> 交付对象：`release/godot/ApexOverflow.exe` 与桌面快捷方式  
 > 当前核心源码：`engine/ApexOverflow/`  
-> 验收状态：构建 0 warning / 0 error；导出版自检 `RESULT PASS failures=0`；完整包 CRC 与必含/禁止项检查通过。  
+> 验收状态：构建 0 warning / 0 error；自检 `RESULT PASS failures=0`；联机双进程 `NetworkQa PASS`。  
 > 第三方许可：[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 
 ## 1. 项目定位
 
-APEX OVERFLOW 是一款离线运行的 Windows 桌面高模竞速游戏：包含 5 条官方路线、1 个创意工坊随机路线入口、4 台高模车辆、每主题 3 套天气、可持久化的个人最佳记录与设置、三首 CC-BY 4.0 背景音乐，以及完整键盘/手柄式街机半模拟驾驶循环。
+APEX OVERFLOW 是一款可离线运行并支持局域网联机的 Windows 桌面高模竞速游戏：包含 5 条官方路线、1 个创意工坊随机路线入口、5 台高模跑车、每主题 3 套天气、0–3 名可配置 AI 陪跑、双人同步房间、可持久化个人最佳与设置、三首 CC-BY 4.0 配乐及一首用户本地导入曲目，以及完整街机半模拟驾驶循环。
 
 当前运行时完全基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+**，不再加载浏览器、WebView2、Node.js、Electron 或在线资源。历史 Three.js / Rapier 网页版源码已从当前工作树移除，仅保留在 Git 历史与早期 `v1.0.0` Release 中。项目按正式交付要求精简文档：设计调研、专项审计、过程证据与验证截图均已清理，仓库只保留本技术架构文档、根目录说明与第三方许可。
 
@@ -22,7 +22,7 @@ APEX OVERFLOW 是一款离线运行的 Windows 桌面高模竞速游戏：包含
 | 目标平台 | Windows x64，自包含 .NET 10 运行时随 Godot 导出 |
 | 渲染 | 4K Pure Sky 全景天空、PBR 道路/地形/山体/建筑着色器、SSR/湿膜、分层雨幕、雾与曝光联动 |
 | 物理 | 自研确定性路线空间车辆动力学（非第三方刚体库） |
-| 音频 | C# 原生 44.1 kHz 浮点混音 + 四车 APAB v1 采样库 + 三首 MP3 背景音乐 |
+| 音频 | C# 原生 44.1 kHz 浮点混音 + 五车独立引擎音色（3 套 APAB v1 采样库 + 2 套合成 profile）+ 四首 MP3 背景音乐 |
 | 数据持久化 | Godot `ConfigFile`，默认 `user://apex_profile.cfg`，可用 `APEX_PROFILE_PATH` 重定向做冷启动 QA |
 | 离线能力 | 全部资源位于 `res://assets` 或导出目录；无联网请求、无遥测 |
 
@@ -31,7 +31,7 @@ APEX OVERFLOW 是一款离线运行的 Windows 桌面高模竞速游戏：包含
 ## 3. 仓库目录与职责
 
 ```text
-D:\RACING GAME\
+D:\APEX OVERFLOW 轻量版\
 ├─ README.md                         # 玩家入口、功能总览与当前验收摘要
 ├─ PACKAGE-INFO.md                   # 完整包交付说明与验收摘要
 ├─ THIRD_PARTY_NOTICES.md            # 第三方资产与许可证
@@ -60,7 +60,7 @@ D:\RACING GAME\
 
 ### 3.1 运行时资产规模
 
-`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 在 v22 中逐文件同步：
+`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 在 v23 中逐文件同步：
 
 | 资产目录 | 文件数 | 字节数 |
 | --- | ---: | ---: |
@@ -113,7 +113,7 @@ LOBBY（3D 展厅 + 赛事转播首页）
 | --- | --- |
 | `--selftest` | 无界面运行路线、车辆、物理、音频、存档、城市与工坊自检 |
 | `--track=<id>` | `apex-grand` / `redwood-rally` / `dune-canyon` / `neon-metropolis` / `endless-horizon` / `workshop` |
-| `--vehicle=<id>` | `apex-gt` / `redwood-r5` / `dune-t4` / `neon-rs` |
+| `--vehicle=<id>` | `apex-gt` / `redwood-r5` / `c7-grand-sport` / `neon-rs` / `camaro-ls` |
 | `--screen=race` | 跳过大厅直接进入比赛 |
 | `--s=<米>` | 从路线指定弧长位置开始 |
 | `--weather=0/1/2` | 指定天气预设 |
@@ -129,15 +129,15 @@ LOBBY（3D 展厅 + 赛事转播首页）
 
 ### 5.1 游戏数据：`GameData.cs`
 
-`GameData` 集中定义 4 台载具、5 条官方路线 + 创意工坊入口卡、主题样式与随机工坊参数。大厅共显示 6 张赛道卡；其中 `workshop` 是“每次生成不同世界”的入口，不固定对应单一几何。
+`GameData` 集中定义 5 台载具、5 条官方路线 + 创意工坊入口卡、主题样式与随机工坊参数。大厅共显示 6 张赛道卡；其中 `workshop` 是“每次生成不同世界”的入口，不固定对应单一几何。
 
 | 赛道 ID | 展示名 | 长度 / 形态 | 主题 | 自动驾驶自检 |
 | --- | --- | --- | --- | --- |
 | `apex-grand` | 天脊大奖赛环线 | 24.0 km 闭环 | Alpine 雪峰高原 | 756.1 s |
 | `redwood-rally` | 赤杉拉力赛段 | 26.0 km 开放点对点 | Redwood 红木雨林 | 520.3 s |
-| `dune-canyon` | 落日峡谷冲刺 | 23.5 km 闭环 | Dune 赤漠峡谷 | 665.6–690.5 s |
+| `dune-canyon` | 落日峡谷冲刺 | 23.5 km 闭环 | Dune 赤漠峡谷 | 665.6–669.4 s |
 | `neon-metropolis` | 云湾都会环线 | 18.6 km 闭环 | City 云湾都会 | 652.9 s |
-| `endless-horizon` | 无尽地平线 | 42.0 km 开放向前 | 四主题 14 章随机 | 932.1 s 燃油耗尽 |
+| `endless-horizon` | 无尽地平线 | 42.0 km 开放向前 | 云湾九章（9 个写实片区） | Camaro 752.7 s 完赛，余油 133.5 L |
 | `workshop` | 创意工坊 | 10.0–25.9 km 闭环 | 随机四主题 | 种子 7701 演示 253.9 s |
 
 ### 5.2 路线引擎：`TrackRoute.cs` 与 `WorkshopRoute.cs`
@@ -285,7 +285,7 @@ v22 导出版自检结果：
 - 障碍物扫掠、飞坡抛台高度/坡度、腾空与落地；
 - 纯追踪 `AutoPilot()` 用于演示、截图与回归。
 
-`T4` 越野皮卡使用时间压缩与 150 L 油箱，使无尽模式在 42 km 路线内燃油耗尽；自检强制所有自动驾驶时长落在 420–1200 s。
+无尽模式采用 `RaceRules.EndlessFuelMultiplier = 2f` 双倍油箱，保障车辆可完成 42 km 全程；自检要求自动驾驶必须完赛且余油高于 0.5 L。Camaro LS-DC 实测 752.7 s 完赛、余油 133.53 L。
 
 **视觉。** `VehicleModel.cs` 用 `GLTFDocument` 运行期加载高模 GLB：
 
@@ -293,10 +293,11 @@ v22 导出版自检结果：
 | --- | --- | ---: |
 | `apex-gt` | Ferrari 458 Italia | 358,788 |
 | `redwood-r5` | Audi 90 quattro GTO | 199,748 |
-| `dune-t4` | Ford Ranger Raptor T4 | 983,460 |
+| `c7-grand-sport` | Corvette C7 Grand Sport | 1,070,389 |
 | `neon-rs` | Toyota GR Supra A90 | 1,443,726 |
+| `camaro-ls` | Camaro LS-DC | 627,042 |
 
-视觉层负责四轮转动/前轮转向、车身侧倾、刹车灯与涂装材质；车体碰撞尺寸与物理参数由 `GameData.VehicleDef` 独立定义。
+五车合计 3,699,693 三角面。`ModelYawRad`、归一化与材质配置修复了 C7/Camaro 的朝向和观感；自检 `STEER_MAP cars=5` 验证 A 左转、D 右转。视觉层负责四轮转动/前轮转向、车身侧倾、刹车灯与涂装材质；车体碰撞尺寸与物理参数由 `GameData.VehicleDef` 独立定义。
 
 ### 5.7 天空、天气与道路材质
 
@@ -309,36 +310,51 @@ v22 导出版自检结果：
 
 **引擎声。** 当前生成器为 `engine/ApexOverflow/tools/rebuild_engine_banks.py`，输入为 `tools/audio-sources/` 中 7 段 CC0 Freesound 实录采样，输出 `assets/audio/engines/*.gab.gz` 与 `manifest.json`。构建流程包括稳态 RPM 锚点选取、音高拉平、整周期截取、抗混叠重采样、共同点火相位旋转与首尾交叉淡化。`render_engine_audio_bank.py` 为已标记 superseded 的第一代生成器，仅保留用于溯源。
 
-`EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音；程序化 `SynthCore` 仅作 bank 加载失败兜底。
+`EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音。Ferrari/Audi/GR Supra 使用采样 bank，C7 与 Camaro 使用独立调校的 `SynthCore` profile（同时作为 bank 加载失败兜底）。
 
-导出版探针（v21 基线数值；v22 导出版自检继续通过同样断言）：
+导出版探针（v23 五车）：
 
 ```text
 [GameAudioProbe] apex-gt(rms=0.057,peak=0.275,freq=1895Hz,hf=0.07)
                  redwood-r5(rms=0.059,peak=0.318,freq=1765Hz,hf=0.06)
-                 dune-t4(rms=0.066,peak=0.244,freq=1410Hz,hf=0.04)
+                 c7-grand-sport(rms=0.077,peak=0.280,freq=1737Hz,hf=0.06)
                  neon-rs(rms=0.067,peak=0.295,freq=1477Hz,hf=0.04)
-                 events(rms=0.068,peak=0.586) maxPairCorr=0.046 finite=yes hardClip=0 PASS
+                 camaro-ls(rms=0.074,peak=0.275,freq=1765Hz,hf=0.06)
+                 events(rms=0.068,peak=0.586) maxPairCorr=0.099 finite=yes hardClip=0 worstPeak=0.318 PASS
 ```
 
-**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 三首 Scott Buckley CC-BY 4.0 曲目：
+**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 四首曲目：
 
 1. `Simulacra`
 2. `Race The Sun`
 3. `Terminus`
+4. `皇后大道东`（由用户本地 `皇后大道东.mp4` 仅提取音轨转码为 256 kb/s MP3；未另行声明再分发许可）
 
-设置页可独立开关背景音乐、切歌与调整主音量；署名与来源记录在 `assets/audio/music/SOURCES.md` 与 `THIRD_PARTY_NOTICES.md`。
+前三首为 Scott Buckley CC-BY 4.0。设置页可独立开关背景音乐、循环切歌与调整主音量；来源记录在 `assets/audio/music/SOURCES.md` 与 `THIRD_PARTY_NOTICES.md`。
 
 ### 5.9 首页、设置与个人记录
 
-- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现赛事转播级界面：深空墨蓝摄影棚、3D 实车展厅、主题巨幕、半透明毛玻璃面板、左侧路线信息、底部 6 张等宽赛道卡、右侧 4 车列表与 5 条属性、顶部个人最佳记录条与设置入口。
-- **设置：** `GameRoot` 设置面板提供主音量、天气预设、转向灵敏度、背景音乐开关、下一首、返回大厅、退出游戏；修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
+- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏、缩小字号、右侧 5 车列表与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。
+- **设置：** `GameRoot` 设置面板提供主音量、天气预设、转向灵敏度、背景音乐开关与切换曲目、AI 陪跑 0–3 名、按车辆映射陪跑策略、返回大厅、退出游戏；修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
 - **个人记录：** `PlayerProfile.cs` 写入 `user://apex_profile.cfg`：
   - 官方图按赛道 ID 记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；
   - 创意工坊按 `workshop-s{Seed}-t{Theme}-l{Length}` 独立分桶；
   - 未完赛（非无尽且未冲线）不写盘；
   - 冷启动/主菜单/暂停/结算页共享同一 profile。
 - **系统托盘与退出：** 关闭窗口默认隐藏到托盘；托盘初始化失败时自动退回直接退出，保证不会出现无法关闭的窗口。比赛中隐藏会暂停并写档，显式退出统一保存存档并清理托盘资源。
+
+### 5.9.1 AI 陪跑与联机
+
+- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。`AiTrafficAdvisor.cs` 为陪跑 AI 提供超车、防守、避让与湿地速度决策。
+- 单机 AI 发车前执行 3 秒倒计时；`_soloLaunchCounting` 期间玩家、AI、物理与比赛计时全部冻结，倒计时结束后统一发车。
+- `NetworkRaceSession.cs` 通过邀请码/ENet 建立双人房间；房主修改地图、天气与房主车辆，客人只修改自己的车辆并实时同步。
+- 双方场景载入完成后才发送/接收同步倒计时；`NetworkRaceOverlay.cs` 显示顶部状态卡与圆盘倒计时（3/2/1/GO），归零前物理、AI 与计时冻结。联机质检由 `WorldNetworkQa` 验证握手、输入/快照、碰撞复制与误差阈值。
+
+### 5.9.2 云湾九章与渲染闭环
+
+- `CloudBayDistricts.cs` 定义 9 个概念不重样的写实云湾片区（晨曦老城至暮色空港等），无尽模式只使用写实云湾语义，不再混入霓虹城市或雪山/荒漠远景。
+- `RaceRules.EndlessFuelMultiplier = 2f` 提高无尽油箱；`RaceWorld.BuildCity` 将街墙、招牌、街具按约 240 m 流式分块并挂入 `SceneStreamingDirector`，1350 m 预载进入目视范围，避免“开到才出现”。
+- `SceneLayerPolicy` / `SceneClosureAudit` 对全图 36 点做近/中/远闭环抽样，检查岩石双面、几何覆盖、流式块与可见窗口；六条路线自检 `oneSidedRock=0`、`unmanagedRange=0`、`windowViolations=0`。
 
 ### 5.10 自检与 QA
 
@@ -369,14 +385,14 @@ $env:MSBUILDDISABLENODEREUSE='1'
 $env:NUGET_CERT_REVOCATION_MODE='offline'
 $env:DOTNET_NUGET_SIGNATURE_VERIFICATION='false'
 
-Set-Location 'D:\RACING GAME\engine\ApexOverflow'
+Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
 & 'D:\Tools\dotnet\dotnet.exe' restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
 & 'D:\Tools\dotnet\dotnet.exe' build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
 
 $godot='D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
-& $godot --path . --export-release 'Windows Desktop' 'D:/RACING GAME/release/godot/ApexOverflow.exe'
+& $godot --path . --export-release 'Windows Desktop' 'D:/APEX OVERFLOW 轻量版/release/godot/ApexOverflow.exe'
 
-robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 if ($LASTEXITCODE -ge 8) { throw "asset sync failed: $LASTEXITCODE" }
 ```
 
@@ -392,10 +408,10 @@ if ($LASTEXITCODE -ge 8) { throw "asset sync failed: $LASTEXITCODE" }
 
 ```powershell
 $env:APEX_BAKE_TREE_LODS='1'
-Set-Location 'D:\RACING GAME\engine\ApexOverflow'
-& $godot --path . -- --track=neon-metropolis --screen=race --frames=1 "--screenshot=D:/RACING GAME/.tmp-bake.png"
+Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
+& $godot --path . -- --track=neon-metropolis --screen=race --frames=1 "--screenshot=D:/APEX OVERFLOW 轻量版/.tmp-bake.png"
 Remove-Item Env:APEX_BAKE_TREE_LODS
-robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 ```
 
 烘焙完成后**必须移除** `APEX_BAKE_TREE_LODS`；否则每次启动都会重算 LOD。原生 LOD 产物位于 `assets/models/city_trees_scan/baked/*/L2.res`–`L5.res`、材质与 `meta.json`。
@@ -403,9 +419,9 @@ robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
 若修改树冠替身烘焙脚本或扫描树源，再生成同源树冠替身：
 
 ```powershell
-Set-Location 'D:\RACING GAME\engine\ApexOverflow'
-& $godot --path . --script 'D:/RACING GAME/tools/bake_tree_impostors.gd'
-robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
+Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
+& $godot --path . --script 'D:/APEX OVERFLOW 轻量版/tools/bake_tree_impostors.gd'
+robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 ```
 
 替身产物为 `assets/models/city_trees_scan/baked/*/impostor.png` 与 `impostor.json`。完成后运行 `--selftest` 确认 `CITY_TREE_PROBE ... impostors=8 PASS`，再重新导出并重打完整包。
@@ -413,7 +429,7 @@ robocopy .\assets 'D:\RACING GAME\release\godot\assets' /MIR
 ### 6.4 自检与性能复现
 
 ```powershell
-$exe='D:\RACING GAME\release\godot\ApexOverflow.exe'
+$exe='D:\APEX OVERFLOW 轻量版\release\godot\ApexOverflow.exe'
 
 # 导出版自检
 $p=Start-Process -FilePath $exe -ArgumentList @('--headless','--','--selftest') -Wait -PassThru -WindowStyle Hidden
@@ -432,7 +448,7 @@ $r.WaitForExit()
 ### 6.5 完整包重新打包
 
 ```powershell
-python 'D:\RACING GAME\tools\package_native_zip.py'
+python 'D:\APEX OVERFLOW 轻量版\tools\package_native_zip.py'
 ```
 
 脚本从 `engine/ApexOverflow`、`release/godot`、`docs/`、`tools/` 与根目录说明文档生成 `release/APEX-OVERFLOW-v1.0-win64.zip`，并对 zip 执行 CRC 全量检查和必含/禁止项检查。
@@ -467,19 +483,17 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 - 创意工坊路线生成后写回当前 `TrackDef`，视觉主题随 `TrackDef.Theme` 选择对应高模管线；重开/再来一次保留当前种子，重掷才生成新种子。
 - `PlayerProfile.RecordKey` 在工坊模式必须包含 seed/theme/length，避免不同随机线路互相覆盖记录。
 
-## 8. 验收矩阵（v22）
+## 8. 验收矩阵（v23）
 
 | 验证项 | 结果 | 说明 |
 | --- | --- | --- |
-| 源码构建 | 0 warning / 0 error | `dotnet build -c Release --no-restore` |
-| 窗口导出 | 成功，`[ DONE ] dotnet_publish_project` 与 `[ DONE ] savepack` | Godot 4.8 Mono Windows Desktop 导出输出 |
-| 导出版自检 | `CITY_TREE_PROBE assets=8 fullScanTris=10,990,132 impostors=8 PASS`；`RESULT PASS failures=0`，退出码 0 | 最终 v22 导出版 `--headless -- --selftest` |
-| 音频 / 存档 / 工坊探针 | `GameAudioProbe PASS`（`hardClip=0`、`worstPeak=0.318`）；`PROFILE_PROBE PASS`；`WORKSHOP_ROUTE_PROBE PASS seeds=120` | 同上自检日志 |
-| 云湾都会沿途树冠 | 0% / 8.7% / 25% / 50% / 75% 五处实拍均完整；对应平均帧耗约 26–61 ms | 最终导出版可见窗口，`--track=neon-metropolis --screen=race` |
-| 云湾都会性能基线 | v21 静止 90 帧 `avgFrameMs=47.4`、`totalAvgFrameMs=43.6`；自动 240 帧 `43.9 / 40.2` | v21 历史本机基线，修复前约 1260.6 ms/帧 |
-| 资源同步 | 461 / 461 文件，1,160,857,695 / 1,160,857,695 字节 | 工程 `assets/` 与 `release/godot/assets/` 逐文件一致 |
-| 历史全流程回归基线 | v20 `flow=full pass=101 fail=0`、`JumpAudit PASS`、576/576 机位实拍；城市与工坊四项净空 `violations=0` | 历史回归结论保留于本节，过程证据已按交付要求清理 |
-| 完整包 | 800 个文件、约 1.28 GB（1218.4 MiB）；`testzip: None`、`missing: []`、`forbidden: []` | `tools/package_native_zip.py` 输出；最终 SHA-256 见 GitHub Release 说明 |
+| 源码构建 | 0 warning / 0 error | Debug 与 Release `dotnet build --no-restore` |
+| 窗口导出 | 成功，导出版 `ApexOverflow.exe` 可直接运行 | Godot 4.8 Mono Windows Desktop 导出输出 |
+| 自检 | `RESULT PASS failures=0`；五车 GLB、`STEER_MAP cars=5`、`AI_TRAFFIC_PROBE PASS`、`MUSIC_PROBE tracks=4/4` | `--headless -- --selftest` |
+| 无尽目标 | Camaro LS-DC 752.7 s 完赛、余油 133.53 L | 双倍油箱与严格完赛断言 |
+| 渲染闭环 | 六条路线 36 点近/中/远抽样通过；`oneSidedRock=0`、`unmanagedRange=0`、`windowViolations=0` | `SCENE_CLOSURE ... PASS` |
+| 联机双进程 | 主机与客户端 `NetworkQa RESULT PASS`；同步倒计时 `3.00s`；日志 `ERROR=0` | 本机回环双进程 `--network-qa` |
+| 首页验收 | 五车逐辆截图；无重叠、无 3D 重影，展台车漆增艳 | `docs/screenshots/v23/lobby-*.png` |
 
 ## 9. 已知边界与维护注意事项
 
@@ -487,6 +501,6 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 2. 云湾都会沿街立面仍有模块化组合重复；当前重点是高模资产、树列密度、建筑体量变化、净空和性能，不等同于 AAA 手工建模上限。
 3. 城市路肩/人行道存在带高差的几何衔接；多机位与四项净空审计未见压入主行车道或闪烁，但不宣称数学意义上的绝对零共面。
 4. 部分第三方 glTF 触发 Godot 的 UV 通道差异警告（回退到 base-color UV），自检输出中为已知非阻塞提示；2026-12-20 导出版自检 `errors=0`。
-5. 音频已通过波形、峰值、频谱、相关性、循环接缝、四车运行时探针与完整自动试听日志检查，但客观指标不能替代玩家在具体耳机/音响上的主观听感确认。
+5. 音频已通过波形、峰值、频谱、相关性、循环接缝、五车运行时探针检查，但客观指标不能替代玩家在具体耳机/音响上的主观听感确认；《皇后大道东》为用户本地提供音轨。
 6. 仓库已按正式交付要求精简文档，过程审计、证据、调研与截图均已清理；当前可执行路径与架构基线以本文、根目录 `README.md`、`PACKAGE-INFO.md` 与 `engine/ApexOverflow/README.md` 为准。
 

@@ -1423,6 +1423,13 @@ public static class MidgroundKit
                     Name = $"MidKit_{theme}_{bucket.Asset.Path.GetHashCode():x8}_{themeChunks}",
                     Position = center,
                 };
+                float appliedVisibility = SceneLayerPolicy.MidgroundVisibility(bucket.Visibility);
+                node.SetMeta("apex_stream_chunk", true);
+                node.SetMeta("apex_stream_center", center);
+                node.SetMeta("apex_layer", "mid");
+                node.SetMeta("apex_preload_ahead", Mathf.Max(SceneLayerPolicy.PreloadAhead, appliedVisibility + SceneLayerPolicy.PrewarmMargin));
+                node.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
+                node.SetMeta("apex_preload_radius", Mathf.Max(SceneLayerPolicy.SpatialKeepRadius, appliedVisibility + 120f));
                 themeRoot.AddChild(node);
                 themeChunks++;
 
@@ -1460,12 +1467,15 @@ public static class MidgroundKit
                             Mesh = part.Mesh,
                             InstanceCount = vp.Count,
                         };
+                        Aabb worldBounds = default;
                         for (int i = 0; i < vp.Count; i++)
                         {
                             KitPlacement p = vp[i];
                             var worldBasis = new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale);
                             Transform3D world = new Transform3D(worldBasis, p.Position) * fit * part.Local;
                             mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
+                            Aabb instanceBounds = world * part.Mesh.GetAabb();
+                            worldBounds = i == 0 ? instanceBounds : worldBounds.Merge(instanceBounds);
                         }
                         var partNode = new MultiMeshInstance3D
                         {
@@ -1475,11 +1485,12 @@ public static class MidgroundKit
                             CastShadow = bucket.Shadow
                                 ? GeometryInstance3D.ShadowCastingSetting.On
                                 : GeometryInstance3D.ShadowCastingSetting.Off,
-                            VisibilityRangeEnd = bucket.Visibility * RenderQuality.MidgroundVisibilityScale,
-                            VisibilityRangeEndMargin = Mathf.Min(90f, bucket.Visibility * RenderQuality.MidgroundVisibilityScale * 0.14f),
+                            VisibilityRangeEnd = appliedVisibility,
+                            VisibilityRangeEndMargin = SceneLayerPolicy.MidgroundFade(appliedVisibility),
                             VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
                             ExtraCullMargin = 72f,
                         };
+                        partNode.SetMeta("apex_world_aabb", worldBounds);
                         node.AddChild(partNode);
                         themeTriangles += (long)part.Triangles * vp.Count;
                     }

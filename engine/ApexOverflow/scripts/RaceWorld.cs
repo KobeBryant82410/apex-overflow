@@ -29,6 +29,8 @@ public sealed partial class RaceWorld : Node3D
     private ShaderMaterial _terrainMat = null!;
     private ShaderMaterial _groundMat = null!;
     private CityVisionPreview? _cityVision;
+    private SceneStreamingDirector? _streamingDirector;
+    private SceneClosureReport? _closureReport;
     private float _lastAtmoS = -9999f;
     private string _lastWeatherLog = "";
     private readonly System.Random _rng;
@@ -64,6 +66,7 @@ public sealed partial class RaceWorld : Node3D
             BuildTunnels();
             BuildScenery();
             BuildMidground();
+            BuildFarShell();
         }
         BuildGates();
         BuildRoadsideDressing();
@@ -74,7 +77,25 @@ public sealed partial class RaceWorld : Node3D
         string trackTourDir = OS.GetEnvironment("APEX_TRACK_TOUR_DIR");
         if (!string.IsNullOrEmpty(trackTourDir))
             AddChild(new TrackInspectionTour { Name = "TrackInspectionTour", Route = Route, OutDir = trackTourDir, Prefix = Def.Id });
+        _streamingDirector = new SceneStreamingDirector(Route);
+        AddChild(_streamingDirector);
         ApplyDebugVisibility(this);
+    }
+
+    public string StreamingSummary => _streamingDirector?.Summary ?? "not-ready";
+    public string SceneClosureSummary => _closureReport?.Summary ?? "not-run";
+    public SceneClosureReport? LatestSceneClosure => _closureReport;
+
+    public SceneClosureReport RunSceneClosureAudit()
+    {
+        _closureReport = SceneClosureAudit.Run(this, Route);
+        return _closureReport;
+    }
+
+    public override void _Ready()
+    {
+        _streamingDirector?.RefreshNow();
+        RunSceneClosureAudit();
     }
 
     private static void ApplyDebugVisibility(Node root)
@@ -140,14 +161,14 @@ public sealed partial class RaceWorld : Node3D
         if (f > 1f - blend && z < n - 1)
         {
             float t = Mathf.SmoothStep(0f, 1f, (f - (1f - blend)) / blend);
-            return BlendStyles(GameData.Style(Route.ZoneThemes[z]), GameData.Style(Route.ZoneThemes[z + 1]), t);
+            return BlendStyles(CloudBayDistricts.StyleFor(z), CloudBayDistricts.StyleFor(z + 1), t);
         }
         if (f < blend && z > 0)
         {
             float t = 0.5f + 0.5f * Mathf.SmoothStep(0f, 1f, f / blend);
-            return BlendStyles(GameData.Style(Route.ZoneThemes[z - 1]), GameData.Style(Route.ZoneThemes[z]), t);
+            return BlendStyles(CloudBayDistricts.StyleFor(z - 1), CloudBayDistricts.StyleFor(z), t);
         }
-        return GameData.Style(Route.ZoneThemes[z]);
+        return CloudBayDistricts.StyleFor(z);
     }
 
     private static ThemeStyle BlendStyles(ThemeStyle a, ThemeStyle b, float t)
@@ -336,6 +357,13 @@ public sealed partial class RaceWorld : Node3D
         {
             _cityVision.ApplyRaceStyle(s, weather);
         }
+        else if (Def.IsEndless && s.Theme == TrackTheme.City)
+        {
+            // 高模塔楼共用同一立面材质：随九章日照实时切换为写实日光窗格，而不是夜间霓虹描边。
+            Color wall = s.BuildingBody.Lerp(new Color("#e0d9ca"), 0.55f);
+            Color glass = s.WindowCool.Lerp(new Color("#9bbbd1"), 0.45f);
+            HighPolyCityTowerKit.SetDaylightMode(true, wall, glass, 0.16f);
+        }
     }
 
     private void BuildGroundPlane()
@@ -523,7 +551,7 @@ public sealed partial class RaceWorld : Node3D
                 }
             }
 
-            // 霓虹都会/无尽都会段：路缘灯带与湿路反射。
+            // 都会/无尽都会段：暖色路缘示廓与冷白湿地反光，不采用霓虹配色。
             TrackTheme midTheme = Route.ThemeAt((s0 + s1) * 0.5f);
             if (midTheme == TrackTheme.City && !cityStreet)
             {
@@ -535,7 +563,7 @@ public sealed partial class RaceWorld : Node3D
                     Vector3 q0 = p0 + a.Right * side * 0.24f;
                     Vector3 q1 = p1 + b.Right * side * 0.24f;
                     var batch = side < 0 ? glowA : glowB;
-                    batch.Quad(p0, p1, q1, q0, side < 0 ? st.AccentA : st.AccentB, Vector3.Up);
+                    batch.Quad(p0, p1, q1, q0, side < 0 ? new Color("#e2ad5e") : new Color("#d7e0e5"), Vector3.Up);
                 }
             }
         }
@@ -553,8 +581,8 @@ public sealed partial class RaceWorld : Node3D
         shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
         curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
         rails.Commit(this, "GuardRails", MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f), true);
-        glowA.Commit(this, "NeonEdgeCyan", MeshBatch.EmissiveMaterial(new Color("#35e6ff"), 4.2f), false);
-        glowB.Commit(this, "NeonEdgeMagenta", MeshBatch.EmissiveMaterial(new Color("#ff3da0"), 4.2f), false);
+        glowA.Commit(this, "RoadEdgeWarmReflectors", MeshBatch.EmissiveMaterial(new Color("#e2ad5e"), 0.72f), false);
+        glowB.Commit(this, "RoadEdgeCoolReflectors", MeshBatch.EmissiveMaterial(new Color("#d7e0e5"), 0.64f), false);
 
         BuildTerrainStrips();
     }
@@ -778,8 +806,8 @@ public sealed partial class RaceWorld : Node3D
         var towers = new MeshBatch();
         var warm = new MeshBatch();
         var cool = new MeshBatch();
-        var neonA = new MeshBatch();
-        var neonB = new MeshBatch();
+        var accentA = new MeshBatch();
+        var accentB = new MeshBatch();
         var rng = new System.Random(Def.Seed + 991);
 
         void SkylineRing(TrackTheme theme, int count, float baseY)
@@ -809,17 +837,8 @@ public sealed partial class RaceWorld : Node3D
 
         if (Def.IsEndless)
         {
-            // 无尽模式：每种地貌均为真实 DEM 高模山系 + 都会天际线，不设任何圆锥山回退。
-            DemMountainKit.PlaceRing(
-                this, "AlpineDemRange", center, extent, rng, MinRouteDistXZ,
-                12, -10f, 380f, 760f, 0f, Tau, 1.06f, 1.40f, 1, null, GameData.Style(TrackTheme.Alpine));
-            DemMountainKit.PlaceRing(
-                this, "RedwoodDemRange", center, extent, rng, MinRouteDistXZ,
-                10, -14f, 170f, 420f, 0f, Tau, 1.08f, 1.46f, 2, null, GameData.Style(TrackTheme.Redwood));
-            DemMountainKit.PlaceRing(
-                this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
-                10, -18f, 160f, 410f, 0f, Tau, 1.10f, 1.52f, 1, null, GameData.Style(TrackTheme.Dune));
-            SkylineRing(TrackTheme.City, 20, -6f);
+            // 无尽云湾只保留单一写实都会语义：远景由 CityShellKit 的 340m 流式城市壳体闭环，
+            // 不再混入高山、红杉或赤漠地貌，避免九段城市被异质地貌打断。
         }
         else if (Def.Theme == TrackTheme.City)
         {
@@ -849,8 +868,8 @@ public sealed partial class RaceWorld : Node3D
         var st0 = GameData.Style(TrackTheme.City);
         warm.Commit(this, "DistantWindowsWarm", MeshBatch.EmissiveMaterial(st0.WindowWarm, 1.95f), false);
         cool.Commit(this, "DistantWindowsCool", MeshBatch.EmissiveMaterial(st0.WindowCool, 2.25f), false);
-        neonA.Commit(this, "DistantNeonCyan", MeshBatch.EmissiveMaterial(st0.AccentA, 3.5f), false);
-        neonB.Commit(this, "DistantNeonPink", MeshBatch.EmissiveMaterial(st0.AccentB, 3.8f), false);
+        accentA.Commit(this, "DistantArchitecturalWarm", MeshBatch.EmissiveMaterial(st0.WindowWarm, 1.10f), false);
+        accentB.Commit(this, "DistantArchitecturalCool", MeshBatch.EmissiveMaterial(st0.WindowCool, 1.05f), false);
         GD.Print($"[RaceWorld] backdrop track={Def.Id} demMountains={DemMountainKit.LastPlacedCount} " +
                  $"demTriangles={DemMountainKit.LastPlacedTriangles:N0} demVariants={DemMountainKit.LoadedCount}");
     }
@@ -1348,12 +1367,19 @@ public sealed partial class RaceWorld : Node3D
     private void BuildCity(float s0, float s1, int zone)
     {
         var rng = new System.Random(Def.Seed + 400 + zone * 53);
-        var st = GameData.Style(TrackTheme.City);
-        var city = new CityTowerKit.Batches();
+        CloudBayDistrict district = CloudBayDistricts.Get(Def.IsEndless ? zone : 0);
+        var st = Def.IsEndless ? CloudBayDistricts.StyleFor(zone) : GameData.Style(TrackTheme.City);
         HighPolyCityTowerKit.Warmup(false);
-        HighPolyCityTowerKit.SetFacadeLighting(st.Night ? 0.68f : 0.42f, st.Night ? 2.15f : 1.15f, st.Night ? 3.05f : 1.65f);
+        if (Def.IsEndless) st.BuildingBody = district.FacadeTint;
+        HighPolyCityTowerKit.SetDaylightMode(true,
+            st.BuildingBody.Lerp(new Color("#e0d9ca"), 0.55f),
+            st.WindowCool.Lerp(new Color("#9bbbd1"), 0.45f), 0.16f);
         float len = s1 - s0;
-        int towers = Def.IsEndless ? Mathf.Clamp((int)(len / 160f), 14, 26) : Mathf.Clamp((int)(len / 110f), 80, 150);
+        int baseTowers = Def.IsEndless ? Mathf.Clamp((int)(len / 160f), 14, 26) : Mathf.Clamp((int)(len / 110f), 80, 150);
+        int towers = Def.IsEndless
+            ? Mathf.Clamp(Mathf.RoundToInt(baseTowers * district.TowerDensity * 1.18f), 10, 34)
+            : baseTowers;
+        float footprintScale = Def.IsEndless ? district.FootprintScale : 1f;
         int placed = 0;
         int nearPlaced = 0;
         int farPlaced = 0;
@@ -1361,50 +1387,201 @@ public sealed partial class RaceWorld : Node3D
         {
             float s = s0 + (float)rng.NextDouble() * len;
             int side = rng.NextDouble() > 0.5 ? 1 : -1;
-            float latDist = 36f + (float)rng.NextDouble() * 86f;
+            // 塔楼退到街墙之后（64m 起），把 0–26m 的黄金街面留给连续街屋、行道树与街具。
+            float latDist = 64f + (float)rng.NextDouble() * (46f + footprintScale * 20f);
             float lat = side * (Route.HalfWidth + latDist);
             Vector3 pos = RoadPoint(s, lat);
-            if (MinRouteDistXZ(pos) < Route.HalfWidth + 24f) continue;
             int idx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s) / Route.Ds), 0, Route.Samples.Length - 1);
+            float w = (14f + (float)rng.NextDouble() * 15f) * footprintScale;
+            float d = (12.5f + (float)rng.NextDouble() * 12.5f) * footprintScale;
+            float footprintRadius = Mathf.Sqrt(w * w + d * d) * 0.5f;
+            // 以完整占地半径校验所有路段：不仅看中心点，避免大体量航站楼/仓库在回弯处压到邻路。
+            if (MinRouteDistXZ(pos) < Route.HalfWidth + footprintRadius + 7f) continue;
             pos.Y = pos.Y - 0.06f + TerrainRiseAt(idx, pos, latDist, true, st);
-            float w = 14f + (float)rng.NextDouble() * 15f;
-            float d = 12.5f + (float)rng.NextDouble() * 12.5f;
-            float h = 34f + (float)rng.NextDouble() * (rng.NextDouble() > 0.72 ? 150f : 82f);
+            float h;
+            if (Def.IsEndless)
+            {
+                float span = district.HeightMax - district.HeightMin;
+                h = district.HeightMin + (float)rng.NextDouble() * span;
+                if (rng.NextDouble() < district.TallChance)
+                    h = district.HeightMax * (1.12f + (float)rng.NextDouble() * 0.38f);
+            }
+            else
+            {
+                h = 34f + (float)rng.NextDouble() * (rng.NextDouble() > 0.72 ? 150f : 82f);
+            }
             float yaw = Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z) + ((float)rng.NextDouble() - 0.5f) * 0.28f;
-            bool near = latDist <= 50f;
-            string profile = HighPolyCityTowerKit.Profiles[placed % HighPolyCityTowerKit.ProfileCount];
+            bool near = latDist <= 94f && nearPlaced < 3;
+            string profile = HighPolyCityTowerKit.Profiles[(placed + district.ProfileOffset) % HighPolyCityTowerKit.ProfileCount];
             MeshInstance3D? inst = HighPolyCityTowerKit.CreateTower(profile, near, pos, w, h, d, yaw, this, near);
             if (inst == null) continue;
-            inst.VisibilityRangeEnd = near ? 450f : 900f;
-            inst.VisibilityRangeEndMargin = near ? 40f : 50f;
-            inst.ExtraCullMargin = near ? 40f : 60f;
+            inst.VisibilityRangeEnd = near ? 520f : 1180f;
+            inst.VisibilityRangeEndMargin = near ? 48f : 72f;
+            inst.ExtraCullMargin = near ? 44f : 68f;
             if (near) nearPlaced++; else farPlaced++;
             placed++;
         }
 
-        // 街灯与道路设施：每约 56m 一对，灯头用冷色发光。
-        for (float s = s0 + 20f; s < s1; s += 56f)
+        const float chunkSpan = 240f;
+        int chunkCount = Mathf.Max(1, Mathf.CeilToInt(len / chunkSpan));
+        var chunkBatches = new CityTowerKit.Batches?[chunkCount];
+        var chunkRoots = new Node3D?[chunkCount];
+        CityTowerKit.Batches BatchAt(float atS)
+        {
+            int ci = Mathf.Clamp((int)((atS - s0) / chunkSpan), 0, chunkCount - 1);
+            if (chunkBatches[ci] == null)
+            {
+                chunkBatches[ci] = new CityTowerKit.Batches();
+                float midS = Mathf.Clamp(s0 + (ci + 0.5f) * chunkSpan, s0, s1);
+                Vector3 center = RoadPoint(midS, 0f);
+                var root = new Node3D { Name = $"CityBlockChunk_{zone}_{ci}" };
+                root.SetMeta("apex_stream_chunk", true);
+                root.SetMeta("apex_stream_center", center);
+                root.SetMeta("apex_layer", "near");
+                root.SetMeta("apex_preload_ahead", SceneLayerPolicy.PreloadAhead);
+                root.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
+                root.SetMeta("apex_preload_radius", SceneLayerPolicy.SpatialKeepRadius);
+                AddChild(root);
+                chunkRoots[ci] = root;
+            }
+            return chunkBatches[ci]!;
+        }
+
+        int wallPlaced = 0;
+        if (Def.IsEndless)
+        {
+            // 无尽都会的近景主体：沿赛道两侧连续铺设立面完整的多层街屋（裙房/橱窗/阳台/屋顶），
+            // 楼体全部合批进该片区的 8 个材质面，仅增加极少量 draw call；塔楼退居其后形成层次。
+            var wallRng = new System.Random(Def.Seed + 1700 + zone * 97);
+            float zoneMid = s0 + len * 0.5f;
+            int wallIndex = 0;
+            float wallMin = district.Name == "滨水公园" ? 7f : Mathf.Clamp(district.HeightMin * 0.58f, 7f, 20f);
+            float wallMax = district.Name == "滨水公园" ? 12f : Mathf.Clamp(district.HeightMin * 0.98f, 11f, 30f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float s = s0 + 66f + (side > 0 ? 3.2f : 0f);
+                while (s < s1 - 18f)
+                {
+                    float width = 16f + (float)wallRng.NextDouble() * 9f;
+                    float depth = 12.5f + (float)wallRng.NextDouble() * 5.5f;
+                    float gap = 0.45f + (float)wallRng.NextDouble() * 1.25f;
+                    bool nearGate = Mathf.Abs(s + width * 0.5f - zoneMid) < width * 0.5f + 31f;
+                    bool nearStart = s < 142f;
+                    bool insideTunnel = false;
+                    for (int ti = 0; ti < Tunnels.Count; ti++)
+                    {
+                        if (s + width > Tunnels[ti].S0 - 18f && s < Tunnels[ti].S1 + 18f) { insideTunnel = true; break; }
+                    }
+                    if (nearGate || nearStart || insideTunnel)
+                    {
+                        s += width + gap;
+                        continue;
+                    }
+                    float setback = 7.0f + (float)wallRng.NextDouble() * 3.2f;
+                    float lat = side * (Route.HalfWidth + 6.2f + setback + depth * 0.5f);
+                    Vector3 tangent = RoadTangent(s + width * 0.5f);
+                    Vector3 center = RoadPoint(s + width * 0.5f, lat);
+                    float yaw = Mathf.Atan2(tangent.X, tangent.Z);
+                    bool cornersClear = true;
+                    for (int ix = -1; ix <= 1 && cornersClear; ix++)
+                    {
+                        for (int iz = -1; iz <= 1; iz++)
+                        {
+                            float lx = ix * width * 0.5f;
+                            float lz = iz * depth * 0.5f;
+                            Vector3 check = new(
+                                center.X + lx * Mathf.Cos(yaw) + lz * Mathf.Sin(yaw),
+                                center.Y,
+                                center.Z - lx * Mathf.Sin(yaw) + lz * Mathf.Cos(yaw));
+                            if (MinRouteDistXZ(check) < Route.HalfWidth + 5.6f)
+                            {
+                                cornersClear = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!cornersClear)
+                    {
+                        s += width + gap;
+                        continue;
+                    }
+                    float height = Mathf.Lerp(wallMin, wallMax, (float)wallRng.NextDouble());
+                    if (wallRng.NextDouble() < 0.10) height *= 1.22f;
+                    int idx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s + width * 0.5f) / Route.Ds), 0, Route.Samples.Length - 1);
+                    center.Y = center.Y - 0.14f + TerrainRiseAt(idx, center, Route.HalfWidth + 6.2f + setback + depth * 0.5f, true, st);
+                    CityTowerKit.Build(BatchAt(s + width * 0.5f), center, width, depth, height,
+                        yaw + (side > 0 ? 0f : Mathf.Pi), wallRng, st, wallIndex++);
+                    wallPlaced++;
+                    s += width + gap;
+                }
+            }
+        }
+
+        // 街灯与道路设施：按片区密度布置，老城/港区用暖钠灯，商务带用冷白灯。
+        float lampStep = 56f / Mathf.Max(0.55f, district.StreetLampDensity);
+        for (float s = s0 + 20f; s < s1; s += lampStep)
         {
             for (int side = -1; side <= 1; side += 2)
             {
+                CityTowerKit.Batches batch = BatchAt(s);
+                MeshBatch lampBatch = district.WarmLamps ? batch.NeonA : batch.Cool;
                 Vector3 basePos = RoadPoint(s + side * 10f, side * (Route.HalfWidth + 4.2f));
                 Vector3 right = RoadRight(s);
                 Vector3 inward = -right * side;
                 float yaw = Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z);
-                city.Furniture.Cylinder(basePos, 0.14f, 0.08f, 7.2f, 7, new Color("#1d2432"), 0f, false);
-                city.Furniture.Box(basePos + Vector3.Up * 7.05f + inward * 1.15f, new Vector3(2.6f, 0.14f, 0.16f), new Color("#1d2432"), yaw);
-                city.Cool.Box(basePos + Vector3.Up * 6.94f + inward * 2.1f, new Vector3(0.7f, 0.12f, 0.42f), Colors.White, yaw);
+                batch.Furniture.Cylinder(basePos, 0.14f, 0.08f, 7.2f, 7, new Color("#1d2432"), 0f, false);
+                batch.Furniture.Box(basePos + Vector3.Up * 7.05f + inward * 1.15f, new Vector3(2.6f, 0.14f, 0.16f), new Color("#1d2432"), yaw);
+                lampBatch.Box(basePos + Vector3.Up * 6.94f + inward * 2.1f, new Vector3(0.7f, 0.12f, 0.42f), Colors.White, yaw);
             }
         }
-        city.Commit(this, zone, st);
-        GD.Print($"[RaceWorld] city high-poly zone={zone} placed={placed} near={nearPlaced} far={farPlaced} " +
-                 $"nearTarget={HighPolyCityTowerKit.NearTargetTriangles} farTarget={HighPolyCityTowerKit.FarTargetTriangles}");
 
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/street_lamp_02/street_lamp_02_1k.gltf", Def.IsEndless ? 24 : 72, new Vector3(1f, 8.2f, 1f), zone, 7.2f, 0.12f, useFixedHeight: true);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/planter_box_02/planter_box_02_1k.gltf", Def.IsEndless ? 28 : 96, new Vector3(2.3f, 1.1f, 1.1f), zone, 5.6f, 0.28f);
-        // 近景品牌招牌（真实发光字，增强都会纵深）。
-        string[] brands = { "NOVA", "APEX", "NEXUS", "夜行", "DRIFT", "KAIDO", "HYPER", "虹光" };
-        int signCount = Def.IsEndless ? 8 : 22;
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/street_lamp_02/street_lamp_02_1k.gltf",
+            Def.IsEndless ? Mathf.RoundToInt(46f * district.StreetLampDensity) : 72,
+            new Vector3(1f, 8.2f, 1f), zone, 7.2f, 0.12f, useFixedHeight: true,
+            visibilityEnd: 390f, castShadow: false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/city/planter_box_02/planter_box_02_1k.gltf",
+            Def.IsEndless ? Mathf.RoundToInt(44f * district.FurnitureDensity) : 96,
+            new Vector3(2.3f, 1.1f, 1.1f), zone, 5.6f, 0.28f,
+            visibilityEnd: 360f, castShadow: false);
+        if (Def.IsEndless)
+        {
+            // 近景行道树：沿用云湾都会同源的扫描树 + 预烘焙 LOD + MultiMesh 分块；只近档投影，
+            // 远档切到树冠替身，用实例化合批换取浓密而不拖垮帧率。
+            var treeSpecs = new List<CityTreeKit.TreeSpec>();
+            var treeRng = new System.Random(Def.Seed + 2300 + zone * 31);
+            int perSide = 70 + district.TreeCount * 2;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int i = 0; i < perSide; i++)
+                {
+                    float s = s0 + ((i + 0.2f + (float)treeRng.NextDouble() * 0.6f) / perSide) * len;
+                    if (s < 135f) continue;
+                    if (Mathf.Abs(s - (s0 + len * 0.5f)) < 30f) continue;
+                    bool inTunnel = false;
+                    for (int ti = 0; ti < Tunnels.Count; ti++)
+                        if (s > Tunnels[ti].S0 - 12f && s < Tunnels[ti].S1 + 12f) { inTunnel = true; break; }
+                    if (inTunnel) continue;
+                    float latDist = 6.65f + (float)treeRng.NextDouble() * 1.9f;
+                    Vector3 pos = RoadPoint(s, side * (Route.HalfWidth + latDist));
+                    if (MinRouteDistXZ(pos) < Route.HalfWidth + 5.9f) continue;
+                    int tidx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s) / Route.Ds), 0, Route.Samples.Length - 1);
+                    float y = pos.Y - 0.10f + TerrainRiseAt(tidx, pos, latDist, true, st);
+                    CityTreeKit.TreeSpecies species = treeRng.NextDouble() < 0.74 ? CityTreeKit.TreeSpecies.Oak : CityTreeKit.TreeSpecies.Aspen;
+                    treeSpecs.Add(new CityTreeKit.TreeSpec(
+                        new Vector3(pos.X, y, pos.Z),
+                        7.6f + (float)treeRng.NextDouble() * 3.2f,
+                        2.75f + (float)treeRng.NextDouble() * 0.95f,
+                        (float)treeRng.NextDouble() * Mathf.Tau,
+                        species, treeRng.Next(2)));
+                }
+            }
+            CityTreeKit.BuildLayered(CityTreeKit.TreeLod.Street, treeSpecs, this);
+        }
+        // 写实街区招牌：按片区真实业态配置，不出现霓虹赛博词。
+        string[] brands = Def.IsEndless
+            ? district.SignBrands
+            : new[] { "云湾银行", "海港书店", "白鹭酒店", "梧桐咖啡", "南站百货", "云湾日报", "西岸公寓", "滨水邮局" };
+        int signCount = Def.IsEndless ? Mathf.RoundToInt(12f * district.FurnitureDensity) : 22;
         for (int i = 0; i < signCount; i++)
         {
             float s = Mathf.Lerp(s0 + 55f, s1 - 55f, (i + 0.35f) / signCount);
@@ -1412,7 +1589,7 @@ public sealed partial class RaceWorld : Node3D
             Vector3 tan = RoadTangent(s);
             Vector3 right = RoadRight(s);
             float yaw = Mathf.Atan2(-tan.X, -tan.Z);
-            float latDist = 11.5f + (i % 3) * 1.8f;
+            float latDist = 9.6f + (i % 3) * 0.35f;
             Vector3 ground = RoadPoint(s, side * (Route.HalfWidth + latDist));
             int sampleIdx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s) / Route.Ds), 0, Route.Samples.Length - 1);
             ground.Y = ground.Y - 0.06f + TerrainRiseAt(sampleIdx, ground, latDist, true, st);
@@ -1420,11 +1597,12 @@ public sealed partial class RaceWorld : Node3D
             Vector3 p = ground + Vector3.Up * signH;
             float yawBeam = Mathf.Atan2(tan.X, tan.Z);
             // 从地面落到招牌的钢柱与横梁，不再出现悬空发光条。
-            city.Furniture.Box(ground + right * side * 0.35f + Vector3.Up * (signH * 0.48f),
+            CityTowerKit.Batches signBatch = BatchAt(s);
+            signBatch.Furniture.Box(ground + right * side * 0.35f + Vector3.Up * (signH * 0.48f),
                 new Vector3(0.24f, signH, 0.24f), new Color("#283247"), yawBeam);
-            city.Furniture.Box(p - Vector3.Up * 1.05f, new Vector3(4.8f, 0.18f, 0.28f), new Color("#263147"), yaw);
-            city.Body.Box(p, new Vector3(4.5f, 1.85f, 0.26f), new Color("#101728"), yaw);
-            var edge = i % 2 == 0 ? city.NeonA : city.NeonB;
+            signBatch.Furniture.Box(p - Vector3.Up * 1.05f, new Vector3(4.8f, 0.18f, 0.28f), new Color("#263147"), yaw);
+            signBatch.Body.Box(p, new Vector3(4.5f, 1.85f, 0.26f), new Color("#101728"), yaw);
+            var edge = i % 2 == 0 ? signBatch.NeonA : signBatch.NeonB;
             edge.Box(p + Vector3.Up * 0.96f, new Vector3(4.65f, 0.08f, 0.12f), Colors.White, yaw);
             edge.Box(p - Vector3.Up * 0.96f, new Vector3(4.65f, 0.08f, 0.12f), Colors.White, yaw);
             var label = new Label3D
@@ -1433,14 +1611,22 @@ public sealed partial class RaceWorld : Node3D
                 Font = LabelFont,
                 FontSize = 110,
                 PixelSize = 0.0145f,
-                Modulate = i % 2 == 0 ? st.AccentA : st.AccentB,
+                Modulate = i % 2 == 0 ? new Color("#f4d5a8") : new Color("#dbe6ea"),
                 OutlineSize = 16,
                 OutlineModulate = new Color(0.02f, 0.02f, 0.05f, 0.9f),
                 Position = p - tan * 0.17f,
                 Rotation = new Vector3(0f, yaw, 0f),
             };
-            AddChild(label);
+            int chunkIndex = Mathf.Clamp((int)((s - s0) / chunkSpan), 0, chunkCount - 1);
+            chunkRoots[chunkIndex]?.AddChild(label);
         }
+        for (int ci = 0; ci < chunkCount; ci++)
+        {
+            if (chunkBatches[ci] == null) continue;
+            chunkBatches[ci]!.Commit(chunkRoots[ci]!, zone * 100 + ci, st);
+        }
+        GD.Print($"[RaceWorld] city high-poly zone={zone} district={district.Name} towers={placed} near={nearPlaced} far={farPlaced} " +
+                 $"streetwall={wallPlaced} chunks={chunkCount} nearTarget={HighPolyCityTowerKit.NearTargetTriangles} farTarget={HighPolyCityTowerKit.FarTargetTriangles}");
     }
 
     private static void AddFacadeWindow(MeshBatch batch, Vector3 center, Vector3 axis, Vector3 normal, float width, float height, float yaw)
@@ -1509,17 +1695,33 @@ public sealed partial class RaceWorld : Node3D
 
     private static void ApplyAssetRenderRange(Node node, float visibilityEnd, bool castShadow)
     {
+        var root = node as Node3D;
+        if (root != null && visibilityEnd > 0f)
+        {
+            root.SetMeta("apex_stream_chunk", true);
+            root.SetMeta("apex_stream_center", root.Position);
+            root.SetMeta("apex_layer", "near");
+            root.SetMeta("apex_preload_radius", Mathf.Max(460f, visibilityEnd));
+        }
+        ApplyAssetRenderRangeRecursive(node, visibilityEnd, castShadow);
+    }
+
+    private static void ApplyAssetRenderRangeRecursive(Node node, float visibilityEnd, bool castShadow)
+    {
         if (node is GeometryInstance3D gi)
         {
             gi.CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             if (visibilityEnd > 0f)
             {
-                gi.VisibilityRangeEnd = Mathf.Clamp(visibilityEnd * 0.72f, 260f, 700f);
-                gi.VisibilityRangeEndMargin = 0f;
+                float range = SceneLayerPolicy.ActorVisibility(visibilityEnd);
+                gi.VisibilityRangeEnd = range;
+                gi.VisibilityRangeEndMargin = SceneLayerPolicy.ActorFade(range);
+                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
                 gi.ExtraCullMargin = 24f;
             }
         }
-        foreach (Node child in node.GetChildren()) ApplyAssetRenderRange(child, visibilityEnd, castShadow);
+        foreach (Node child in node.GetChildren())
+            ApplyAssetRenderRangeRecursive(child, visibilityEnd, castShadow);
     }
 
     /* ------------------------------------------------------------------ */
@@ -1596,7 +1798,7 @@ public static class RenderQuality
     public const float CityCrownChance = 0.035f;
     public const float PropDensityScale = 0.45f;
     public const float MidgroundSpacingScale = 2.4f;
-    public const float MidgroundVisibilityScale = 0.6f;
+    public const float MidgroundVisibilityScale = 0.65f;
 
     public static void ApplyViewport(Viewport viewport)
     {

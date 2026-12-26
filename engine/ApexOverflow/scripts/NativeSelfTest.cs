@@ -24,6 +24,37 @@ public static class NativeSelfTest
             if (!profileOk) failures++;
             GD.Print($"[ApexSelfTest] {profileProbe}");
         }
+        GD.Print("[ApexSelfTest] ===== AI companion roster =====");
+        {
+            string aiProbe = AiCompanionRoster.RunSelfTestProbe();
+            bool aiOk = aiProbe.Contains("PASS", StringComparison.Ordinal)
+                        && !aiProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!aiOk) failures++;
+            GD.Print($"[ApexSelfTest] {aiProbe}");
+        }
+        GD.Print("[ApexSelfTest] ===== AI traffic decision layer =====");
+        {
+            string trafficProbe = AiTrafficAdvisor.RunSelfTestProbe();
+            bool trafficOk = trafficProbe.Contains("PASS", StringComparison.Ordinal)
+                             && !trafficProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!trafficOk) failures++;
+            GD.Print($"[ApexSelfTest] {trafficProbe}");
+        }
+        GD.Print("[ApexSelfTest] ===== endless double fuel =====");
+        {
+            TrackDef endless = GameData.Track("endless-horizon");
+            var probeRoute = new TrackRoute(endless);
+            bool fuelOk = true;
+            foreach (VehicleDef vehicle in GameData.Vehicles)
+            {
+                var car = new VehiclePhysics(vehicle, probeRoute, RaceRules.FuelTankScale(endless));
+                fuelOk &= Mathf.Abs(car.TankCapacity - vehicle.TankLiters * 2f) < 1e-4f
+                          && Mathf.Abs(car.Fuel - car.TankCapacity) < 1e-4f
+                          && Mathf.Abs(car.FuelRatio - 1f) < 1e-4f;
+            }
+            if (!fuelOk) failures++;
+            GD.Print($"[ApexSelfTest] ENDLESS_FUEL multiplier={RaceRules.EndlessFuelMultiplier:0.00} cars={GameData.Vehicles.Length} {(fuelOk ? "PASS" : "FAIL")}");
+        }
         GD.Print("[ApexSelfTest] ===== background music assets =====");
         {
             string musicProbe = GameMusic.RunProbe();
@@ -79,6 +110,23 @@ public static class NativeSelfTest
             if (!aboveGroundPlane) GD.PrintErr($"[ApexSelfTest] road below ground plane {def.Id}: minY={minY:0.00}m");
         }
 
+        GD.Print("[ApexSelfTest] ===== scene closure / full-map render loop =====");
+        foreach (var def in GameData.Tracks)
+        {
+            var world = new RaceWorld(def);
+            host.AddChild(world);
+            SceneClosureReport report = world.LatestSceneClosure ?? world.RunSceneClosureAudit();
+            bool closureOk = report.Closed
+                             && report.Samples == 36
+                             && report.GeometryNodes > 0
+                             && report.UnmanagedRangeGeometry == 0
+                             && report.StreamingWindowViolations == 0;
+            if (!closureOk) failures++;
+            GD.Print($"[ApexSelfTest] SCENE_CLOSURE track={def.Id} closed={report.Closed} {report.Summary} " +
+                     $"{(closureOk ? "PASS" : "FAIL")}");
+            world.Free();
+        }
+
         GD.Print("[ApexSelfTest] ===== vehicles / GLB =====");
         var holder = new Node3D { Name = "SelfTestVehicles" };
         host.AddChild(holder);
@@ -125,7 +173,7 @@ public static class NativeSelfTest
             var tunnelHolder = new Node3D { Name = "SelfTestTunnels_" + def.Id };
             host.AddChild(tunnelHolder);
             List<TunnelInfo> tunnels = TunnelKit.BuildAll(tunnelHolder, route, def, baseStyle, TunnelStyleAt);
-            int expected = def.IsEndless ? 7 : def.Theme == TrackTheme.Alpine ? 2 : 1;
+            int expected = def.IsEndless ? route.ZoneCount / 2 : def.Theme == TrackTheme.Alpine ? 2 : 1;
             int minTris = tunnels.Count > 0 ? tunnels.Min(t => t.Triangles) : 0;
             int totalTris = tunnels.Sum(t => t.Triangles);
             bool geometryOk = tunnels.Count == expected && tunnels.All(t =>
@@ -146,19 +194,26 @@ public static class NativeSelfTest
         GD.Print("[ApexSelfTest] ===== steering mapping =====");
         {
             var probeRoute = new TrackRoute(GameData.Tracks[0]);
-            float baseYaw = new VehiclePhysics(GameData.Vehicles[0], probeRoute).Yaw;
-            VehiclePhysics Probe(bool leftPressed, bool rightPressed)
+            bool steerOk = true;
+            var steeringSummary = new List<string>();
+            foreach (VehicleDef vehicleDef in GameData.Vehicles)
             {
-                var probe = new VehiclePhysics(GameData.Vehicles[0], probeRoute);
-                var input = new DriveInput { Throttle = 0.6f, Steer = GameRoot.KeyboardSteer(leftPressed, rightPressed) };
-                for (int i = 0; i < 36; i++) probe.Update(1f / 60f, input);
-                return probe;
+                float baseYaw = new VehiclePhysics(vehicleDef, probeRoute).Yaw;
+                VehiclePhysics Probe(bool leftPressed, bool rightPressed)
+                {
+                    var probe = new VehiclePhysics(vehicleDef, probeRoute);
+                    var input = new DriveInput { Throttle = 0.6f, Steer = GameRoot.KeyboardSteer(leftPressed, rightPressed) };
+                    for (int i = 0; i < 36; i++) probe.Update(1f / 60f, input);
+                    return probe;
+                }
+                float leftDelta = Mathf.Wrap(Probe(true, false).Yaw - baseYaw, -Mathf.Pi, Mathf.Pi);
+                float rightDelta = Mathf.Wrap(Probe(false, true).Yaw - baseYaw, -Mathf.Pi, Mathf.Pi);
+                bool vehicleOk = leftDelta > 0.01f && rightDelta < -0.01f;
+                steerOk &= vehicleOk;
+                steeringSummary.Add($"{vehicleDef.Id}={leftDelta:0.000}/{rightDelta:0.000}");
             }
-            float leftDelta = Mathf.Wrap(Probe(true, false).Yaw - baseYaw, -Mathf.Pi, Mathf.Pi);
-            float rightDelta = Mathf.Wrap(Probe(false, true).Yaw - baseYaw, -Mathf.Pi, Mathf.Pi);
-            bool steerOk = leftDelta > 0.01f && rightDelta < -0.01f;
             if (!steerOk) failures++;
-            GD.Print($"[ApexSelfTest] STEER_MAP A/Left yawDelta={leftDelta:0.000} D/Right yawDelta={rightDelta:0.000} {(steerOk ? "PASS" : "FAIL")}");
+            GD.Print($"[ApexSelfTest] STEER_MAP cars={steeringSummary.Count} left/right={string.Join(" ", steeringSummary)} {(steerOk ? "PASS" : "FAIL")}");
         }
 
         GD.Print("[ApexSelfTest] ===== gate post + guardrail collision =====");
@@ -254,10 +309,10 @@ public static class NativeSelfTest
         GD.Print("[ApexSelfTest] ===== chase camera =====");
         {
             var gt = GameData.Vehicles[0];
-            var raptor = GameData.Vehicles[2];
+            var largeCar = GameData.Vehicles.OrderByDescending(vehicle => vehicle.CarLength).First();
             var globalPose = GameRoot.ComputeChaseCameraPose(false, gt.CarLength, gt.CarHeight, 0.62f);
             var neonPose = GameRoot.ComputeChaseCameraPose(true, gt.CarLength, gt.CarHeight, 0.62f);
-            var raptorNeon = GameRoot.ComputeChaseCameraPose(true, raptor.CarLength, raptor.CarHeight, 0.62f);
+            var largeNeon = GameRoot.ComputeChaseCameraPose(true, largeCar.CarLength, largeCar.CarHeight, 0.62f);
             var globalSlow = GameRoot.ComputeChaseCameraPose(false, gt.CarLength, gt.CarHeight, 0f);
             var globalFast = GameRoot.ComputeChaseCameraPose(false, gt.CarLength, gt.CarHeight, 1f);
             var neonSlow = GameRoot.ComputeChaseCameraPose(true, gt.CarLength, gt.CarHeight, 0f);
@@ -267,12 +322,12 @@ public static class NativeSelfTest
             float globalSize = ProjectedCarScale(globalSlow, globalFast);
             float neonSize = ProjectedCarScale(neonSlow, neonFast);
             // 保持中高速电影感拉远，同时让车影占屏略收一档；霓虹仍比常规赛道更贴近，
-            // 大尺寸皮卡自动后退避让，避免近景穿模。
+            // 车长/车高更大的车型自动后退避让，避免近景穿模。
             bool camOk = neonPose.Dist < globalPose.Dist && globalPose.Dist < 7.05f
                          && neonPose.Fov < globalPose.Fov && globalPose.Fov < 60.1f
                          && neonPose.Height < globalPose.Height && globalPose.Height < 2.67f
-                         && raptorNeon.Dist > neonPose.Dist && raptorNeon.Dist < 7.0f
-                         && raptorNeon.Height > neonPose.Height
+                         && largeNeon.Dist > neonPose.Dist && largeNeon.Dist < 7.0f
+                         && largeNeon.Height > neonPose.Height
                          // 高速只做小幅电影感拉远，且位置平滑已补偿车速：满速车距增量 ≤0.9m，屏幕车影保持低速的 2/3~3/4。
                          && (globalFast.Dist - globalSlow.Dist) <= 0.95f && (neonFast.Dist - neonSlow.Dist) <= 0.75f
                          && (globalFast.Fov - globalSlow.Fov) <= 6.2f && (neonFast.Fov - neonSlow.Fov) <= 5.7f
@@ -280,7 +335,7 @@ public static class NativeSelfTest
             if (!camOk) failures++;
             GD.Print($"[ApexSelfTest] CHASE_CAM global dist={globalPose.Dist:0.00} h={globalPose.Height:0.00} fov={globalPose.Fov:0.0} " +
                      $"neon dist={neonPose.Dist:0.00} h={neonPose.Height:0.00} fov={neonPose.Fov:0.0} " +
-                     $"raptorNeon dist={raptorNeon.Dist:0.00} h={raptorNeon.Height:0.00} " +
+                     $"largeNeon dist={largeNeon.Dist:0.00} h={largeNeon.Height:0.00} " +
                      $"speedDelta global={globalFast.Dist - globalSlow.Dist:0.00}m neon={neonFast.Dist - neonSlow.Dist:0.00}m " +
                      $"fovDelta global={globalFast.Fov - globalSlow.Fov:0.0} neon={neonFast.Fov - neonSlow.Fov:0.0} " +
                      $"topScreenSize global={globalSize:0.000} neon={neonSize:0.000} {(camOk ? "PASS" : "FAIL")}");
@@ -417,17 +472,17 @@ public static class NativeSelfTest
         foreach (var track in GameData.Tracks)
         {
             var route = new TrackRoute(track);
-            foreach (var vehicle in new[] { GameData.Vehicles[0], GameData.Vehicles[2], GameData.Vehicles[3] })
+            foreach (var vehicle in new[] { GameData.Vehicles[0], GameData.Vehicles[2], GameData.Vehicles[3], GameData.Vehicles[4] })
             {
-                if (track.IsEndless && vehicle.Id != "dune-t4") continue;
+                if (track.IsEndless && vehicle.Id != "camaro-ls") continue;
                 if (!track.IsEndless && vehicle.Id != "apex-gt" && track.Theme != TrackTheme.Dune) continue;
                 var sim = Simulate(route, vehicle, track);
-                bool expectedFinish = !track.IsEndless;
                 float minSimSeconds = track.Id == "workshop" ? 100f : 420f;
-                bool ok = (sim.Finished == expectedFinish || track.IsEndless)
-                          && sim.SimSeconds >= minSimSeconds && sim.SimSeconds <= 1200f
-                          && (track.IsEndless || sim.Impacts == 0 && sim.OffroadPct < 1f);
-                if (track.IsEndless && sim.FuelLeft > 0.5f && !sim.Finished) ok = false;
+                float maxSimSeconds = track.IsEndless ? 2400f : 1200f;
+                bool ok = sim.Finished
+                          && sim.SimSeconds >= minSimSeconds && sim.SimSeconds <= maxSimSeconds
+                          && sim.Impacts == 0 && sim.OffroadPct < 1f
+                          && (!track.IsEndless || sim.FuelLeft > 0.5f);
                 if (!ok) failures++;
                 GD.Print($"[ApexSelfTest] DRIVE track={track.Id} vehicle={vehicle.Id} " +
                          $"finished={sim.Finished} sim={sim.SimSeconds:0.0}s fuelLeft={sim.FuelLeft:0.00}L " +
@@ -566,12 +621,14 @@ public static class NativeSelfTest
 
     private static DriveResult Simulate(TrackRoute route, VehicleDef vehicle, TrackDef track)
     {
-        var physics = new VehiclePhysics(vehicle, route);
+        var physics = new VehiclePhysics(vehicle, route, RaceRules.FuelTankScale(track));
         const float dt = 1f / 30f;
         float t = 0f;
         float offroadTime = 0f;
         int impacts = 0;
         float startS = physics.Proj.S;
+        float forwardProgress = 0f;
+        float previousS = startS;
         bool leftStart = false;
         float maxT = track.IsEndless ? 2400f : Mathf.Max(track.TargetTimeSeconds * 2.2f, 900f);
         while (t < maxT)
@@ -579,6 +636,8 @@ public static class NativeSelfTest
             var input = physics.AutoPilot(0.92f, 1.05f);
             physics.Update(dt, input);
             t += dt;
+            forwardProgress += physics.Proj.S - previousS;
+            previousS = physics.Proj.S;
             if (physics.Offroad) offroadTime += dt;
             if (physics.ImpactThisFrame) impacts++;
             if (route.Closed)
@@ -601,6 +660,20 @@ public static class NativeSelfTest
             else if (!track.IsEndless && physics.Proj.S >= route.Length - 18.05f)
             {
                 // 开放点对点赛段：穿过最后一扇 FINISH 门即完成，无需绕回起点。
+                return new DriveResult
+                {
+                    Finished = true,
+                    SimSeconds = t,
+                    FuelLeft = physics.Fuel,
+                    Distance = physics.TotalDistance,
+                    OffroadPct = offroadTime / Mathf.Max(dt, t) * 100f,
+                    Impacts = impacts,
+                    AvgKph = physics.TotalDistance / Mathf.Max(dt, t) * 3.6f,
+                };
+            }
+            else if (track.IsEndless && (forwardProgress >= route.Length - 1.5f
+                                         || physics.Proj.S >= route.Length - 1.5f))
+            {
                 return new DriveResult
                 {
                     Finished = true,
@@ -737,7 +810,8 @@ public static class NativeSelfTest
                 totalTris += gate.TriangleCount;
                 themes.Add(info.Theme);
             }
-            bool themeCoverage = !def.IsEndless || themes.Count == 4;
+            bool themeCoverage = !def.IsEndless
+                || route.ZoneCount == RaceRules.EndlessChapterCount && themes.Count == 1 && themes.Contains(TrackTheme.City);
             ok &= themeCoverage;
             if (!ok) failures++;
             GD.Print($"[ApexSelfTest] GATE_AUDIT track={def.Id} count={gates.Count}/{expectedCount} minTris={minTris} maxTris={maxTris} " +
@@ -769,7 +843,7 @@ public static class NativeSelfTest
             holder.Free();
         }
 
-        // 无尽 14 章：起点 + 全部 13 座非起点章节门双侧看台与分章观众。
+        // 无尽 9 章：起点 + 8 座非起点章节门双侧看台与分章观众。
         {
             var def = GameData.Track("endless-horizon");
             var route = new TrackRoute(def);
@@ -815,12 +889,12 @@ public static class NativeSelfTest
                 }
             }
             bool countOk = CrowdSystem.SpawnedCount == totalHolders
-                           && CrowdSystem.SpawnedCount >= 300
-                           && CrowdSystem.SpawnedCount <= 360
+                           && CrowdSystem.SpawnedCount >= 180
+                           && CrowdSystem.SpawnedCount <= 280
                            && CrowdSystem.SpawnedTriangles > 0
                            && CrowdSystem.SpawnedVariants >= 10;
             bool structureOk = checkpointGroups == (route.ZoneThemes.Length - 1) * 2
-                               && checkpointHolders >= 220
+                               && checkpointHolders >= 100
                                && root.GetChildCount() > checkpointGroups + 2;
             bool ok = allGroupsOk && countOk && structureOk;
             if (!ok) failures++;

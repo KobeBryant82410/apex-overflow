@@ -77,7 +77,7 @@ public sealed partial class GameAudio : Node
         SetProcess(true);
         EnsurePlayback();
         string bankInfo = _core.BankDiagnostic;
-        GD.Print($"[GameAudio] initialized sampleRate={MixSampleRate} vehicles=apex-gt,redwood-r5,dune-t4,neon-rs " +
+        GD.Print($"[GameAudio] initialized sampleRate={MixSampleRate} vehicles=apex-gt,redwood-r5,c7-grand-sport,neon-rs,camaro-ls " +
                  $"master={_masterVolume:0.00} playback={(_playback != null ? "on" : "dummy/deferred")} bank={bankInfo}");
     }
 
@@ -347,7 +347,7 @@ public sealed partial class GameAudio : Node
     /// <summary>离线声学探针：不依赖音频设备渲染四台车与全部提示音，检查有限值/峰值/削波与差异性。</summary>
     public static string RunOfflineProbe()
     {
-        string[] ids = { "apex-gt", "redwood-r5", "dune-t4", "neon-rs" };
+        string[] ids = { "apex-gt", "redwood-r5", "c7-grand-sport", "neon-rs", "camaro-ls" };
         var fingerprints = new float[ids.Length][];
         var sb = new StringBuilder();
         sb.Append("[GameAudioProbe] ");
@@ -433,7 +433,7 @@ public sealed partial class GameAudio : Node
               .Append("Hz,hf=").Append(hfProxy.ToString("0.00", CultureInfo.InvariantCulture)).Append(") ");
         }
 
-        // 四车两两相关系数必须显著低于 1，确认不是同一套音色换名字。
+        // 五车两两相关系数必须显著低于 1，确认不是同一套音色换名字。
         float maxCorr = 0f;
         for (int a = 0; a < ids.Length; a++)
         for (int b = a + 1; b < ids.Length; b++)
@@ -1080,10 +1080,10 @@ internal sealed class LegacySynthCore
                 Harmonics = new[] { 1.00f, 0.61f, 0.50f, 0.39f, 0.27f, 0.16f },
                 NoiseColor = 0.52f,
             },
-            "dune-t4" => new SynthVehicleProfile
+            "camaro-ls" => new SynthVehicleProfile
             {
-                VehicleId = "dune-t4",
-                Label = "3.0L V6 Twin-Turbo Raptor",
+                VehicleId = "camaro-ls",
+                Label = "6.2L Supercharged V8 Muscle",
                 Steps = 6,
                 StepDurations = new[] { 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f },
                 StepStrengths = new[] { 1.00f, 0.92f, 0.98f, 0.90f, 0.97f, 0.91f },
@@ -1986,6 +1986,22 @@ internal sealed class SynthCore
         string id = (vehicleId ?? "").Trim().ToLowerInvariant();
         switch (id)
         {
+            case "c7-grand-sport":
+                p.VehicleId = id;
+                p.Label = "6.2L V8 Cross-Plane GT";
+                p.IdleRpm = 820f;
+                p.RedlineRpm = 6800f;
+                p.BassWeight = 0.98f;
+                p.TurboAmount = 0f;
+                p.ExhaustResHz = 74f;
+                p.ExhaustQ = 1.28f;
+                p.HeaderBrightness = 0.48f;
+                p.IntakeGain = 0.47f;
+                p.PulseDecay = 0.96f;
+                p.StepDurations = new[] { 0.155f, 0.125f, 0.140f, 0.120f, 0.148f, 0.118f, 0.142f, 0.152f };
+                p.StepStrengths = new[] { 1.00f, 0.86f, 0.97f, 0.84f, 0.95f, 0.88f, 0.98f, 0.82f };
+                p.Warble = 0.075f;
+                break;
             case "redwood-r5":
                 p.ExhaustResHz = 132f;
                 p.ExhaustQ = 1.68f;
@@ -1996,7 +2012,7 @@ internal sealed class SynthCore
                 p.StepStrengths = new[] { 1.00f, 0.84f, 0.98f, 0.80f, 0.62f };
                 p.Warble = 0.13f;
                 break;
-            case "dune-t4":
+            case "camaro-ls":
                 p.ExhaustResHz = 66f;
                 p.ExhaustQ = 1.34f;
                 p.HeaderBrightness = 0.34f;

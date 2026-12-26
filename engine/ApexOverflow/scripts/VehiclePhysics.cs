@@ -56,6 +56,8 @@ public sealed class VehiclePhysics
     public float Steer;
     public float Fuel;
     public float FuelUsed;
+    public float FuelTankScale { get; private set; } = 1f;
+    public float TankCapacity => Def.TankLiters * FuelTankScale;
     public float TotalDistance;
     public float DriftScore;
     public float DriftTime;
@@ -76,17 +78,19 @@ public sealed class VehiclePhysics
             return Mathf.Atan2(vLat, Mathf.Abs(vLong) + 0.35f);
         }
     }
-    public float FuelRatio => Def.TankLiters > 0f ? Mathf.Clamp(Fuel / Def.TankLiters, 0f, 1f) : 0f;
+    public float FuelRatio => TankCapacity > 0f ? Mathf.Clamp(Fuel / TankCapacity, 0f, 1f) : 0f;
     public float IdleRpm => Def.Id switch
     {
-        "dune-t4" => 720f,
+        "camaro-ls" => 720f,
+        "c7-grand-sport" => 820f,
         "redwood-r5" => 1000f,
         "neon-rs" => 860f,
         _ => 940f,
     };
     public float RedlineRpm => Def.Id switch
     {
-        "dune-t4" => 6100f,
+        "camaro-ls" => 6100f,
+        "c7-grand-sport" => 6800f,
         "redwood-r5" => 7900f,
         "neon-rs" => 8300f,
         _ => 8700f,
@@ -192,12 +196,13 @@ public sealed class VehiclePhysics
     public int NitroTriggers { get; private set; }
     public float NitroBoostedTime { get; private set; }
 
-    public VehiclePhysics(VehicleDef def, TrackRoute route)
+    public VehiclePhysics(VehicleDef def, TrackRoute route, float fuelTankScale = 1f)
     {
         Def = def;
         Route = route;
+        FuelTankScale = Mathf.Max(0.1f, fuelTankScale);
         RailLateralOffset = route.Def.Layout == "city-vision" ? 0.22f : DefaultRailLateralOffset;
-        Fuel = def.TankLiters;
+        Fuel = TankCapacity;
         ResetAt(8f, true);
     }
 
@@ -280,7 +285,7 @@ public sealed class VehiclePhysics
     {
         float ratio = FuelRatio;
         Def = def;
-        Fuel = refuel ? def.TankLiters : ratio * def.TankLiters;
+        Fuel = refuel ? TankCapacity : ratio * TankCapacity;
         Velocity = Vector3.Zero;
         Steer = 0f;
     }
@@ -332,7 +337,15 @@ public sealed class VehiclePhysics
         LastJumpAirtime = 0f;
         LastJumpPeakHeight = 0f;
         LastJumpLabel = "";
-        if (refuel) { Fuel = Def.TankLiters; FuelUsed = 0f; }
+        if (refuel) { Fuel = TankCapacity; FuelUsed = 0f; }
+    }
+
+    public void SetFuelTankScale(float scale, bool refuel = true)
+    {
+        float ratio = FuelRatio;
+        FuelTankScale = Mathf.Max(0.1f, scale);
+        Fuel = refuel ? TankCapacity : ratio * TankCapacity;
+        if (refuel) FuelUsed = 0f;
     }
 
     public void Update(float rawDt, DriveInput input)

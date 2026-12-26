@@ -4,6 +4,9 @@ release/
 # Runtime binary assets (1.1 GB payload; synced to release/godot/assets and the full zip)
 engine/ApexOverflow/assets/
 native-engine/
+/assets/
+/tmp/
+/.tmp-*/
 
 # Build / editor / language caches
 .godot/

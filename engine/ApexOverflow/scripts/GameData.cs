@@ -247,67 +247,68 @@ public static class GameData
         },
         new VehicleDef
         {
-            Id = "dune-t4",
-            Name = "Ranger Raptor T4",
-            ShortName = "Raptor T4",
-            En = "RAPTOR T4",
-            ClassName = "T4 拉力越野皮卡",
-            Badge = "原生高模 · 983,460 面",
-            Tagline = "3.0T V6 双涡轮 · 长行程越野悬挂 · 沙漠霸主",
-            Description = "983,460 三角面的 Ford Ranger Raptor 高模，150L 大油箱与最强越野容错，在落日峡谷与赤杉拉力中势不可挡。",
-            EngineLabel = "3.0L V6 双涡轮增压",
-            Drive = "4WD",
-            LiveryName = "烈日橙 SOLAR",
-            Primary = new Color("#e65b17"),
-            Secondary = new Color("#1e2228"),
-            Accent = new Color("#f5d35d"),
-            ModelPath = "res://assets/models/ranger_raptor.glb",
-            SourceNote = "Ford Ranger Raptor · Sketchfab 开源 CC-BY-4.0 · 983,460 三角面",
-            Mass = 1650f,
-            TankLiters = 150f,
-            TimeCompression = 6.2f,
-            PowerHp = 392f,
-            Accel = 9.8f,
-            TopSpeed = 69f,
-            BrakeDecel = 25f,
-            SteerMaxDeg = 40f,
-            Grip = 8.6f,
-            HandbrakeGrip = 2.4f,
-            HandbrakeYawBoost = 1.3f,
-            OffroadRetention = 0.92f,
-            BurnBase = 0.265f,
-            WheelBase = 3.27f,
-            CarLength = 5.38f,
-            CarWidth = 2.20f,
-            CarHeight = 1.92f,
-            WheelRadius = 0.43f,
-            ModelYawRad = -Mathf.Pi / 2f,
-            ModelScale = new Vector3(1.10f, 0.78f, 1.20f),
-            ModelLiftY = 0.045f,
-            VisualWheelRadius = 0.43f,
-            TriCount = 983460,
-            SpeedRating = 3.4f,
-            AccelRating = 3.5f,
-            HandlingRating = 3.6f,
-            OffroadRating = 5.0f,
-            DriftRating = 4.0f,
+            Id = "c7-grand-sport",
+            Name = "Corvette C7 Grand Sport",
+            ShortName = "C7 Grand Sport",
+            En = "CORVETTE C7 GS",
+            ClassName = "宽体赛道 GT",
+            Badge = "原生高模 · 1,070,389 面",
+            Tagline = "6.2L V8 自吸 · 宽体空气动力 · 弯道猎手",
+            Description = "1,070,389 三角面的 Chevrolet Corvette C7 Grand Sport 高模。前置后驱、抓地与制动均为原厂阵容顶级，适合云湾都会高速弯、天脊环线与落日峡谷公路段。",
+            EngineLabel = "6.2L V8 自然吸气",
+            Drive = "RWD",
+            LiveryName = "赛道黄 CORVETTE YELLOW",
+            Primary = new Color("#efb315"),
+            Secondary = new Color("#121418"),
+            Accent = new Color("#f4f0df"),
+            ModelPath = "res://assets/models/corvette_c7.glb",
+            SourceNote = "Chevrolet Corvette C7 · Martin Trafas (TinoD2) · CC-BY-4.0 · 1,070,389 三角面",
+            Mass = 1565f,
+            TankLiters = 100f,
+            PowerHp = 650f,
+            Accel = 13.1f,
+            TopSpeed = 87.5f,
+            BrakeDecel = 34f,
+            SteerMaxDeg = 36f,
+            Grip = 10.0f,
+            HandbrakeGrip = 2.35f,
+            HandbrakeYawBoost = 1.24f,
+            OffroadRetention = 0.43f,
+            BurnBase = 0.181f,
+            WheelBase = 2.71f,
+            CarLength = 4.50f,
+            CarWidth = 2.04f,
+            CarHeight = 1.24f,
+            WheelRadius = 0.37f,
+            // 源模型车头朝 +Z，与物理前进方向一致；先前多转了 180° 导致倒车观感。
+            ModelYawRad = 0f,
+            ModelPitchRad = 0f,
+            ModelScale = new Vector3(0.94f, 0.97f, 1.0f),
+            ModelLiftY = 0.004f,
+            VisualWheelRadius = 0.37f,
+            TriCount = 1070389,
+            SpeedRating = 4.8f,
+            AccelRating = 4.7f,
+            HandlingRating = 4.9f,
+            OffroadRating = 2.0f,
+            DriftRating = 3.7f,
         },
         new VehicleDef
         {
             Id = "neon-rs",
-            Name = "GR Supra 霓虹漂移",
-            ShortName = "霓虹 Supra",
+            Name = "GR Supra 宽体漂移",
+            ShortName = "GR Supra",
             En = "GR SUPRA",
             ClassName = "后驱宽体街道跑车",
             Badge = "原生高模 · 1,443,726 面",
-            Tagline = "3.0L 双涡轮直列六缸 · 后驱宽体 · 霓虹夜色王牌",
-            Description = "1,443,726 三角面的 Toyota GR Supra A90 高模，后驱大转向角与高漂移增益，在云湾都会的林荫大道与高速弯里如鱼得水。",
+            Tagline = "3.0L 双涡轮直列六缸 · 后驱宽体 · 街道漂移王牌",
+            Description = "1,443,726 三角面的 Toyota GR Supra A90 高模，后驱大转向角与高漂移增益，在云湾都会的林荫大道与高速弯里挥洒车尾。",
             EngineLabel = "3.0L 双涡轮直列六缸",
             Drive = "RWD",
-            LiveryName = "午夜青 MIDNIGHT TEAL",
+            LiveryName = "深海青 DEEP TEAL",
             Primary = new Color("#0e757b"),
             Secondary = new Color("#10161d"),
-            Accent = new Color("#ff3d8d"),
+            Accent = new Color("#f0c45a"),
             ModelPath = "res://assets/models/gr_supra.glb",
             SourceNote = "Toyota GR Supra A90 · Sketchfab 开源 CC-BY-4.0 · 1,443,726 三角面",
             Mass = 1320f,
@@ -337,6 +338,53 @@ public static class GameData
             HandlingRating = 4.4f,
             OffroadRating = 1.5f,
             DriftRating = 5.0f,
+        },
+        new VehicleDef
+        {
+            Id = "camaro-ls",
+            Name = "Camaro LS-DC",
+            ShortName = "Camaro LS",
+            En = "CAMARO LS-DC",
+            ClassName = "机械增压肌肉 GT",
+            Badge = "原生高模 · 627,042 面",
+            Tagline = "V8 机械增压 · 碳纤宽体 · 直线与烟幕的暴力美学",
+            Description = "627,042 三角面的 Chevrolet Camaro LS-DC 宽体改装高模。大排量后驱带来凶猛的再加速与持续漂移能力，在长直道和高低速组合弯中都能制造压迫感。",
+            EngineLabel = "6.2L V8 机械增压",
+            Drive = "RWD",
+            LiveryName = "暗夜碳纤 OBSIDIAN CARBON",
+            Primary = new Color("#a91f25"),
+            Secondary = new Color("#121418"),
+            Accent = new Color("#d9b36c"),
+            ModelPath = "res://assets/models/camaro_ls.glb",
+            SourceNote = "Chevrolet Camaro LS-DC · SDC PERFORMANCE · CC-BY-4.0 · 627,042 三角面",
+            Mass = 1690f,
+            TankLiters = 105f,
+            PowerHp = 690f,
+            Accel = 12.8f,
+            TopSpeed = 84f,
+            BrakeDecel = 31f,
+            SteerMaxDeg = 37f,
+            Grip = 9.1f,
+            HandbrakeGrip = 2.05f,
+            HandbrakeYawBoost = 1.44f,
+            OffroadRetention = 0.39f,
+            BurnBase = 0.191f,
+            WheelBase = 2.81f,
+            CarLength = 4.88f,
+            CarWidth = 2.02f,
+            CarHeight = 1.38f,
+            WheelRadius = 0.37f,
+            ModelYawRad = Mathf.Pi,
+            ModelPitchRad = 0f,
+            ModelScale = new Vector3(0.88f, 1.08f, 1.0f),
+            ModelLiftY = 0.004f,
+            VisualWheelRadius = 0.37f,
+            TriCount = 627042,
+            SpeedRating = 4.7f,
+            AccelRating = 4.6f,
+            HandlingRating = 4.2f,
+            OffroadRating = 1.8f,
+            DriftRating = 4.5f,
         },
     };
 
@@ -440,9 +488,9 @@ public static class GameData
             Name = "无尽地平线",
             ShortName = "无尽地平线",
             En = "ENDLESS HORIZON",
-            Tagline = "四象远征 · 无循环随机衔接 · 跑至燃油耗尽",
-            Region = "四象大陆",
-            Description = "从雪峰、红杉、赤漠到云湾都会的随机无缝衔接远征：没有终点线，一直向前，直到燃油耗尽，以里程、速度与漂移结算最终得分。",
+            Tagline = "云湾九章 · 九段写实城市片区 · 双倍油箱远征",
+            Region = "云湾都会",
+            Description = "沿着云湾海岸连续穿行九段不重样的写实城市片区：晨曦老城、中央商务带、云湾港、南站枢纽、滨水公园、大学城、工业码头、山湾住宅区与暮色空港。无尽油箱提升至两倍，跑至终点或燃油耗尽后按里程、速度与漂移结算。",
             Mode = "endless",
             Layout = "endless",
             Theme = TrackTheme.Endless,
@@ -454,8 +502,8 @@ public static class GameData
             ElevationAmp = 22f,
             Seed = 8811,
             Difficulty = 4,
-            Tags = new[] { "无尽", "随机衔接", "燃油耗尽", "四象地貌" },
-            CheckpointNames = new[] { "雪线晨曦", "红杉秘境", "赤漠落日", "云湾长街" },
+            Tags = new[] { "无尽", "云湾九章", "写实都会", "双倍油箱" },
+            CheckpointNames = new[] { "晨曦老城", "中央商务带", "云湾港", "南站枢纽", "滨水公园", "大学城", "工业码头", "山湾住宅区", "暮色空港" },
         },
         new TrackDef
         {
@@ -477,7 +525,7 @@ public static class GameData
             ElevationAmp = 24f,
             Seed = 7701,
             Difficulty = 4,
-            Tags = new[] { "随机生成", "创意工坊", "狂想环线", "四象主题" },
+            Tags = new[] { "随机生成", "创意工坊", "狂想环线", "多样地貌" },
             CheckpointNames = new[] { "冰川发车台", "雪线一号弯", "冰湖回旋", "鹰嘴发卡弯", "云顶高架", "北坡隧道", "雪崩 S 弯", "终点冲刺" },
         },
     };
@@ -511,24 +559,10 @@ public static class GameData
 
     public static TrackTheme[] EndlessZoneSequence(int seed)
     {
-        // 14 个约 3km 的随机主题块，保证四象齐全、相邻不重复；
-        // 总里程 42km，远超一箱油可跑的 17–24km，一局之内不会回到起点。
-        var rng = new Random(seed);
-        var pool = new[] { TrackTheme.Alpine, TrackTheme.Redwood, TrackTheme.Dune, TrackTheme.City };
-        var list = new List<TrackTheme>();
-        for (int i = 0; i < 4; i++) list.Add(pool[i]);
-        // 洗牌前四块并补齐剩余
-        for (int i = list.Count - 1; i > 0; i--)
-        {
-            int j = rng.Next(i + 1);
-            (list[i], list[j]) = (list[j], list[i]);
-        }
-        while (list.Count < 14)
-        {
-            var options = pool.Where(t => t != list[^1]).ToArray();
-            list.Add(options[rng.Next(options.Length)]);
-        }
-        return list.ToArray();
+        // 云湾九章：九段写实城市片区，概念由 CloudBayDistricts 区分，路线主题统一为 City。
+        var list = new TrackTheme[CloudBayDistricts.Count];
+        Array.Fill(list, TrackTheme.City);
+        return list;
     }
 
     public static VehicleDef Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id) ?? Vehicles[0];
@@ -549,7 +583,7 @@ public static class GameData
         new[] { "冰川发车台", "雪线一号弯", "冰湖回旋", "鹰嘴发卡弯", "云顶高架", "北坡隧道", "雪崩 S 弯", "银峰观景台", "冰舌折返", "终点冲刺" },
         new[] { "林场发车区", "巨杉拱门", "树根 S 弯", "苔藓发卡弯", "溪谷木桥", "红杉隧道", "护林站弯", "雾林回旋", "倒木折返", "终点林道" },
         new[] { "峡谷发车区", "红岩拱门", "风蚀 S 弯", "落日台地", "马蹄回旋", "沙丘飞坡", "赤焰直道", "旱谷折返", "巨岩窄弯", "终点晚霞弯" },
-        new[] { "都会发车区", "霓虹天桥", "金融带回环", "中城回廊", "云湾港弯", "高架 S 弯", "天际线折返", "江岸长坡", "南站枢纽", "终点灯海" },
+        new[] { "老城发车区", "钟楼广场", "金融带回环", "中城回廊", "云湾港弯", "滨水林荫道", "天际线折返", "南站枢纽", "学院路", "暮色空港" },
     };
 
     /// <summary>
@@ -608,7 +642,7 @@ public static class GameData
         TrackTheme.Redwood => "红木雨林",
         TrackTheme.Dune => "赤漠峡谷",
         TrackTheme.City => "云湾都会",
-        _ => "四象远征",
+        _ => "云湾九章",
     };
 
     public static ThemeStyle Style(TrackTheme theme) => theme switch

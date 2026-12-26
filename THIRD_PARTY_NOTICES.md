@@ -182,21 +182,31 @@ notices:
     all seven embedded textures are preserved. No decimation is applied: all
     1,443,726 source triangles remain.
 
-- `engine/ApexOverflow/assets/models/ranger_raptor.glb` — **Ford Ranger Raptor** by **haraldina**
-  - Source: https://sketchfab.com/3d-models/ford-ranger-raptor-fffd6f07668a467095718c5e062348e2
-  - Objaverse 1.0 mirror path: `glbs/000-139/fffd6f07668a467095718c5e062348e2.glb`
+- `engine/ApexOverflow/assets/models/corvette_c7.glb` — **Chevrolet Corvette (C7)**
+  by **Martin Trafas (TinoD2)**
+  - Source: https://sketchfab.com/3d-models/chevrolet-corvette-c7-2b509d1bce104224b147c81757f6f43a
+  - Objaverse 1.0 mirror path: `glbs/000-000/2b509d1bce104224b147c81757f6f43a.glb`
     (https://objaverse.allenai.org/)
   - License: CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/
-  - Changes: rotated to the game's forward axis (`yaw = π/2`); body normalized with
-    `bodyScale = { x: 1.10, y: 0.78, z: 1.20 }`; the four wheel nodes
-    (`teker oni cep_14`, `teker oni sag_15`, `teker yzy cep_16`,
-    `teker yzy sag_13`) are extracted into independent steer/spin pivots, with
-    tire diameter rescaled to the physics radius (0.56 m) and tire width normalized
-    to the physics wheel width (0.42 m) along raw axle axis Z; the
-    `Material.003` paint material is replaced with a clearcoat
-    `MeshPhysicalMaterial` for runtime livery switching; glass depth-write is
-    disabled. Chassis, bed, wheels, rims, brakes, lamps and trim geometry are
-    preserved. No decimation is applied: all 983,460 source triangles remain.
+  - Changes: rotated to the game's forward axis (`yaw = π`); body normalized to
+    the `c7-grand-sport` physics dimensions; the original clearcoat material
+    slots are retuned for the yellow road-course livery, with PBR glass, tire,
+    brake-disc and lamp materials applied at runtime. Chassis, wheels, brakes,
+    lamps, interior and all 1,070,389 source triangles are preserved with no
+    decimation. SHA-256: `C7221F111744EFC688CBDC67B8833D4CC5D7933B790BC2239AE51B6A81561F65`.
+
+- `engine/ApexOverflow/assets/models/camaro_ls.glb` — **Chevrolet Camaro LS-DC**
+  by **SDC PERFORMANCE**
+  - Source: https://sketchfab.com/3d-models/camaro-ls-dctm-e9c677d1c6a3454ebb4746a160129386
+  - Objaverse 1.0 mirror path: `glbs/000-025/e9c677d1c6a3454ebb4746a160129386.glb`
+    (https://objaverse.allenai.org/)
+  - License: CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/
+  - Changes: rotated to the game's forward axis (`yaw = π`); body normalized to
+    the `camaro-ls` physics dimensions; the original carbon-fibre body finish
+    and embedded maps are preserved, while tire, forged-wheel, brake, glass and
+    lamp material slots receive runtime PBR tuning. Chassis, widebody kit,
+    wheels, interior and all 627,042 source triangles are preserved with no
+    decimation. SHA-256: `A7DB996F3C73144C8B5B9B307DC4FE361A5889AE334D8EAEF5D2F79D44A804D9`.
 
 - `engine/ApexOverflow/assets/models/audi_a90.glb` — **Audi A90** by **Tiaan.Pretorius**
   - Source: https://sketchfab.com/3d-models/audi-a90-3c21f5beb34345bc834227d708e4d830
@@ -422,3 +432,8 @@ as requested by the composer:
 
 File-level provenance, download links, sizes and SHA-256 hashes are recorded in
 `engine/ApexOverflow/assets/audio/music/SOURCES.md`.
+
+The fourth playlist entry, `huanghou_dadao_dong.mp3` (“皇后大道东”), was
+extracted from a video file supplied locally by the user at their request. It
+is not part of the open-source repository payload and no additional
+redistribution license is asserted here.

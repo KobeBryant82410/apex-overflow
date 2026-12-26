@@ -6,7 +6,7 @@ using System.Linq;
 namespace ApexOverflowNative;
 
 /// <summary>
-/// 载具视觉：优先以 GLTFDocument 运行时加载开源高模 GLB（Audi 90 / Supra / Raptor），
+/// 载具视觉：优先以 GLTFDocument 运行时加载开源高模 GLB（Audi 90 / Supra / Corvette / Camaro），
 /// 加载失败或 Draco 压缩资产（Ferrari 458）则使用 C# 高精度放样车身，保证原生版永不空缺。
 /// 同时负责四轮转向/滚动、车身侧倾与刹车灯增亮。
 /// </summary>
@@ -167,8 +167,9 @@ public sealed partial class VehicleVisual : Node3D
         {
             "apex-gt" => new ModelFit(4.534f, 0.000f, 0.000f, 0.000f, new Vector3(0.916f, 1.000f, 1.000f), 0.004f),
             "redwood-r5" => new ModelFit(4.776f, 0.023f, 0.000f, -0.0235f, new Vector3(1.026f, 1.050f, 1.000f), 0.004f),
-            "dune-t4" => new ModelFit(5.217f, -0.516f, 0.1825f, 1.2415f, new Vector3(0.970f, 1.060f, 1.000f), 0.004f),
             "neon-rs" => new ModelFit(5.236f, -0.002f, 0.000f, 0.1720f, new Vector3(0.944f, 1.000f, 1.000f), 0.004f),
+            "c7-grand-sport" => new ModelFit(893.5063f, -1.772483f, 0.000f, 2.6142f, new Vector3(0.940f, 0.970f, 1.000f), 0.004f),
+            "camaro-ls" => new ModelFit(5.39139f, -0.651463f, 0.000f, 0.0099f, new Vector3(0.880f, 1.080f, 1.000f), 0.004f),
             _ => UncalibratedFit(def, inst, out calibrated),
         };
     }
@@ -290,11 +291,14 @@ public sealed partial class VehicleVisual : Node3D
             case "redwood-r5":
                 ApplyAudiMaterial(bm, mat, node);
                 break;
-            case "dune-t4":
-                ApplyRaptorMaterial(bm, mat, node, showroom);
-                break;
             case "neon-rs":
                 ApplySupraMaterial(bm, mat, node, def);
+                break;
+            case "c7-grand-sport":
+                ApplyCorvetteMaterial(bm, mat, node, def, showroom);
+                break;
+            case "camaro-ls":
+                ApplyCamaroMaterial(bm, mat, node, def, showroom);
                 break;
         }
     }
@@ -311,6 +315,14 @@ public sealed partial class VehicleVisual : Node3D
         bm.RimEnabled = true;
         bm.Rim = rim;
         bm.RimTint = 0.58f;
+    }
+
+    private static Color ShowroomPaintBoost(Color color)
+    {
+        color.ToHsv(out float hue, out float saturation, out float value);
+        saturation = Mathf.Clamp(saturation * 1.14f + 0.03f, 0f, 1f);
+        value = Mathf.Clamp(value * 1.26f + 0.04f, 0f, 1f);
+        return Color.FromHsv(hue, saturation, value, color.A);
     }
 
     private static void SetMetal(BaseMaterial3D bm, Color albedo, float metallic, float roughness, float clearcoat = 0f, float clearcoatRoughness = 0.1f)
@@ -372,8 +384,9 @@ public sealed partial class VehicleVisual : Node3D
             case "body_color":
                 if (showroom)
                 {
-                    SetPaint(bm, def.Primary, 0.40f, 0.28f, 0.45f, 0.14f, 0.09f);
-                    bm.MetallicSpecular = 0.50f;
+                    SetPaint(bm, ShowroomPaintBoost(def.Primary), 0.32f, 0.13f, 0.96f, 0.025f, 0.16f);
+                    bm.MetallicSpecular = 0.60f;
+                    bm.RimTint = 0.72f;
                 }
                 else
                 {
@@ -520,7 +533,151 @@ public sealed partial class VehicleVisual : Node3D
         }
     }
 
-    private static void ApplyRaptorMaterial(BaseMaterial3D bm, string mat, string node, bool showroom)
+    private static void ApplyCorvetteMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        switch (mat)
+        {
+            case "car_paint":
+                SetPaint(bm, showroom ? ShowroomPaintBoost(def.Primary) : def.Primary,
+                    0.44f, showroom ? 0.13f : 0.26f, 0.98f, showroom ? 0.025f : 0.045f, 0.14f);
+                if (showroom)
+                {
+                    bm.MetallicSpecular = 0.64f;
+                    bm.RimTint = 0.72f;
+                }
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+                break;
+            case "car_paint_2":
+            case "side_mirrors":
+                SetPaint(bm, def.Secondary, 0.42f, 0.24f, 0.88f, 0.055f, 0.08f);
+                break;
+            case "windows":
+                SetGlass(bm, new Color(0.025f, 0.045f, 0.065f), 0.34f, 0.30f, 0.035f);
+                break;
+            case "headlight_cover":
+            case "main_headlight_lens":
+                SetGlass(bm, new Color(0.20f, 0.27f, 0.34f), 0.30f, 0.40f, 0.04f);
+                break;
+            case "tail_lights_red_cover":
+            case "tail_lights_red_cover_2":
+                SetEmission(bm, new Color("#7d0710"), new Color(1.0f, 0.035f, 0.055f), 1.5f, 0.10f);
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+                bm.AlbedoColor = new Color(0.58f, 0.025f, 0.035f, 0.52f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                break;
+            case "tail_lights_white_cover":
+                SetGlass(bm, new Color(0.72f, 0.74f, 0.76f), 0.26f, 0.34f, 0.07f);
+                break;
+            case "daylight_cover":
+                SetEmission(bm, new Color("#fff4df"), new Color(1.0f, 0.91f, 0.76f), showroom ? 0.35f : 1.15f, 0.09f);
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+                bm.AlbedoColor = new Color(0.94f, 0.91f, 0.82f, 0.42f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                break;
+            case "blinker_glass_cover":
+                SetEmission(bm, new Color("#f6a326"), new Color(1.0f, 0.46f, 0.05f), 0.45f, 0.08f);
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+                bm.AlbedoColor = new Color(0.95f, 0.50f, 0.08f, 0.42f);
+                bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                break;
+            case "tirematerial":
+            case "rubber":
+                SetMatte(bm, new Color("#090b0e"), 0.90f, 0f);
+                bm.MetallicSpecular = 0.22f;
+                break;
+            case "brake_disc":
+                SetMetal(bm, new Color("#6f7680"), 0.88f, 0.34f);
+                break;
+            case "brake_caliper":
+                SetPaint(bm, def.Primary, 0.28f, 0.25f, 0.72f, 0.08f, 0.06f);
+                break;
+            case "chrome":
+            case "exhaust":
+                SetMetal(bm, new Color("#c6ced8"), 1.0f, 0.11f, 0.50f, 0.06f);
+                break;
+            case "lug_nuts":
+            case "exhaust_housing":
+                SetMetal(bm, new Color("#343a42"), 0.86f, 0.22f, 0.30f, 0.08f);
+                break;
+            case "glossy_plastic":
+            case "windowborder":
+                SetPaint(bm, new Color("#080a0d"), 0.26f, 0.15f, 0.86f, 0.045f, 0.10f);
+                break;
+            case "plastic":
+            case "mesh":
+            case "wipers":
+            case "undercarriage":
+            case "interior":
+                SetMatte(bm, new Color("#12151a"), mat == "interior" ? 0.78f : 0.56f, 0.04f);
+                break;
+            case "shadow":
+                SetMatte(bm, new Color("#050607"), 0.96f);
+                break;
+        }
+    }
+
+    private static void ApplyCamaroMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        if (mat.Contains("pneu.") || mat == "pzeo.001")
+        {
+            SetMatte(bm, new Color("#090b0e"), 0.92f, 0f);
+            bm.MetallicSpecular = 0.20f;
+        }
+        else if (mat.StartsWith("crbn_jante"))
+        {
+            SetMetal(bm, new Color("#171b21"), 0.82f, 0.25f, 0.62f, 0.075f);
+        }
+        else if (mat.StartsWith("plaquette_de_frein"))
+        {
+            SetMetal(bm, new Color("#707781"), 0.86f, 0.30f);
+        }
+        else if (mat.StartsWith("jente.") || mat is "material.025" or "material.061" or "material.059" or "material.060")
+        {
+            SetMetal(bm, new Color("#232830"), 0.88f, 0.20f, 0.35f, 0.09f);
+        }
+        else if (mat == "material.014")
+        {
+            SetEmission(bm, new Color("#af0b12"), new Color(1.0f, 0.035f, 0.045f), 2.1f, 0.10f);
+        }
+        else if (mat == "material.018")
+        {
+            SetEmission(bm, new Color("#d7e8f5"), new Color(0.82f, 0.92f, 1.0f), 1.3f, 0.08f);
+        }
+        else if (mat is "material.008" or "material.010")
+        {
+            SetEmission(bm, mat == "material.008" ? new Color("#8c0a0b") : new Color("#d05714"),
+                mat == "material.008" ? new Color(1f, 0.04f, 0.04f) : new Color(1f, 0.36f, 0.06f), 0.85f, 0.09f);
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        }
+        else if (mat == "material.015")
+        {
+            SetGlass(bm, new Color(0.025f, 0.04f, 0.055f), 0.34f, 0.34f, 0.035f);
+        }
+        else if (mat == "material" && bm.AlbedoTexture != null)
+        {
+            bm.Roughness = showroom ? 0.20f : 0.26f;
+            bm.Metallic = Mathf.Max(bm.Metallic, 0.34f);
+            bm.ClearcoatEnabled = true;
+            bm.Clearcoat = 0.88f;
+            bm.ClearcoatRoughness = 0.055f;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat == "material.001")
+        {
+            SetPaint(bm, def.Secondary, 0.38f, 0.28f, 0.78f, 0.08f, 0.06f);
+        }
+        else if (mat == "material.006")
+        {
+            SetMetal(bm, new Color("#2e333a"), 0.62f, 0.34f);
+        }
+        else if (mat.StartsWith("visse"))
+        {
+            SetMetal(bm, new Color("#8e96a1"), 0.92f, 0.18f);
+        }
+    }
+
+    private static void ApplyLegacyOffroadMaterial(BaseMaterial3D bm, string mat, string node, bool showroom)
     {
         switch (mat)
         {
@@ -1044,7 +1201,7 @@ public sealed partial class VehicleVisual : Node3D
             }
             Mesh stripeMesh = st.Commit();
             var stripeMat = new StandardMaterial3D { AlbedoColor = def.Id == "apex-gt" ? def.Accent : def.Secondary, Metallic = 0.4f, Roughness = 0.3f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-            if (def.Id == "dune-t4") stripeMat.AlbedoColor = def.Accent;
+            if (def.Id == "c7-grand-sport") stripeMat.AlbedoColor = def.Accent;
             BodyRoot.AddChild(new MeshInstance3D { Name = "RacingStripes", Mesh = stripeMesh, MaterialOverride = stripeMat });
         }
 

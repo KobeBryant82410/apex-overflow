@@ -58,9 +58,15 @@ public sealed class TrackRoute
     {
         Def = def;
         Closed = def.Mode != "endless" && def.Layout != "redwood";
-        ZoneThemes = def.IsEndless
-            ? GameData.EndlessZoneSequence(def.Seed)
-            : new[] { def.Theme };
+        if (def.IsEndless)
+        {
+            ZoneThemes = new TrackTheme[RaceRules.EndlessChapterCount];
+            Array.Fill(ZoneThemes, TrackTheme.City);
+        }
+        else
+        {
+            ZoneThemes = new[] { def.Theme };
+        }
         Build();
     }
 
@@ -579,28 +585,32 @@ public sealed class TrackRoute
     }
 
     /// <summary>
-    /// 无尽地平线：以一条向东拱起的“地平线弧”为主轴，14 个约 3km 的模块依次向前推进。
-    /// 首章从苜蓿叶回旋匝道起步，其余模块按主题由高速大回旋、双回头弯与城市街区回环组成；
-    /// 相邻模块间留有直线缓冲，同一模块也严格限制在自身前向分区内，杜绝盘绕重叠。同种子
-    /// 结果完全一致，不同种子改变四象顺序、模块方向与半径/直道微调。
+    /// 无尽云湾：九个约 4.7km 的连续城市片区沿一条舒展的弧线向前展开。每章采用不同平面母题
+    /// （滨水回环、大道 S 弯、阶梯滨廊、老城双回头等），但全部保持写实城市道路曲率与连续坡度。
+    /// 章节视觉身份由 RaceWorld 的九章构建器提供，路线只负责给每章稳定、互不重叠的空间容器。
     /// </summary>
     private List<Vector2> BuildEndlessHorizon(int seed)
     {
-        const int zoneCount = 14;
+        const int zoneCount = 9;
         const float zoneTarget = 3000f;
         const float turnRadius = 300f;
         const float startHeading = -90f;
         const float endHeading = 90f;
         const float headingStep = (endHeading - startHeading) / (zoneCount - 1);
         const float arcLen = headingStep * MathF.PI / 180f * turnRadius;
+        TrackTheme[] shapeThemes =
+        {
+            TrackTheme.Alpine, TrackTheme.Dune, TrackTheme.Redwood, TrackTheme.City, TrackTheme.City,
+            TrackTheme.Alpine, TrackTheme.Dune, TrackTheme.Redwood, TrackTheme.City,
+        };
 
         var rng = new Random(unchecked(seed * 397 ^ 0x51ED270B));
         float phase = (float)rng.NextDouble() * Tau;
         float[] baseHeight = new float[zoneCount + 1];
         for (int i = 0; i <= zoneCount; i++)
         {
-            baseHeight[i] = 16.5f + 4.0f * MathF.Sin((i + 0.6f) * 1.07f + phase)
-                            + 1.2f * MathF.Sin(i * 0.43f + phase * 0.7f);
+            baseHeight[i] = 15.5f + 2.1f * MathF.Sin((i + 0.5f) * 0.91f + phase)
+                            + 0.65f * MathF.Sin(i * 0.47f + phase * 0.7f);
         }
 
         var sk = new RouteSketch(Vector2.Zero, startHeading);
@@ -609,7 +619,7 @@ public sealed class TrackRoute
         for (int i = 0; i < zoneCount; i++)
         {
             sk.Key(baseHeight[i]);
-            TrackTheme theme = ZoneThemes[i];
+            TrackTheme theme = shapeThemes[i];
             int occ = occurrences[(int)theme]++;
             string kind;
             if (i == 0)
@@ -622,8 +632,7 @@ public sealed class TrackRoute
                 kind = occ is 1 or 2 ? "sweep" : "switch";
             else
                 kind = "stair";
-
-            float baseDirection = corridorZ > 120f ? -1f : (corridorZ < -120f ? 1f : ((i & 1) == 0 ? 1f : -1f));
+            float baseDirection = corridorZ > 110f ? -1f : (corridorZ < -110f ? 1f : ((i & 1) == 0 ? 1f : -1f));
             float direction = baseDirection;
             float blockStart = sk.Raw;
             float localDz = 0f;
@@ -644,7 +653,7 @@ public sealed class TrackRoute
                 else
                 {
                     int tier = Math.Min(occ, 3);
-                    radius = (150f + tier * 8f) + rng.Next(-3, 3);
+                    radius = 150f + tier * 8f + rng.Next(-3, 3);
                     entry = 520f + tier * 25f;
                     back = 360f + tier * 15f;
                     exit = 530f + tier * 30f;
@@ -734,23 +743,15 @@ public sealed class TrackRoute
                 TrackTheme.Dune => 8f,
                 TrackTheme.Redwood => 6f,
                 TrackTheme.City => 3f,
-                _ => 5f,
+                _ => 3.0f,
             };
             sk.InsertKey(blockStart + moduleSpan * 0.5f,
                 0.5f * (baseHeight[i] + baseHeight[i + 1]) + bump);
             corridorZ += localDz;
 
-            if (i < zoneCount - 1)
-            {
-                float pad = zoneTarget - moduleSpan - arcLen;
-                if (pad > 0f) sk.Line(pad);
-                sk.Turn(turnRadius, headingStep);
-            }
-            else
-            {
-                float pad = zoneTarget - moduleSpan;
-                if (pad > 0f) sk.Line(pad);
-            }
+            float pad = zoneTarget - moduleSpan - (i < zoneCount - 1 ? arcLen : 0f);
+            if (pad > 0f) sk.Line(pad);
+            if (i < zoneCount - 1) sk.Turn(turnRadius, headingStep);
         }
         sk.Key(baseHeight[zoneCount]);
 

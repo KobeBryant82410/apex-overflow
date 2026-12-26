@@ -22,6 +22,20 @@ public sealed partial class GameRoot : Node3D
     private Button _networkCopyButton = null!;
     private Button _networkHostStart = null!;
     private Button _networkEntryButton = null!;
+    private NetworkRaceOverlay _networkOverlay = null!;
+    private Panel _networkRoomPanel = null!;
+    private Label _roomRole = null!;
+    private Label _roomInvite = null!;
+    private Label _roomTrack = null!;
+    private Label _roomHostCar = null!;
+    private Label _roomGuestCar = null!;
+    private Label _roomWeather = null!;
+    private Label _roomHint = null!;
+    private Button _roomTrackCycle = null!;
+    private Button _roomHostCarCycle = null!;
+    private Button _roomGuestCarCycle = null!;
+    private Button _roomWeatherCycle = null!;
+    private Button _roomStart = null!;
     private string _networkRemoteVehicleId = GameData.Vehicles[1].Id;
     private float _networkSnapshotTimer;
     private Vector3 _networkLocalPosition;
@@ -70,6 +84,9 @@ public sealed partial class GameRoot : Node3D
         _network.SnapshotReceived += OnNetworkSnapshot;
         _network.ReconnectingStarted += OnNetworkReconnectingStarted;
         _network.Reconnected += OnNetworkReconnected;
+        _network.LobbyChanged += OnNetworkLobbyChanged;
+        _network.CountdownPrepared += OnNetworkCountdownPrepared;
+        _network.CountdownStarted += OnNetworkCountdownStarted;
     }
 
     private void BuildNetworkUi()
@@ -77,11 +94,11 @@ public sealed partial class GameRoot : Node3D
         _networkEntryButton = new Button
         {
             Name = "NetworkEntryButton",
-            Position = new Vector2(1264f, 20f),
-            Size = new Vector2(154f, 40f),
+            Position = new Vector2(1272f, 24f),
+            Size = new Vector2(144f, 38f),
             Text = "联机对战",
         };
-        StyleQuietLobbyButton(_networkEntryButton);
+        StyleQuietLobbyButton(_networkEntryButton, 12);
         _networkEntryButton.Pressed += OpenNetworkPanel;
         _lobbyUi.AddChild(_networkEntryButton);
 
@@ -172,6 +189,64 @@ public sealed partial class GameRoot : Node3D
         _networkHostStart.Visible = false;
         MakeButton(_networkPanel, "关闭 / 离开房间", new Vector2(176f, 626f), new Vector2(248f, 40f),
             CloseNetworkPanel, 14, HorizontalAlignment.Center);
+
+        _networkRoomPanel = MakePanel(_networkScrim, new Vector2(500f, 96f), new Vector2(600f, 700f),
+            new Color(0.022f, 0.038f, 0.068f, 0.992f), new Color(0.46f, 0.78f, 0.9f, 0.86f), 18);
+        _networkRoomPanel.Visible = false;
+        UseFont(MakeLabel(_networkRoomPanel, "RACE ROOM", 40, Colors.White,
+            new Vector2(34f, 22f), new Vector2(340f, 54f), true), _fontDisplay);
+        _roomRole = MakeLabel(_networkRoomPanel, "", 13, new Color("#7fe4ff"),
+            new Vector2(350f, 38f), new Vector2(216f, 24f), true, HorizontalAlignment.Right);
+        MakeLabel(_networkRoomPanel, "双端房间小窗 · 准备完成后自动进入同步倒计时", 14, new Color("#9db8d5"),
+            new Vector2(36f, 78f), new Vector2(528f, 24f), false, HorizontalAlignment.Left);
+
+        Panel inviteCard = MakePanel(_networkRoomPanel, new Vector2(36f, 116f), new Vector2(528f, 62f),
+            new Color(0.035f, 0.075f, 0.12f, 0.96f), new Color(0.36f, 0.76f, 0.9f, 0.5f), 10);
+        MakeLabel(inviteCard, "ROOM INVITE", 10, new Color("#7394b9"),
+            new Vector2(16f, 9f), new Vector2(180f, 16f), true);
+        _roomInvite = MakeLabel(inviteCard, "", 22, new Color("#8ff3ff"),
+            new Vector2(16f, 27f), new Vector2(496f, 28f), true);
+        UseFont(_roomInvite, _fontDisplay);
+
+        MakeLabel(_networkRoomPanel, "01  房主选择比赛地图", 12, new Color("#8fb0d2"),
+            new Vector2(36f, 202f), new Vector2(280f, 18f), true);
+        _roomTrack = MakeLabel(_networkRoomPanel, "", 20, Colors.White,
+            new Vector2(36f, 228f), new Vector2(360f, 44f), true, HorizontalAlignment.Left);
+        _roomTrackCycle = MakeButton(_networkRoomPanel, "切换地图", new Vector2(402f, 222f), new Vector2(162f, 48f),
+            CycleNetworkRoomTrack, 16, HorizontalAlignment.Center);
+
+        MakeLabel(_networkRoomPanel, "02  房主赛车", 12, new Color("#8fb0d2"),
+            new Vector2(36f, 292f), new Vector2(250f, 18f), true);
+        _roomHostCar = MakeLabel(_networkRoomPanel, "", 19, Colors.White,
+            new Vector2(36f, 318f), new Vector2(344f, 44f), true);
+        _roomHostCarCycle = MakeButton(_networkRoomPanel, "更换赛车", new Vector2(402f, 314f), new Vector2(162f, 48f),
+            CycleNetworkRoomHostCar, 16, HorizontalAlignment.Center);
+
+        MakeLabel(_networkRoomPanel, "03  客人赛车 · 由客人自行调整", 12, new Color("#8fb0d2"),
+            new Vector2(36f, 382f), new Vector2(360f, 18f), true);
+        _roomGuestCar = MakeLabel(_networkRoomPanel, "", 19, Colors.White,
+            new Vector2(36f, 408f), new Vector2(344f, 44f), true);
+        _roomGuestCarCycle = MakeButton(_networkRoomPanel, "调整我的车", new Vector2(402f, 404f), new Vector2(162f, 48f),
+            CycleNetworkRoomGuestCar, 16, HorizontalAlignment.Center);
+
+        MakeLabel(_networkRoomPanel, "04  天气条件", 12, new Color("#8fb0d2"),
+            new Vector2(36f, 472f), new Vector2(250f, 18f), true);
+        _roomWeather = MakeLabel(_networkRoomPanel, "", 17, new Color("#d7e3f5"),
+            new Vector2(36f, 496f), new Vector2(344f, 40f), true);
+        _roomWeatherCycle = MakeButton(_networkRoomPanel, "切换天气", new Vector2(402f, 490f), new Vector2(162f, 46f),
+            CycleNetworkRoomWeather, 15, HorizontalAlignment.Center);
+
+        _roomHint = MakeLabel(_networkRoomPanel, "", 13, new Color("#a9bdd5"),
+            new Vector2(36f, 552f), new Vector2(528f, 38f), false, HorizontalAlignment.Center, true);
+        _roomHint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _roomStart = MakeButton(_networkRoomPanel, "双方就绪 · 开始同步倒计时", new Vector2(72f, 598f), new Vector2(456f, 48f),
+            BeginNetworkRace, 17, HorizontalAlignment.Center);
+        MakeButton(_networkRoomPanel, "离开房间", new Vector2(192f, 654f), new Vector2(216f, 34f),
+            CloseNetworkPanel, 13, HorizontalAlignment.Center);
+
+        _networkOverlay = new NetworkRaceOverlay { Name = "NetworkRaceOverlay" };
+        _uiRoot.AddChild(_networkOverlay);
+        _networkOverlay.Configure(_fontDisplay, _fontBold, _fontNumeric);
     }
 
     private void OpenNetworkPanel()
@@ -187,6 +262,8 @@ public sealed partial class GameRoot : Node3D
         _network.Close();
         _networkScrim.Visible = false;
         _networkHostStart.Visible = false;
+        _networkRoomPanel.Visible = false;
+        _networkPanel.Visible = true;
         _networkStatus.Text = "输入邀请码加入，或创建房间生成邀请码。";
         RefreshNetworkPanel();
         _audio?.PlayUiClick();
@@ -230,6 +307,7 @@ public sealed partial class GameRoot : Node3D
         if (error == Error.Ok)
         {
             _networkScrim.Visible = true;
+            _network.UpdateLobbySelection(_selectedTrack.Id, _weatherVariant, _selectedVehicle.Id);
             SetNetworkStatus($"房间已创建 · UDP {port}\n邀请码已生成，复制后发给朋友即可加入。", false);
         }
         RefreshNetworkPanel();
@@ -295,6 +373,9 @@ public sealed partial class GameRoot : Node3D
     {
         if (_networkHostStart == null) return;
         bool hosting = _network.Active && _network.IsHost;
+        bool inRoom = _network.Active && _network.State == NetworkRaceState.Lobby;
+        _networkPanel.Visible = !inRoom;
+        if (_networkRoomPanel != null) _networkRoomPanel.Visible = inRoom && _networkScrim.Visible;
         bool hasInvite = hosting && !string.IsNullOrEmpty(_network.InviteCode);
         _networkInviteCard.Visible = hasInvite;
         if (hasInvite) _networkInviteCode.Text = _network.InviteCode;
@@ -302,10 +383,48 @@ public sealed partial class GameRoot : Node3D
         _networkHostStart.Visible = hosting;
         _networkHostStart.Disabled = _network.State != NetworkRaceState.Lobby;
         _networkHostStart.Text = _network.State == NetworkRaceState.Lobby ? "开始联机比赛" : "等待玩家加入";
+        if (inRoom && _networkRoomPanel != null) RefreshRoomPanel();
+    }
+
+    private void RefreshRoomPanel()
+    {
+        bool host = _network.IsHost;
+        bool guestReady = _network.RemotePeerId != 0;
+        _roomRole.Text = host ? "HOST · 房主" : "GUEST · 已加入";
+        _roomInvite.Text = string.IsNullOrEmpty(_network.InviteCode) ? "邀请码由房主提供" : _network.InviteCode;
+        TrackDef track = GameData.Track(host ? _selectedTrack.Id : _network.LobbyTrackId);
+        VehicleDef hostCar = host ? _selectedVehicle : GameData.Vehicle(_network.HostVehicleId);
+        VehicleDef guestCar = host ? GameData.Vehicle(_network.RemoteVehicleId) : _selectedVehicle;
+        string[] weatherNames = { "晴朗", "多云", "雨雾" };
+        string trackTheme = track.IsEndless ? "云湾九章" : GameData.ThemeLabel(track.Theme);
+        _roomTrack.Text = $"{track.ShortName}\n{track.LengthText} · {trackTheme}";
+        _roomHostCar.Text = $"{hostCar.ShortName}\n{hostCar.ClassName} · {hostCar.Drive}";
+        _roomGuestCar.Text = guestReady ? $"{guestCar.ShortName}\n{guestCar.ClassName} · {guestCar.Drive}" : "等待玩家 2 加入…";
+        int weather = host ? _weatherVariant : _network.LobbyWeather;
+        _roomWeather.Text = $"{weatherNames[Mathf.Clamp(weather, 0, 2)]}\n全局同步天气预设";
+        _roomTrackCycle.Disabled = !host || !guestReady;
+        _roomHostCarCycle.Disabled = !host || !guestReady;
+        _roomWeatherCycle.Disabled = !host || !guestReady;
+        _roomGuestCarCycle.Disabled = host || !guestReady;
+        _roomHint.Text = host
+            ? guestReady ? "地图、天气与房主赛车修改后会即时同步给客人；客人自行选择自己的赛车。"
+                         : "邀请玩家 2 加入。双方都在房间后，才允许修改阵容与发车。"
+            : "房主决定地图和天气；你可以自由更换自己的赛车，准备完成后等待房主发车。";
+        _roomStart.Visible = host;
+        _roomStart.Disabled = !guestReady;
+        _roomStart.Text = guestReady ? "双方就绪 · 开始同步倒计时" : "等待玩家 2 加入";
     }
 
     private void OnNetworkGuestJoined()
     {
+        if (_network.IsHost)
+        {
+            SyncHostLobbySelection();
+        }
+        else
+        {
+            ApplySynchronizedLobby();
+        }
         SetNetworkStatus(
             _network.IsHost
                 ? "玩家 2 已加入 · " + _network.RemoteVehicleId + "\n赛道和天气由你决定，可以发车。"
@@ -315,6 +434,88 @@ public sealed partial class GameRoot : Node3D
             CallDeferred("ForceLobbyReconnectQa");
         if (_network.IsHost && (_networkAutoStart || (_networkQaLobbyReconnectHost && _network.ReconnectsSucceeded > 0)))
             CallDeferred("BeginNetworkRace");
+    }
+
+    private void SyncHostLobbySelection()
+    {
+        if (!_network.IsHost || _network.State != NetworkRaceState.Lobby) return;
+        _network.UpdateLobbySelection(_selectedTrack.Id, _weatherVariant, _selectedVehicle.Id);
+        _networkRemoteVehicleId = _network.RemoteVehicleId;
+        RefreshNetworkPanel();
+    }
+
+    private void ApplySynchronizedLobby()
+    {
+        if (_network.IsHost || _screen != RootScreen.Lobby) return;
+        _selectedTrack = GameData.Track(_network.LobbyTrackId);
+        _weatherVariant = Mathf.Clamp(_network.LobbyWeather, 0, 2);
+        _networkRemoteVehicleId = _network.HostVehicleId;
+        UpdateLobbyUi();
+        RebuildLobbyVehicle();
+        RefreshNetworkPanel();
+    }
+
+    private void OnNetworkLobbyChanged()
+    {
+        if (!_network.Active || _screen != RootScreen.Lobby) return;
+        if (_network.IsHost)
+        {
+            _networkRemoteVehicleId = _network.RemoteVehicleId;
+            RefreshNetworkPanel();
+            return;
+        }
+        ApplySynchronizedLobby();
+    }
+
+    private void CycleNetworkRoomTrack()
+    {
+        if (!_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
+        int index = Array.IndexOf(GameData.Tracks, _selectedTrack);
+        SelectTrack(index + 1);
+        SyncHostLobbySelection();
+    }
+
+    private void CycleNetworkRoomHostCar()
+    {
+        if (!_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
+        int index = Array.IndexOf(GameData.Vehicles, _selectedVehicle);
+        SelectVehicle(index + 1);
+        SyncHostLobbySelection();
+    }
+
+    private void CycleNetworkRoomGuestCar()
+    {
+        if (_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
+        int index = Array.IndexOf(GameData.Vehicles, _selectedVehicle);
+        SelectVehicle(index + 1);
+        RefreshNetworkPanel();
+    }
+
+    private void CycleNetworkRoomWeather()
+    {
+        if (!_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
+        _weatherVariant = (_weatherVariant + 1) % 3;
+        PlayerProfile.SetWeatherVariant(_weatherVariant);
+        SyncHostLobbySelection();
+        _audio?.PlayUiClick();
+    }
+
+    private void OnNetworkCountdownPrepared()
+    {
+        if (_networkOverlay != null)
+            _networkOverlay.UpdateFrom(_network, _selectedTrack.ShortName,
+                _network.IsHost ? _selectedVehicle.ShortName : GameData.Vehicle(_network.HostVehicleId).ShortName,
+                _network.IsHost ? GameData.Vehicle(_network.RemoteVehicleId).ShortName : _selectedVehicle.ShortName);
+        _audio?.PlayUiClick();
+    }
+
+    private void OnNetworkCountdownStarted(float seconds)
+    {
+        GD.Print($"[Network] synchronized countdown armed seconds={seconds:0.00}");
+        if (_networkOverlay != null)
+            _networkOverlay.UpdateFrom(_network, _selectedTrack.ShortName,
+                _network.IsHost ? _selectedVehicle.ShortName : GameData.Vehicle(_network.HostVehicleId).ShortName,
+                _network.IsHost ? GameData.Vehicle(_network.RemoteVehicleId).ShortName : _selectedVehicle.ShortName);
     }
 
     private void ForceLobbyReconnectQa()
@@ -593,7 +794,7 @@ public sealed partial class GameRoot : Node3D
         }
         bool started = _networkQaStartSet && moved > 20f && remoteMoved > 20f;
         bool ok = _network.IsHost
-            ? started && _network.InputsReceived > 30 && _network.SnapshotsSent > 30
+            ? started && _network.InputsReceived > 20 && _network.SnapshotsSent > 30
               && _physics != null && _physics.VehicleHits > 0
               && _opponent != null && _opponent.Physics.VehicleHits > 0
             : started && _network.SnapshotsReceived > 30

@@ -29,8 +29,8 @@ public static class CityTowerKit
             WarmDim.Commit(parent, $"CityWindowsWarmDim_{zone}", MeshBatch.EmissiveMaterial(st.WindowWarm, 0.95f), false);
             Cool.Commit(parent, $"CityWindowsCool_{zone}", MeshBatch.EmissiveMaterial(st.WindowCool, 2.20f), false);
             CoolDim.Commit(parent, $"CityWindowsCoolDim_{zone}", MeshBatch.EmissiveMaterial(st.WindowCool, 1.10f), false);
-            NeonA.Commit(parent, $"CityNeonCyan_{zone}", MeshBatch.EmissiveMaterial(st.AccentA, 3.7f), false);
-            NeonB.Commit(parent, $"CityNeonPink_{zone}", MeshBatch.EmissiveMaterial(st.AccentB, 3.9f), false);
+            NeonA.Commit(parent, $"CityArchitecturalWarm_{zone}", MeshBatch.EmissiveMaterial(new Color("#efc384"), 1.08f), false);
+            NeonB.Commit(parent, $"CityArchitecturalCool_{zone}", MeshBatch.EmissiveMaterial(new Color("#c7dbe3"), 1.00f), false);
             Furniture.Commit(parent, $"CityRoadFurniture_{zone}", MeshBatch.VertexColorMaterial(0.5f, 0.42f));
         }
     }
@@ -84,12 +84,13 @@ public static class CityTowerKit
         int archetype = ((index % ArchetypeCount) + ArchetypeCount) % ArchetypeCount;
         bool preferWarm = rng.NextDouble() > 0.42;
         Color baseCol = st.BuildingBody
-            .Lightened(0.20f + (float)rng.NextDouble() * 0.14f)
-            .Lerp(new Color("#3d5878"), (float)rng.NextDouble() * 0.30f);
-        if (index % 6 == 0) baseCol = baseCol.Lerp(new Color("#514d66"), 0.34f);
+            .Lightened(0.09f + (float)rng.NextDouble() * 0.16f)
+            .Lerp(new Color("#46576a"), (float)rng.NextDouble() * 0.24f);
+        if (index % 7 == 0) baseCol = baseCol.Lerp(new Color("#7c5d4d"), 0.30f);
+        else if (index % 11 == 0) baseCol = baseCol.Lerp(new Color("#8b8779"), 0.26f);
         bool accentA = index % 2 == 0;
         MeshBatch accent = accentA ? b.NeonA : b.NeonB;
-        Color accentColor = accentA ? st.AccentA : st.AccentB;
+        Color accentColor = accentA ? new Color("#b98855") : new Color("#7f9da8");
 
         float targetH = h;
         if (archetype == 2) targetH = Mathf.Max(30f, h * 0.64f);

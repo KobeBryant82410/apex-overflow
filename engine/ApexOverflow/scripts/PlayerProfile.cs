@@ -47,6 +47,8 @@ public static class PlayerProfile
     public static int WeatherVariant { get; private set; }
     public static float SteerSensitivity { get; private set; } = 1.0f;
     public static bool MusicEnabled { get; private set; } = true;
+    public static int AiCompanionCount { get; private set; } = 1;
+    private static readonly Dictionary<string, string> AiStrategies = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, TrackRecord> Records = new(StringComparer.Ordinal);
     private static readonly List<string> RecordIds = new();
@@ -63,6 +65,16 @@ public static class PlayerProfile
         WeatherVariant = Mathf.Clamp(ReadInt(cfg, SettingsSection, "weather_variant", 0), 0, 2);
         SteerSensitivity = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "steer_sensitivity", 1.0f), 0.5f, 1.5f);
         MusicEnabled = ReadBool(cfg, SettingsSection, "music_enabled", true);
+        AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
+        AiStrategies.Clear();
+        foreach (string key in cfg.GetSectionKeys(SettingsSection))
+        {
+            if (!key.StartsWith("ai_strategy_", StringComparison.OrdinalIgnoreCase)) continue;
+            string vehicleId = key["ai_strategy_".Length..];
+            string strategy = ReadString(cfg, SettingsSection, key, "").Trim();
+            if (vehicleId.Length > 0 && strategy.Length > 0)
+                AiStrategies[vehicleId] = strategy;
+        }
         string ids = ReadString(cfg, SettingsSection, RecordIdsKey, "");
         foreach (string rawId in ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -109,6 +121,27 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         MusicEnabled = enabled;
+        Save();
+    }
+
+    public static void SetAiCompanionCount(int count)
+    {
+        EnsureLoaded();
+        AiCompanionCount = Mathf.Clamp(count, 0, 3);
+        Save();
+    }
+
+    public static string AiStrategyFor(string vehicleId)
+    {
+        EnsureLoaded();
+        return vehicleId != null && AiStrategies.TryGetValue(vehicleId, out string? strategy) ? strategy : "";
+    }
+
+    public static void SetAiStrategy(string vehicleId, string strategy)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrWhiteSpace(vehicleId) || string.IsNullOrWhiteSpace(strategy)) return;
+        AiStrategies[vehicleId] = strategy.Trim();
         Save();
     }
 
@@ -220,6 +253,8 @@ public static class PlayerProfile
         int previousWeather = WeatherVariant;
         float previousSensitivity = SteerSensitivity;
         bool previousMusic = MusicEnabled;
+        int previousAiCount = AiCompanionCount;
+        var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
         var previousRecords = new Dictionary<string, TrackRecord>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, TrackRecord> kv in Records)
             previousRecords[kv.Key] = CloneRecord(kv.Value);
@@ -333,6 +368,9 @@ public static class PlayerProfile
             WeatherVariant = previousWeather;
             SteerSensitivity = previousSensitivity;
             MusicEnabled = previousMusic;
+            AiCompanionCount = previousAiCount;
+            AiStrategies.Clear();
+            foreach (KeyValuePair<string, string> kv in previousAiStrategies) AiStrategies[kv.Key] = kv.Value;
             Records.Clear();
             foreach (KeyValuePair<string, TrackRecord> kv in previousRecords)
                 Records[kv.Key] = kv.Value;
@@ -352,6 +390,8 @@ public static class PlayerProfile
         WeatherVariant = 0;
         SteerSensitivity = 1.0f;
         MusicEnabled = true;
+        AiCompanionCount = 1;
+        AiStrategies.Clear();
     }
 
     private static TrackRecord CloneRecord(TrackRecord rec) => new()
@@ -401,6 +441,9 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "weather_variant", WeatherVariant);
         cfg.SetValue(SettingsSection, "steer_sensitivity", SteerSensitivity);
         cfg.SetValue(SettingsSection, "music_enabled", MusicEnabled);
+        cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
+        foreach (KeyValuePair<string, string> kv in AiStrategies)
+            cfg.SetValue(SettingsSection, "ai_strategy_" + kv.Key, kv.Value);
         cfg.SetValue(SettingsSection, RecordIdsKey, string.Join(",", RecordIds));
         foreach (KeyValuePair<string, TrackRecord> kv in Records)
         {

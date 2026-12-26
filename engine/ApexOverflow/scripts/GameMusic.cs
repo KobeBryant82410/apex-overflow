@@ -8,8 +8,8 @@ public readonly record struct MusicTrackInfo(
     string Title, string Artist, string Mood, string FileName, string SourceUrl, string License);
 
 /// <summary>
-/// 车库 / 比赛通用背景音乐播放器。三首曲目均为 Scott Buckley 官方发布的
-/// CC-BY 4.0 作品，允许在项目中免费使用与再分发，只需保留署名与许可链接。
+/// 车库 / 比赛通用背景音乐播放器。内置三首 Scott Buckley CC-BY 4.0 曲目，
+/// 并支持加入用户本地提供的《皇后大道东》音轨。
 /// 与 GameAudio 的引擎合成完全分离，主音量统一缩放，设置页可单独开关和切歌。
 /// </summary>
 public sealed partial class GameMusic : Node
@@ -28,6 +28,10 @@ public sealed partial class GameMusic : Node
             "terminus_scott_buckley.mp3",
             "https://www.scottbuckley.com.au/library/terminus/",
             "CC-BY 4.0"),
+        new("皇后大道东", "罗大佑", "用户导入 · 经典粤语",
+            "huanghou_dadao_dong.mp3",
+            "",
+            "用户本地提供"),
     };
 
     private const string MusicRoot = "res://assets/audio/music";
@@ -153,6 +157,8 @@ public sealed partial class GameMusic : Node
     {
         int loaded = 0;
         long bytes = 0;
+        int ccByTracks = 0;
+        int userTracks = 0;
         var failures = new System.Collections.Generic.List<string>();
         for (int i = 0; i < Tracks.Length; i++)
         {
@@ -176,8 +182,11 @@ public sealed partial class GameMusic : Node
             }
             loaded++;
             bytes += new FileInfo(absolute).Length;
+            if (Tracks[i].License == "CC-BY 4.0") ccByTracks++;
+            else userTracks++;
         }
         return $"MUSIC_PROBE tracks={loaded}/{Tracks.Length} bytes={bytes} " +
-               $"license=CC-BY-4.0 {(failures.Count == 0 ? "PASS" : "FAIL " + string.Join(",", failures))}";
+               $"licenses=CC-BY-4.0x{ccByTracks},user-localx{userTracks} " +
+               $"{(failures.Count == 0 ? "PASS" : "FAIL " + string.Join(",", failures))}";
     }
 }

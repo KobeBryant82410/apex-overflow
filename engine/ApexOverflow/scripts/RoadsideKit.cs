@@ -191,8 +191,8 @@ public static class RoadsideKit
             b.Body.Commit(b.Root, "RoadsideBodies", MeshBatch.VertexColorMaterial(0.72f, 0.10f), false);
             b.Metal.Commit(b.Root, "RoadsideSteel", MeshBatch.VertexColorMaterial(0.30f, 0.74f), false);
             b.Wood.Commit(b.Root, "RoadsideTimber", MeshBatch.VertexColorMaterial(0.88f, 0.02f), false);
-            b.GlowA.Commit(b.Root, "RoadsideGlowA", MeshBatch.EmissiveMaterial(ts.AccentA, 3.4f), false);
-            b.GlowB.Commit(b.Root, "RoadsideGlowB", MeshBatch.EmissiveMaterial(ts.AccentB, 3.4f), false);
+            b.GlowA.Commit(b.Root, "RoadsideWarmReflectors", MeshBatch.EmissiveMaterial(new Color("#efb566"), 1.05f), false);
+            b.GlowB.Commit(b.Root, "RoadsideCoolReflectors", MeshBatch.EmissiveMaterial(new Color("#c7d7dd"), 0.92f), false);
             b.Warm.Commit(b.Root, "RoadsideWarmLights", MeshBatch.EmissiveMaterial(new Color("#ffe3b0"), 3.0f), false);
             int tris = RuntimeAssets.CountTriangles(b.Root);
             totalTriangles += tris;
@@ -252,8 +252,8 @@ public static class RoadsideKit
             TrackTheme.City => new Color("#09111e"),
             _ => new Color("#101e2e"),
         };
-        Color glowPrimary = b.Style.AccentA;
-        Color glowSecondary = b.Style.AccentB;
+        Color glowPrimary = new Color("#efb566");
+        Color glowSecondary = new Color("#c7d7dd");
 
         // 倒角混凝土基础 + 钢法兰 + 四颗六角螺栓，底座埋入地形以下，避免坡面悬空。
         AddBeam(b.Body, basePos + Vector3.Down * 1.15f, basePos + Vector3.Up * 0.16f, normal,
@@ -483,7 +483,7 @@ public static class RoadsideKit
         };
         Color frameDark = frameColor.Darkened(0.35f);
         Color accent = AccentPalette[(index + seed) % AccentPalette.Length];
-        if (b.Theme == TrackTheme.City) accent = index % 2 == 0 ? b.Style.AccentA : b.Style.AccentB;
+        if (b.Theme == TrackTheme.City) accent = index % 2 == 0 ? new Color("#c98b55") : new Color("#789ba6");
         else if (b.Theme == TrackTheme.Dune && index % 2 == 0) accent = new Color("#ffb067");
         else if (b.Theme == TrackTheme.Alpine && index % 3 == 0) accent = new Color("#bfe7ff");
         Color frameBatchColor = frameColor;

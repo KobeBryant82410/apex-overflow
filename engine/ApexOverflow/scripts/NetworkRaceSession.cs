@@ -9,7 +9,7 @@ public sealed partial class NetworkRaceSession : Node
 {
 	public const int DefaultPort = 25641;
 
-	private const int ProtocolVersion = 2;
+	private const int ProtocolVersion = 3;
 
 	private const int PeerTimeoutFactor = 32;
 
@@ -22,6 +22,8 @@ public sealed partial class NetworkRaceSession : Node
 	private const ulong ReconnectAttemptTimeoutMs = 2500;
 
 	private const ulong ReconnectRetryDelayMs = 500;
+
+	public const float CountdownSeconds = 3.0f;
 
 	private bool _localLoaded;
 
@@ -57,6 +59,16 @@ public sealed partial class NetworkRaceSession : Node
 
 	private ulong _lastInputMsec;
 
+	private bool _countdownPrepared;
+
+	private bool _localCountdownArmed;
+
+	private bool _remoteCountdownArmed;
+
+	private bool _countdownStarted;
+
+	private double _countdownRemaining;
+
 	public NetworkRaceState State { get; private set; }
 
 	public bool IsHost { get; private set; }
@@ -80,6 +92,22 @@ public sealed partial class NetworkRaceSession : Node
 			return false;
 		}
 	}
+
+	public bool RaceRunning => InRace && _countdownStarted && _countdownRemaining <= 0.0;
+
+	public bool IsCountdownPrepared => InRace && _countdownPrepared;
+
+	public bool CountdownActive => InRace && _countdownStarted && _countdownRemaining > 0.0;
+
+	public bool IsCountdownGo => InRace && _countdownStarted;
+
+	public float CountdownRemaining => (float)Math.Max(0.0, _countdownRemaining);
+
+	public string LobbyTrackId { get; private set; } = GameData.Tracks[0].Id;
+
+	public int LobbyWeather { get; private set; }
+
+	public string HostVehicleId { get; private set; } = GameData.Vehicles[0].Id;
 
 	public int RemotePeerId { get; private set; }
 
@@ -109,6 +137,12 @@ public sealed partial class NetworkRaceSession : Node
 
 	public event Action<string>? Reconnected;
 
+	public event Action? LobbyChanged;
+
+	public event Action? CountdownPrepared;
+
+	public event Action<float>? CountdownStarted;
+
 	public override void _Ready()
 	{
 		Multiplayer.PeerConnected += OnPeerConnected;
@@ -121,6 +155,12 @@ public sealed partial class NetworkRaceSession : Node
 	public override void _Process(double delta)
 	{
 		TickReconnect();
+		if (InRace && _countdownStarted && _countdownRemaining > 0.0)
+		{
+			_countdownRemaining = Math.Max(0.0, _countdownRemaining - delta);
+			if (_countdownRemaining <= 0.0)
+				GD.Print($"[Network] countdown release role={(IsHost ? "host" : "client")}");
+		}
 	}
 
 	public Error Host(int port, string? inviteAddress = null)
@@ -185,6 +225,16 @@ public sealed partial class NetworkRaceSession : Node
 		}
 	}
 
+	public void UpdateLobbySelection(string trackId, int weather, string hostVehicleId)
+	{
+		LobbyTrackId = GameData.Track(trackId).Id;
+		LobbyWeather = Mathf.Clamp(weather, 0, 2);
+		HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
+		if (IsHost && State == NetworkRaceState.Lobby && RemotePeerId != 0)
+			RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId);
+		LobbyChanged?.Invoke();
+	}
+
 	public bool BeginRace(NetworkRaceStart start)
 	{
 		if (!IsHost || State != NetworkRaceState.Lobby || RemotePeerId == 0)
@@ -193,6 +243,11 @@ public sealed partial class NetworkRaceSession : Node
 		}
 		_localLoaded = false;
 		_remoteLoaded = false;
+		_countdownPrepared = false;
+		_localCountdownArmed = false;
+		_remoteCountdownArmed = false;
+		_countdownStarted = false;
+		_countdownRemaining = 0.0;
 		State = NetworkRaceState.Racing;
 		_remoteInput = default;
 		_lastInputMsec = Time.GetTicksMsec();
@@ -243,6 +298,14 @@ public sealed partial class NetworkRaceSession : Node
 		_remoteInput = default;
 		_reconnecting = false;
 		_transportConnected = false;
+		_countdownPrepared = false;
+		_localCountdownArmed = false;
+		_remoteCountdownArmed = false;
+		_countdownStarted = false;
+		_countdownRemaining = 0.0;
+		LobbyTrackId = GameData.Tracks[0].Id;
+		LobbyWeather = 0;
+		HostVehicleId = GameData.Vehicles[0].Id;
 		_lastAddress = "";
 		_lastPort = 0;
 		_roomToken = "";
@@ -354,9 +417,33 @@ public sealed partial class NetworkRaceSession : Node
 			{
 				return;
 			}
-			RpcId(RemotePeerId, "ReceiveAllReady");
+			if (!_countdownPrepared)
+			{
+				_countdownPrepared = true;
+				_localCountdownArmed = true;
+				_remoteCountdownArmed = false;
+				RpcId(RemotePeerId, "ReceiveAllReady");
+				RpcId(RemotePeerId, "ReceiveCountdownPrepare");
+				CountdownPrepared?.Invoke();
+				GD.Print("[Network] countdown prepare sent after both racers loaded");
+			}
+			return;
 		}
 		GD.Print($"[Network] race ready host={IsHost}");
+	}
+
+	private void LaunchSynchronizedCountdown()
+	{
+		if (!IsHost || State != NetworkRaceState.Racing || !_countdownPrepared
+			|| !_localCountdownArmed || !_remoteCountdownArmed || _countdownStarted)
+		{
+			return;
+		}
+		_countdownStarted = true;
+		_countdownRemaining = CountdownSeconds;
+		RpcId(RemotePeerId, "ReceiveCountdownGo", CountdownSeconds);
+		CountdownStarted?.Invoke(CountdownSeconds);
+		GD.Print($"[Network] countdown GO duration={CountdownSeconds:0.00}s");
 	}
 
 	private void OnConnectionFailed()
@@ -566,6 +653,7 @@ public sealed partial class NetworkRaceSession : Node
 		State = NetworkRaceState.Lobby;
 		if (resumed) ReconnectsSucceeded++;
 		RpcId(RemotePeerId, "ReceiveWelcome", _roomToken, resumed);
+		RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId);
 		GuestJoined?.Invoke();
 		GD.Print($"[Network] guest ready vehicle={RemoteVehicleId} resumed={resumed}");
 	}
@@ -618,7 +706,20 @@ public sealed partial class NetworkRaceSession : Node
 		if (IsHost && State == NetworkRaceState.Lobby && Multiplayer.GetRemoteSenderId() == RemotePeerId)
 		{
 			RemoteVehicleId = GameData.Vehicle(vehicleId).Id;
-			GuestJoined?.Invoke();
+			LobbyChanged?.Invoke();
+			GD.Print($"[Network] guest vehicle updated vehicle={RemoteVehicleId}");
+		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveLobbyState(string trackId, int weather, string hostVehicleId)
+	{
+		if (!IsHost && State == NetworkRaceState.Lobby && Multiplayer.GetRemoteSenderId() == 1)
+		{
+			LobbyTrackId = GameData.Track(trackId).Id;
+			LobbyWeather = Mathf.Clamp(weather, 0, 2);
+			HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
+			LobbyChanged?.Invoke();
 		}
 	}
 
@@ -639,6 +740,11 @@ public sealed partial class NetworkRaceSession : Node
 		{
 			_localLoaded = false;
 			_remoteLoaded = false;
+			_countdownPrepared = false;
+			_localCountdownArmed = false;
+			_remoteCountdownArmed = false;
+			_countdownStarted = false;
+			_countdownRemaining = 0.0;
 			State = NetworkRaceState.Racing;
 			RaceStartReceived?.Invoke(new NetworkRaceStart(trackId, workshopSeed, workshopTheme, weather, hostVehicleId, guestVehicleId));
 			GD.Print($"[Network] race start track={trackId} host={hostVehicleId} guest={guestVehicleId}");
@@ -666,6 +772,46 @@ public sealed partial class NetworkRaceSession : Node
 			_remoteLoaded = true;
 			CompleteRaceReady();
 		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveCountdownPrepare()
+	{
+		if (IsHost || State != NetworkRaceState.Racing || Multiplayer.GetRemoteSenderId() != 1
+			|| !_localLoaded || !_remoteLoaded || _countdownPrepared)
+		{
+			return;
+		}
+		_countdownPrepared = true;
+		_localCountdownArmed = true;
+		RpcId(1L, "ReceiveCountdownArmed");
+		CountdownPrepared?.Invoke();
+		GD.Print("[Network] countdown prepared, client armed");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveCountdownArmed()
+	{
+		if (IsHost && State == NetworkRaceState.Racing && Multiplayer.GetRemoteSenderId() == RemotePeerId
+			&& _countdownPrepared && !_countdownStarted)
+		{
+			_remoteCountdownArmed = true;
+			LaunchSynchronizedCountdown();
+		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveCountdownGo(float seconds)
+	{
+		if (IsHost || State != NetworkRaceState.Racing || Multiplayer.GetRemoteSenderId() != 1
+			|| !_countdownPrepared || _countdownStarted)
+		{
+			return;
+		}
+		_countdownStarted = true;
+		_countdownRemaining = Mathf.Clamp(seconds, 0.5f, 10f);
+		CountdownStarted?.Invoke((float)_countdownRemaining);
+		GD.Print($"[Network] countdown GO received duration={_countdownRemaining:0.00}s");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered, TransferChannel = 1)]

@@ -123,6 +123,8 @@ public sealed class MeshBatch
     public void Rock(Vector3 center, Vector3 size, int seed, Color color, int sides = 12, int tiers = 4)
     {
         var rng = new Random(seed);
+        sides = Mathf.Max(7, sides);
+        tiers = Mathf.Max(2, tiers);
         float[] radii = new float[tiers + 1];
         for (int k = 0; k <= tiers; k++)
         {
@@ -131,8 +133,12 @@ public sealed class MeshBatch
         }
         var phase = new float[tiers + 1, sides + 1];
         for (int k = 0; k <= tiers; k++)
+        {
             for (int i = 0; i <= sides; i++)
                 phase[k, i] = 0.84f + (float)rng.NextDouble() * 0.34f;
+            // 环向首尾使用同一扰动，封闭经线接缝；否则绕石一周会留下可见裂口。
+            phase[k, sides] = phase[k, 0];
+        }
         for (int k = 0; k < tiers; k++)
         {
             float y0 = center.Y - size.Y * 0.5f + size.Y * k / tiers;
@@ -152,11 +158,37 @@ public sealed class MeshBatch
                 Quad(p00, p10, p11, p01, shade, radial.Normalized());
             }
         }
+        // 上下封口补齐为闭合岩壳，避免仰视/坡面视角只剩一圈侧面。
+        float bottomY = center.Y - size.Y * 0.5f;
+        float topY = center.Y + size.Y * 0.5f;
+        Vector3 bottomCenter = new(center.X, bottomY, center.Z);
+        Vector3 topCenter = new(center.X, topY, center.Z);
+        for (int i = 0; i < sides; i++)
+        {
+            float a0 = Tau * i / sides, a1 = Tau * (i + 1) / sides;
+            Vector3 b0 = new(center.X + Mathf.Cos(a0) * size.X * 0.5f * radii[0] * phase[0, i], bottomY,
+                center.Z + Mathf.Sin(a0) * size.Z * 0.5f * radii[0] * phase[0, i]);
+            Vector3 b1 = new(center.X + Mathf.Cos(a1) * size.X * 0.5f * radii[0] * phase[0, i + 1], bottomY,
+                center.Z + Mathf.Sin(a1) * size.Z * 0.5f * radii[0] * phase[0, i + 1]);
+            Vector3 t0 = new(center.X + Mathf.Cos(a0) * size.X * 0.5f * radii[tiers] * phase[tiers, i], topY,
+                center.Z + Mathf.Sin(a0) * size.Z * 0.5f * radii[tiers] * phase[tiers, i]);
+            Vector3 t1 = new(center.X + Mathf.Cos(a1) * size.X * 0.5f * radii[tiers] * phase[tiers, i + 1], topY,
+                center.Z + Mathf.Sin(a1) * size.Z * 0.5f * radii[tiers] * phase[tiers, i + 1]);
+            Tri(bottomCenter, b1, b0, color.Darkened(0.18f), Vector3.Down);
+            Tri(topCenter, t0, t1, color.Lightened(0.08f), Vector3.Up);
+        }
+    }
+
+    public ArrayMesh BuildMesh(string resourceName = "MeshBatch")
+    {
+        ArrayMesh mesh = _st.Commit();
+        mesh.ResourceName = resourceName;
+        return mesh;
     }
 
     public MeshInstance3D Commit(Node parent, string name, Material material, bool castShadow = true, bool receiveShadow = true)
     {
-        ArrayMesh mesh = _st.Commit();
+        ArrayMesh mesh = BuildMesh(name);
         var mi = new MeshInstance3D
         {
             Name = name,

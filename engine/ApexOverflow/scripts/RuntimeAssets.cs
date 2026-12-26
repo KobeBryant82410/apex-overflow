@@ -64,6 +64,8 @@ public static class RuntimeAssets
                     return null;
                 }
                 template.Name = System.IO.Path.GetFileNameWithoutExtension(resPath);
+                if (resPath.Contains("/rocks/", StringComparison.OrdinalIgnoreCase))
+                    ConfigureRockBackfacePolicy(template);
                 Templates[resPath] = template;
                 GD.Print($"[RuntimeAssets] 载入 {resPath} {CountTriangles(template):N0} 面 / {(Time.GetTicksMsec() - t0)}ms");
             }
@@ -89,6 +91,25 @@ public static class RuntimeAssets
             mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
         }
         foreach (Node child in root.GetChildren()) ConfigureShadows(child);
+    }
+
+    private static void ConfigureRockBackfacePolicy(Node root)
+    {
+        if (root is MeshInstance3D { Mesh: not null } mi)
+        {
+            mi.SetMeta("apex_rock_shell", true);
+            for (int surface = 0; surface < mi.Mesh.GetSurfaceCount(); surface++)
+            {
+                if (mi.GetActiveMaterial(surface) is not BaseMaterial3D source) continue;
+                if (source.CullMode == BaseMaterial3D.CullModeEnum.Disabled) continue;
+                if (source.Duplicate() is BaseMaterial3D safe)
+                {
+                    safe.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                    mi.SetSurfaceOverrideMaterial(surface, safe);
+                }
+            }
+        }
+        foreach (Node child in root.GetChildren()) ConfigureRockBackfacePolicy(child);
     }
 
     public static Aabb ComputeAabb(Node3D root)

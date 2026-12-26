@@ -307,9 +307,9 @@ public sealed partial class LobbyTagsStrip : Control
     {
         if (_tags.Length == 0) return;
         Font font = LobbyFonts.CjkRegular;
-        const int fontSize = 13;
-        const float h = 26f;
-        const float gap = 8f;
+        const int fontSize = 11;
+        const float h = 22f;
+        const float gap = 7f;
         const float rowGap = 6f;
         float x = 0f, y = 0f;
         float baseline = font.GetAscent(fontSize);
@@ -603,59 +603,59 @@ public sealed partial class LobbyTrackCardPaint : Control
         }
 
         // 序号与类别。
-        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 16f, 14f, 18,
+        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 16f, 13f, 15,
             _selected ? cyan : LobbyPalette.Muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, CategoryTag(def), 16f, 16f, 13,
+        LobbyDraw.Text(this, LobbyFonts.Caps, CategoryTag(def), 16f, 15f, 10,
             _selected ? LobbyPalette.A(text, 0.78f) : LobbyPalette.MutedDim, w - 32f, HorizontalAlignment.Right);
 
         // 中文赛道名 + 英文副名（过长自动缩一号，保持单行）。
         string name = def.ShortName;
-        int nameSize = 19;
-        while (nameSize > 15 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, name, nameSize) > w - 32f) nameSize--;
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 16f, 38f, nameSize, text);
-        string en = LobbyDraw.Fit(LobbyFonts.BarlowSemi, def.En.ToUpperInvariant(), 13, w - 32f);
-        LobbyDraw.Text(this, LobbyFonts.Caps, en, 16f, 66f, 13, LobbyPalette.A(muted, 0.86f));
+        int nameSize = 18;
+        while (nameSize > 14 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, name, nameSize) > w - 28f) nameSize--;
+        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 16f, 33f, nameSize, text);
+        string en = LobbyDraw.Fit(LobbyFonts.BarlowSemi, def.En.ToUpperInvariant(), 10, w - 28f);
+        LobbyDraw.Text(this, LobbyFonts.Caps, en, 16f, 57f, 10, LobbyPalette.A(muted, 0.86f));
 
-        DrawLine(new Vector2(16f, 88f), new Vector2(w - 16f, 88f), LobbyPalette.A(text, 0.085f), 1f);
+        DrawLine(new Vector2(16f, 76f), new Vector2(w - 16f, 76f), LobbyPalette.A(text, 0.085f), 1f);
 
         // 里程。
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "里程", 16f, 96f, 13, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "DIST", 51f, 97f, 13, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.Numeric, def.LengthText.ToUpperInvariant(), 16f, 94f, 16, text,
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "里程", 16f, 84f, 10, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "DIST", 46f, 85f, 10, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.Numeric, def.LengthText.ToUpperInvariant(), 16f, 82f, 13, text,
             w - 32f, HorizontalAlignment.Right);
 
         // 预计用时。
         int minutes = Mathf.Max(1, Mathf.RoundToInt(def.TargetTimeSeconds / 60f));
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "用时", 16f, 116f, 13, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "TIME", 51f, 117f, 13, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.CjkMedium, $"约 {minutes} 分钟", 16f, 114f, 14, text,
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "用时", 16f, 104f, 10, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "TIME", 46f, 105f, 10, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, $"约 {minutes} 分钟", 16f, 102f, 12, text,
             w - 32f, HorizontalAlignment.Right);
 
         // 难度点（熔岩橙只用于难度等级与警示）。
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "难度", 16f, 136f, 13, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "LEVEL", 51f, 137f, 13, LobbyPalette.MutedDim);
-        const float dot = 7f;
-        const float gap = 4.5f;
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "难度", 16f, 124f, 10, muted);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "LEVEL", 46f, 125f, 10, LobbyPalette.MutedDim);
+        const float dot = 6f;
+        const float gap = 4f;
         float dotsW = 5f * dot + 4f * gap;
         float dx = w - 16f - dotsW;
-        float dy = 140.5f;
+        float dy = 127f;
         for (int i = 0; i < 5; i++)
         {
             Vector2 c = new(dx + i * (dot + gap) + dot * 0.5f, dy + dot * 0.5f);
             if (i < def.Difficulty) DrawCircle(c, dot * 0.5f, LobbyPalette.Orange);
-            else DrawArc(c, dot * 0.5f - 0.6f, 0f, MathF.Tau, 18, LobbyPalette.A(text, 0.24f), 1.3f, true);
+            else DrawArc(c, dot * 0.5f - 0.55f, 0f, MathF.Tau, 18, LobbyPalette.A(text, 0.24f), 1.15f, true);
         }
 
         // 个人最佳记录（用户明确要求首页记录）。
-        DrawLine(new Vector2(16f, 154f), new Vector2(w - 16f, 154f), LobbyPalette.A(text, 0.055f), 1f);
+        DrawLine(new Vector2(16f, 145f), new Vector2(w - 16f, 145f), LobbyPalette.A(text, 0.055f), 1f);
         bool hasRecord = _best != "--:--.-" && _best != "尚无记录" && !string.IsNullOrEmpty(_best);
-        LobbyDraw.Text(this, LobbyFonts.Caps, _bestCaption, 16f, 160f, 13, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.NumericCaps, _best, 50f, 157f, 15,
-            hasRecord ? text : LobbyPalette.A(muted, 0.72f), w - 66f, HorizontalAlignment.Right);
+        LobbyDraw.Text(this, LobbyFonts.Caps, _bestCaption, 16f, 151f, 10, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, _best, 48f, 148f, 13,
+            hasRecord ? text : LobbyPalette.A(muted, 0.72f), w - 64f, HorizontalAlignment.Right);
     }
 }
 
-/// <summary>车库 4 辆车列表的一行：纯文字 + 极淡分隔线，仅选中项有青色描边/底色。</summary>
+/// <summary>车库车辆列表的一行：纯文字 + 极淡分隔线，仅选中项有青色描边/底色。</summary>
 public sealed partial class LobbyVehicleRowPaint : Control
 {
     private int _index;
@@ -678,14 +678,14 @@ public sealed partial class LobbyVehicleRowPaint : Control
         Color muted = LobbyPalette.Muted;
         Color cyan = LobbyPalette.Cyan;
 
-        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 15f, 15,
+        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 12f, 12,
             _selected ? cyan : LobbyPalette.A(muted, 0.72f));
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, def.ShortName, 43f, 9f, 17, _selected ? Colors.White : text);
+        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, def.ShortName, 38f, 6f, 14, _selected ? Colors.White : text);
         string sub = def.ClassName;
-        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 13, Size.X - 43f - 86f);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 43f, 32f, 13, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
-        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 76f, 19f, 15,
-            _selected ? LobbyPalette.A(text, 0.92f) : LobbyPalette.A(muted, 0.78f), 62f, HorizontalAlignment.Right);
+        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 10, Size.X - 38f - 82f);
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 38f, 23f, 10, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 74f, 14f, 11,
+            _selected ? LobbyPalette.A(text, 0.92f) : LobbyPalette.A(muted, 0.78f), 60f, HorizontalAlignment.Right);
 
         if (_selected)
         {
@@ -725,10 +725,10 @@ public sealed partial class LobbySpecList : Control
         for (int i = 0; i < rows.Length; i++)
         {
             float cy = i * rowH + rowH * 0.5f;
-            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, rows[i].label, 0f, cy, 13, LobbyPalette.Muted);
+            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, rows[i].label, 0f, cy, 10, LobbyPalette.Muted);
             string value = rows[i].value;
-            value = LobbyDraw.Fit(LobbyFonts.CjkMedium, value, 14, Size.X - 112f);
-            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, value, Size.X - 220f, cy, 14, LobbyPalette.Text, 220f, HorizontalAlignment.Right);
+            value = LobbyDraw.Fit(LobbyFonts.CjkMedium, value, 11, Size.X - 112f);
+            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, value, Size.X - 220f, cy, 11, LobbyPalette.Text, 220f, HorizontalAlignment.Right);
         }
     }
 }
@@ -849,11 +849,11 @@ public sealed partial class LobbyCtaText : Control
         float h = Size.Y;
         if (w < 20f || h < 10f) return;
         Color ink = new("#031C20");
-        LobbyDraw.TextCenteredV(this, LobbyFonts.CjkHeavy, "开始比赛", 24f, h * 0.5f - 0.5f, 21, ink);
-        LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, "START RACE", 122f, h * 0.5f + 1f, 14, LobbyPalette.A(ink, 0.72f));
-        LobbyDraw.TextCenteredV(this, LobbyFonts.BarlowBold, "→", w - 44f, h * 0.5f - 1f, 25, ink, 28f, HorizontalAlignment.Right);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.CjkHeavy, "开始比赛", 24f, h * 0.5f - 0.5f, 19, ink);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, "START RACE", 114f, h * 0.5f + 1f, 12, LobbyPalette.A(ink, 0.72f));
+        LobbyDraw.TextCenteredV(this, LobbyFonts.BarlowBold, "→", w - 40f, h * 0.5f - 1f, 22, ink, 26f, HorizontalAlignment.Right);
         var chip = LobbyDraw.Rounded(LobbyPalette.A(ink, 0.14f), LobbyPalette.A(ink, 0.0f), 0f, 6);
-        DrawStyleBox(chip, new Rect2(w - 116f, h * 0.5f - 13f, 62f, 26f));
-        LobbyDraw.TextCenteredV(this, LobbyFonts.NumericCaps, "ENTER", w - 116f, h * 0.5f + 0.5f, 13, ink, 62f, HorizontalAlignment.Center);
+        DrawStyleBox(chip, new Rect2(w - 110f, h * 0.5f - 12f, 58f, 24f));
+        LobbyDraw.TextCenteredV(this, LobbyFonts.NumericCaps, "ENTER", w - 110f, h * 0.5f + 0.5f, 11, ink, 58f, HorizontalAlignment.Center);
     }
 }

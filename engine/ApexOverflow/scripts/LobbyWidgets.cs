@@ -148,7 +148,7 @@ public sealed partial class LobbyCarGlyph : Control
                 wheelRadius = MathF.Min(h * 0.17f, w * 0.075f);
                 rim = new Color(0.84f, 0.87f, 0.92f);
                 break;
-            case "dune-t4":
+            case "camaro-ls":
                 body = new[]
                 {
                     P(0.03f, 0.55f), P(0.06f, 0.43f), P(0.29f, 0.38f), P(0.34f, 0.21f),
@@ -207,7 +207,7 @@ public sealed partial class LobbyCarGlyph : Control
         DrawLine(P(0.46f, 0.32f), P(0.64f, 0.30f), Alpha(Colors.White, 0.28f), 1f, true);
 
         float stripeWidth = MathF.Max(1.4f, w * 0.017f);
-        if (_vehicle.Id == "dune-t4")
+        if (_vehicle.Id == "camaro-ls")
         {
             DrawLine(P(0.08f, 0.45f), P(0.29f, 0.40f), accent, stripeWidth, true);
             DrawLine(P(0.35f, 0.55f), P(0.66f, 0.53f), accent, stripeWidth, true);
@@ -241,7 +241,7 @@ public sealed partial class LobbyCarGlyph : Control
         DrawColoredPolygon(headlight, new Color("#fff3c4"));
         DrawColoredPolygon(taillight, new Color("#ff4444"));
 
-        if (_vehicle.Id != "dune-t4")
+        if (_vehicle.Id != "camaro-ls")
         {
             DrawLine(P(0.55f, 0.60f), P(0.67f, 0.58f), Alpha(Colors.Black, 0.56f), MathF.Max(1f, w * 0.012f), true);
             DrawLine(P(0.35f, 0.61f), P(0.46f, 0.60f), Alpha(Colors.Black, 0.42f), 1f, true);
@@ -299,8 +299,8 @@ public sealed partial class LobbyStatBars : Control
         string[] caps = { "SPEED", "ACCEL", "HANDLING", "OFFROAD", "DRIFT" };
         float[] values = { _vehicle.SpeedRating, _vehicle.AccelRating, _vehicle.HandlingRating, _vehicle.OffroadRating, _vehicle.DriftRating };
         float rowH = Size.Y / names.Length;
-        float barX = 116f;
-        float valueW = 40f;
+        float barX = 102f;
+        float valueW = 34f;
         float barW = MathF.Max(60f, Size.X - barX - valueW - 10f);
         Color track = LobbyPalette.A(LobbyPalette.Text, 0.11f);
         Color white = new(0.918f, 0.949f, 1.0f, 0.92f);
@@ -308,9 +308,9 @@ public sealed partial class LobbyStatBars : Control
         for (int i = 0; i < names.Length; i++)
         {
             float cy = i * rowH + rowH * 0.5f;
-            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkRegular, names[i], 0f, cy, 14, LobbyPalette.A(LobbyPalette.Muted, 0.96f));
-            float labelW = LobbyDraw.Measure(LobbyFonts.CjkRegular, names[i], 14);
-            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, caps[i], labelW + 7f, cy + 0.4f, 13, LobbyPalette.A(LobbyPalette.MutedDim, 0.86f));
+            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkRegular, names[i], 0f, cy, 12, LobbyPalette.A(LobbyPalette.Muted, 0.96f));
+            float labelW = LobbyDraw.Measure(LobbyFonts.CjkRegular, names[i], 12);
+            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, caps[i], labelW + 6f, cy + 0.4f, 10, LobbyPalette.A(LobbyPalette.MutedDim, 0.86f));
 
             float y = cy - 2f;
             var rail = new Rect2(barX, y, barW, 4f);
@@ -333,7 +333,7 @@ public sealed partial class LobbyStatBars : Control
                 DrawCircle(new Vector2(x1, y + 2f), 3.1f, LobbyPalette.Bg);
                 DrawCircle(new Vector2(x1, y + 2f), 2.1f, right);
             }
-            LobbyDraw.TextCenteredV(this, LobbyFonts.Numeric, $"{v:0.0}", Size.X - valueW, cy, 16, LobbyPalette.Text,
+            LobbyDraw.TextCenteredV(this, LobbyFonts.Numeric, $"{v:0.0}", Size.X - valueW, cy, 13, LobbyPalette.Text,
                 valueW, HorizontalAlignment.Right);
         }
     }

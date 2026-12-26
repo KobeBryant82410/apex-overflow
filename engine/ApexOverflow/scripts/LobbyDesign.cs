@@ -6,7 +6,7 @@ namespace ApexOverflowNative;
 
 /// <summary>
 /// 赛事转播级主菜单：深空墨蓝摄影棚、中央实时车辆、左右单层毛玻璃、
-/// 六张等高赛道卡、四车车库与真实个人最佳记录。
+/// 六张等高赛道卡、五车车库与真实个人最佳记录。
 /// </summary>
 public sealed partial class GameRoot
 {
@@ -265,112 +265,108 @@ void fragment() {
         _lobbyUi.AddChild(_dGrade);
         _dGrade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
-        // 顶部品牌：克制、清晰，不与其他元素争夺焦点。
-        LobbyText(_lobbyUi, "APEX OVERFLOW", new Vector2(30f, 10f), new Vector2(360f, 46f),
-            LobbyFonts.BarlowBold, 39, LobbyPalette.Text);
-        LobbyText(_lobbyUi, "RACING EXPERIENCE  /  GODOT 4.8", new Vector2(32f, 54f), new Vector2(360f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
-        LobbyRule(_lobbyUi, new Vector2(32f, 76f), new Vector2(24f, 2f), 0.28f);
-
-        // 顶部个人最佳记录条。
-        const float pbX = 466f, pbY = 14f, pbW = 668f, pbH = 68f;
-        _dPbGlass = AddLobbyGlass(_lobbyUi, "PersonalBestGlass", new Vector2(pbX, pbY), new Vector2(pbW, pbH), 16f,
+        // 顶部统一停靠栏：品牌、个人最佳与入口按钮共享一条基线。
+        _dPbGlass = AddLobbyGlass(_lobbyUi, "TopDockGlass", new Vector2(20f, 12f), new Vector2(1560f, 62f), 14f,
             new Color(0.032f, 0.052f, 0.090f, 0.15f), 0.34f, 4.6f);
-        LobbyRule(_dPbGlass, new Vector2(0f, 16f), new Vector2(2f, pbH - 32f), 0.20f);
-        LobbyText(_dPbGlass, "个人最佳  /  PERSONAL BEST", new Vector2(20f, 9f), new Vector2(330f, 20f),
-            LobbyFonts.Caps, 13, LobbyPalette.Muted);
-        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(350f, 10f), new Vector2(pbW - 370f, 18f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.Muted, HorizontalAlignment.Right);
-        _dPbRecord = LobbyText(_dPbGlass, "", new Vector2(20f, 33f), new Vector2(pbW - 40f, 26f),
-            LobbyFonts.CjkMedium, 16, LobbyPalette.Text);
+        LobbyText(_dPbGlass, "APEX OVERFLOW", new Vector2(16f, 5f), new Vector2(310f, 34f),
+            LobbyFonts.BarlowBold, 32, LobbyPalette.Text);
+        LobbyText(_dPbGlass, "RACING EXPERIENCE  /  GODOT 4.8", new Vector2(18f, 38f), new Vector2(310f, 14f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        LobbyRule(_dPbGlass, new Vector2(340f, 10f), new Vector2(1f, 42f), 0.12f);
+        LobbyText(_dPbGlass, "个人最佳  /  PERSONAL BEST", new Vector2(362f, 8f), new Vector2(300f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.Muted);
+        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(690f, 9f), new Vector2(420f, 15f),
+            LobbyFonts.CjkRegular, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
+        _dPbRecord = LobbyText(_dPbGlass, "", new Vector2(362f, 27f), new Vector2(744f, 24f),
+            LobbyFonts.CjkMedium, 13, LobbyPalette.Text);
 
         var settingsButton = new Button
         {
             Name = "SettingsEntryButton",
-            Position = new Vector2(1432f, 20f),
-            Size = new Vector2(140f, 40f),
+            Position = new Vector2(1428f, 24f),
+            Size = new Vector2(136f, 38f),
             Text = "设置  ·  O",
         };
-        StyleQuietLobbyButton(settingsButton, 14);
+        StyleQuietLobbyButton(settingsButton, 12);
         settingsButton.Pressed += () => OpenSettings(false);
         _lobbyUi.AddChild(settingsButton);
 
-        // 左侧：赛道简报（单层毛玻璃，不再叠内层面板）。
-        _dTrackGlass = AddLobbyGlass(_lobbyUi, "TrackBriefingGlass", new Vector2(28f, 92f), new Vector2(382f, 564f), 16f);
-        LobbyText(_dTrackGlass, "赛道信息", new Vector2(18f, 12f), new Vector2(96f, 20f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
-        LobbyText(_dTrackGlass, "CIRCUIT BRIEFING", new Vector2(112f, 14f), new Vector2(252f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim, HorizontalAlignment.Right);
-        LobbyRule(_dTrackGlass, new Vector2(18f, 35f), new Vector2(346f, 1f), 0.09f);
+        // 左侧：赛道简报（紧凑信息层级，小字号、宽留白）。
+        _dTrackGlass = AddLobbyGlass(_lobbyUi, "TrackBriefingGlass", new Vector2(24f, 88f), new Vector2(366f, 552f), 16f);
+        LobbyText(_dTrackGlass, "赛道信息", new Vector2(16f, 12f), new Vector2(90f, 18f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
+        LobbyText(_dTrackGlass, "CIRCUIT BRIEFING", new Vector2(106f, 14f), new Vector2(244f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
+        LobbyRule(_dTrackGlass, new Vector2(16f, 34f), new Vector2(334f, 1f), 0.09f);
 
-        _dTrackMode = LobbyText(_dTrackGlass, "", new Vector2(18f, 43f), new Vector2(346f, 20f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Cyan);
-        _dTrackName = LobbyText(_dTrackGlass, "", new Vector2(18f, 62f), new Vector2(346f, 44f),
-            LobbyFonts.CjkHeavy, 30, LobbyPalette.Text);
-        _dTrackEn = LobbyText(_dTrackGlass, "", new Vector2(18f, 105f), new Vector2(346f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.Muted);
-        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(18f, 125f), new Vector2(346f, 56f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.Muted, HorizontalAlignment.Left,
+        _dTrackMode = LobbyText(_dTrackGlass, "", new Vector2(16f, 40f), new Vector2(334f, 17f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Cyan);
+        _dTrackName = LobbyText(_dTrackGlass, "", new Vector2(16f, 57f), new Vector2(334f, 38f),
+            LobbyFonts.CjkHeavy, 25, LobbyPalette.Text);
+        _dTrackEn = LobbyText(_dTrackGlass, "", new Vector2(16f, 96f), new Vector2(334f, 15f),
+            LobbyFonts.Caps, 10, LobbyPalette.Muted);
+        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(16f, 112f), new Vector2(334f, 51f),
+            LobbyFonts.CjkRegular, 11, LobbyPalette.Muted, HorizontalAlignment.Left,
             TextServer.AutowrapMode.Arbitrary, 2);
 
-        LobbyText(_dTrackGlass, "里程  DISTANCE", new Vector2(18f, 186f), new Vector2(112f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
-        LobbyText(_dTrackGlass, "预计用时  TIME", new Vector2(142f, 186f), new Vector2(112f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
-        LobbyText(_dTrackGlass, "难度  LEVEL", new Vector2(264f, 186f), new Vector2(100f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
-        LobbyRule(_dTrackGlass, new Vector2(132f, 192f), new Vector2(1f, 48f), 0.075f);
-        LobbyRule(_dTrackGlass, new Vector2(254f, 192f), new Vector2(1f, 48f), 0.075f);
-        _dTrackLength = LobbyText(_dTrackGlass, "", new Vector2(18f, 207f), new Vector2(116f, 30f),
-            LobbyFonts.Numeric, 24, LobbyPalette.Text);
-        _dTrackDuration = LobbyText(_dTrackGlass, "", new Vector2(142f, 210f), new Vector2(118f, 28f),
-            LobbyFonts.CjkHeavy, 19, LobbyPalette.Text);
+        LobbyText(_dTrackGlass, "里程  DISTANCE", new Vector2(16f, 176f), new Vector2(104f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        LobbyText(_dTrackGlass, "预计用时  TIME", new Vector2(128f, 176f), new Vector2(108f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        LobbyText(_dTrackGlass, "难度  LEVEL", new Vector2(248f, 176f), new Vector2(102f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        LobbyRule(_dTrackGlass, new Vector2(120f, 183f), new Vector2(1f, 42f), 0.075f);
+        LobbyRule(_dTrackGlass, new Vector2(240f, 183f), new Vector2(1f, 42f), 0.075f);
+        _dTrackLength = LobbyText(_dTrackGlass, "", new Vector2(16f, 197f), new Vector2(104f, 26f),
+            LobbyFonts.Numeric, 22, LobbyPalette.Text);
+        _dTrackDuration = LobbyText(_dTrackGlass, "", new Vector2(128f, 200f), new Vector2(108f, 24f),
+            LobbyFonts.CjkHeavy, 17, LobbyPalette.Text);
         _dDifficultyDots = new LobbyDifficultyDots
         {
-            Position = new Vector2(263f, 218f),
-            Size = new Vector2(58f, 8f),
+            Position = new Vector2(249f, 207f),
+            Size = new Vector2(52f, 7f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dDifficultyDots);
-        _dDifficultyText = LobbyText(_dTrackGlass, "", new Vector2(322f, 210f), new Vector2(42f, 24f),
-            LobbyFonts.Numeric, 16, LobbyPalette.Text, HorizontalAlignment.Right);
-        LobbyRule(_dTrackGlass, new Vector2(18f, 252f), new Vector2(346f, 1f), 0.075f);
+        _dDifficultyText = LobbyText(_dTrackGlass, "", new Vector2(308f, 199f), new Vector2(42f, 22f),
+            LobbyFonts.Numeric, 14, LobbyPalette.Text, HorizontalAlignment.Right);
+        LobbyRule(_dTrackGlass, new Vector2(16f, 234f), new Vector2(334f, 1f), 0.075f);
 
-        LobbyText(_dTrackGlass, "赛段特征  /  CHARACTER", new Vector2(18f, 260f), new Vector2(300f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
+        LobbyText(_dTrackGlass, "赛段特征  /  CHARACTER", new Vector2(16f, 241f), new Vector2(292f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         _dTags = new LobbyTagsStrip
         {
-            Position = new Vector2(18f, 282f),
-            Size = new Vector2(346f, 60f),
+            Position = new Vector2(16f, 258f),
+            Size = new Vector2(334f, 50f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dTags);
-        LobbyRule(_dTrackGlass, new Vector2(18f, 350f), new Vector2(346f, 1f), 0.075f);
+        LobbyRule(_dTrackGlass, new Vector2(16f, 314f), new Vector2(334f, 1f), 0.075f);
 
-        LobbyText(_dTrackGlass, "路线轮廓", new Vector2(18f, 358f), new Vector2(68f, 20f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
-        LobbyText(_dTrackGlass, "ROUTE PROFILE", new Vector2(84f, 360f), new Vector2(140f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
-        _dRouteMeta = LobbyText(_dTrackGlass, "", new Vector2(216f, 360f), new Vector2(148f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.Muted, HorizontalAlignment.Right);
+        LobbyText(_dTrackGlass, "路线轮廓", new Vector2(16f, 321f), new Vector2(62f, 17f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
+        LobbyText(_dTrackGlass, "ROUTE PROFILE", new Vector2(80f, 323f), new Vector2(130f, 15f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        _dRouteMeta = LobbyText(_dTrackGlass, "", new Vector2(206f, 323f), new Vector2(144f, 15f),
+            LobbyFonts.Caps, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
         _dRoute = new LobbyRouteProfile
         {
-            Position = new Vector2(18f, 382f),
-            Size = new Vector2(346f, 174f),
+            Position = new Vector2(16f, 344f),
+            Size = new Vector2(334f, 192f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dRoute);
 
         // 底部赛道选择标题。
-        LobbyText(_lobbyUi, "选择赛道", new Vector2(28f, 663f), new Vector2(74f, 20f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
-        LobbyText(_lobbyUi, "TRACK SELECT", new Vector2(100f, 665f), new Vector2(160f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
+        LobbyText(_lobbyUi, "选择赛道", new Vector2(24f, 658f), new Vector2(68f, 17f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
+        LobbyText(_lobbyUi, "TRACK SELECT", new Vector2(96f, 660f), new Vector2(150f, 15f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         LobbyText(_lobbyUi, "← / → 切换赛道   ·   R 重掷创意工坊   ·   ENTER 发车",
-            new Vector2(640f, 665f), new Vector2(556f, 18f), LobbyFonts.Caps, 13,
+            new Vector2(600f, 660f), new Vector2(592f, 15f), LobbyFonts.Caps, 10,
             LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
-        const float cardW = 188f, cardH = 178f, cardX0 = 28f, cardY = 694f, cardStep = 196f;
+        const float cardW = 188f, cardH = 184f, cardX0 = 24f, cardY = 686f, cardStep = 196f;
         for (int i = 0; i < GameData.Tracks.Length; i++)
         {
             int index = i;
@@ -408,12 +404,12 @@ void fragment() {
             _dTrackPaints.Add(paint);
         }
 
-        // 右侧：车库（单层毛玻璃）。
-        _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1232f, 90f), new Vector2(340f, 780f), 16f);
-        LobbyText(_dGarageGlass, "选择载具", new Vector2(16f, 14f), new Vector2(90f, 20f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
-        LobbyText(_dGarageGlass, "GARAGE  /  04", new Vector2(156f, 16f), new Vector2(168f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim, HorizontalAlignment.Right);
+        // 右侧：车库（五车完整分区，列表与详情之间保留独立留白）。
+        _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 16f);
+        LobbyText(_dGarageGlass, "选择载具", new Vector2(16f, 12f), new Vector2(90f, 18f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
+        LobbyText(_dGarageGlass, $"GARAGE  /  {GameData.Vehicles.Length:00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
         for (int i = 0; i < GameData.Vehicles.Length; i++)
         {
@@ -421,8 +417,8 @@ void fragment() {
             var button = new Button
             {
                 Name = $"DesignVehicleRow{index + 1}",
-                Position = new Vector2(14f, 42f + i * 56f),
-                Size = new Vector2(312f, 52f),
+                Position = new Vector2(12f, 38f + i * 44f),
+                Size = new Vector2(336f, 41f),
                 Text = "",
                 FocusMode = Control.FocusModeEnum.None,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -432,7 +428,7 @@ void fragment() {
             var paint = new LobbyVehicleRowPaint
             {
                 Position = Vector2.Zero,
-                Size = new Vector2(312f, 52f),
+                Size = new Vector2(336f, 41f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
             button.AddChild(paint);
@@ -440,42 +436,42 @@ void fragment() {
             _dVehiclePaints.Add(paint);
         }
 
-        LobbyRule(_dGarageGlass, new Vector2(18f, 274f), new Vector2(304f, 1f), 0.085f);
-        _dVehicleName = LobbyText(_dGarageGlass, "", new Vector2(18f, 278f), new Vector2(304f, 34f),
-            LobbyFonts.TitleMixed, 28, LobbyPalette.Text);
-        _dVehicleMeta = LobbyText(_dGarageGlass, "", new Vector2(18f, 311f), new Vector2(304f, 18f),
-            LobbyFonts.CjkMedium, 13, LobbyPalette.Cyan);
-        _dVehicleTagline = LobbyText(_dGarageGlass, "", new Vector2(18f, 331f), new Vector2(304f, 18f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.Muted);
+        LobbyRule(_dGarageGlass, new Vector2(16f, 264f), new Vector2(328f, 1f), 0.085f);
+        _dVehicleName = LobbyText(_dGarageGlass, "", new Vector2(16f, 270f), new Vector2(328f, 30f),
+            LobbyFonts.TitleMixed, 21, LobbyPalette.Text);
+        _dVehicleMeta = LobbyText(_dGarageGlass, "", new Vector2(16f, 299f), new Vector2(328f, 16f),
+            LobbyFonts.CjkMedium, 10, LobbyPalette.Cyan);
+        _dVehicleTagline = LobbyText(_dGarageGlass, "", new Vector2(16f, 315f), new Vector2(328f, 16f),
+            LobbyFonts.CjkRegular, 10, LobbyPalette.Muted);
 
         _dStats = new LobbyStatBars
         {
-            Position = new Vector2(18f, 355f),
-            Size = new Vector2(304f, 112f),
+            Position = new Vector2(16f, 338f),
+            Size = new Vector2(328f, 108f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dGarageGlass.AddChild(_dStats);
-        LobbyRule(_dGarageGlass, new Vector2(18f, 477f), new Vector2(304f, 1f), 0.085f);
+        LobbyRule(_dGarageGlass, new Vector2(16f, 455f), new Vector2(328f, 1f), 0.085f);
 
-        LobbyText(_dGarageGlass, "车辆规格  /  SPECIFICATIONS", new Vector2(18f, 484f), new Vector2(304f, 18f),
-            LobbyFonts.Caps, 13, LobbyPalette.MutedDim);
+        LobbyText(_dGarageGlass, "车辆规格  /  SPECIFICATIONS", new Vector2(16f, 461f), new Vector2(328f, 16f),
+            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         _dSpecs = new LobbySpecList
         {
-            Position = new Vector2(18f, 504f),
-            Size = new Vector2(304f, 86f),
+            Position = new Vector2(16f, 478f),
+            Size = new Vector2(328f, 80f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dGarageGlass.AddChild(_dSpecs);
-        LobbyRule(_dGarageGlass, new Vector2(18f, 598f), new Vector2(304f, 1f), 0.085f);
-        _dSource = LobbyText(_dGarageGlass, "", new Vector2(18f, 605f), new Vector2(304f, 38f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.A(LobbyPalette.Muted, 0.90f), HorizontalAlignment.Left,
+        LobbyRule(_dGarageGlass, new Vector2(16f, 568f), new Vector2(328f, 1f), 0.085f);
+        _dSource = LobbyText(_dGarageGlass, "", new Vector2(16f, 575f), new Vector2(328f, 42f),
+            LobbyFonts.CjkRegular, 10, LobbyPalette.A(LobbyPalette.Muted, 0.90f), HorizontalAlignment.Left,
             TextServer.AutowrapMode.Arbitrary, 1);
 
         _dStartBtn = new Button
         {
             Name = "StartRaceButton",
-            Position = new Vector2(14f, 654f),
-            Size = new Vector2(312f, 56f),
+            Position = new Vector2(12f, 646f),
+            Size = new Vector2(336f, 54f),
             Text = "",
             FocusMode = Control.FocusModeEnum.None,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -485,7 +481,7 @@ void fragment() {
         _dStartBtn.AddThemeStyleboxOverride("hover", emptyStyle);
         _dStartBtn.AddThemeStyleboxOverride("pressed", emptyStyle);
         _dStartBtn.AddThemeStyleboxOverride("focus", emptyStyle);
-        _dCta = LobbyCtaFill.Create(new Vector2(312f, 56f));
+        _dCta = LobbyCtaFill.Create(new Vector2(336f, 54f));
         _dStartBtn.AddChild(_dCta);
         _dStartBtn.MouseEntered += () => _dCta.SetHover(true);
         _dStartBtn.MouseExited += () => { _dCta.SetHover(false); _dCta.SetPressed(false); };
@@ -495,13 +491,13 @@ void fragment() {
         _dGarageGlass.AddChild(_dStartBtn);
 
         string hint1 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
-            "←/→ 选赛道  ·  ↑/↓ 选载具  ·  Enter 发车", 13, 300f);
+            "←/→ 选赛道  ·  ↑/↓ 选载具  ·  Enter 发车", 10, 328f);
         string hint2 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
-            "W/S 油门 · A/D 转向 · Space 手刹 · Shift 氮气", 13, 300f);
-        LobbyText(_dGarageGlass, hint1, new Vector2(18f, 720f), new Vector2(304f, 18f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.MutedDim, HorizontalAlignment.Center);
-        LobbyText(_dGarageGlass, hint2, new Vector2(18f, 741f), new Vector2(304f, 18f),
-            LobbyFonts.CjkRegular, 13, LobbyPalette.MutedDim, HorizontalAlignment.Center);
+            "W/S 油门 · A/D 转向 · Space 手刹 · Shift 氮气", 10, 328f);
+        LobbyText(_dGarageGlass, hint1, new Vector2(16f, 714f), new Vector2(328f, 15f),
+            LobbyFonts.CjkRegular, 10, LobbyPalette.MutedDim, HorizontalAlignment.Center);
+        LobbyText(_dGarageGlass, hint2, new Vector2(16f, 732f), new Vector2(328f, 15f),
+            LobbyFonts.CjkRegular, 10, LobbyPalette.MutedDim, HorizontalAlignment.Center);
     }
 
     private void BuildLobbyStage()
@@ -529,9 +525,13 @@ void fragment() {
             AmbientLightSkyContribution = 0.28f,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Agx,
-            TonemapExposure = 1.07f,
+            TonemapExposure = 1.14f,
             TonemapAgxWhite = 4.4f,
-            TonemapAgxContrast = 1.12f,
+            TonemapAgxContrast = 1.20f,
+            AdjustmentEnabled = true,
+            AdjustmentBrightness = 1.03f,
+            AdjustmentContrast = 1.08f,
+            AdjustmentSaturation = 1.18f,
             GlowEnabled = true,
             GlowIntensity = 0.58f,
             GlowNormalized = true,
@@ -549,10 +549,10 @@ void fragment() {
             SsrFadeOut = 5.0f,
             SsrDepthTolerance = 0.16f,
             VolumetricFogEnabled = true,
-            VolumetricFogDensity = 0.0046f,
+            VolumetricFogDensity = 0.0028f,
             VolumetricFogAlbedo = new Color(0.84f, 0.91f, 1.0f),
             VolumetricFogEmission = new Color("#0B1528"),
-            VolumetricFogEmissionEnergy = 0.045f,
+            VolumetricFogEmissionEnergy = 0.026f,
             VolumetricFogAnisotropy = 0.46f,
             VolumetricFogLength = 42f,
             VolumetricFogDetailSpread = 1.25f,
@@ -570,7 +570,7 @@ void fragment() {
             Name = "StudioKey",
             RotationDegrees = new Vector3(-34f, -34f, 0f),
             LightColor = new Color("#FFF4E6"),
-            LightEnergy = 1.45f,
+            LightEnergy = 1.62f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = RenderQuality.LobbyShadowDistance,
             LightVolumetricFogEnergy = 0.22f,
@@ -595,7 +595,7 @@ void fragment() {
             Name = "NeutralFill",
             Position = new Vector3(-3.6f, 2.55f, 3.8f),
             LightColor = new Color("#E3EDFF"),
-            LightEnergy = 1.65f,
+            LightEnergy = 2.15f,
             LightSpecular = 0.04f,
             OmniRange = 13f,
             ShadowEnabled = false,
@@ -619,6 +619,24 @@ void fragment() {
         };
         _lobbyRoot.AddChild(topKey);
         topKey.LookAt(new Vector3(-0.1f, 0.55f, 0.0f), Vector3.Up);
+
+        // 正面柔光只提亮车头与车漆色相，不冲淡深色摄影棚背景。
+        var frontFill = new SpotLight3D
+        {
+            Name = "ShowroomFrontFill",
+            Position = new Vector3(0.45f, 2.35f, 6.2f),
+            LightColor = new Color("#FFF8EE"),
+            LightEnergy = 2.6f,
+            LightSpecular = 0.68f,
+            SpotRange = 13f,
+            SpotAngle = 31f,
+            SpotAngleAttenuation = 1.10f,
+            SpotAttenuation = 1.06f,
+            ShadowEnabled = false,
+            LightVolumetricFogEnergy = 0.0f,
+        };
+        _lobbyRoot.AddChild(frontFill);
+        frontFill.LookAt(new Vector3(0f, 0.72f, 0f), Vector3.Up);
 
         // 深色环氧地坪：高反射 + 清漆层，让车体与灯带形成真实倒影。
         var floorMat = new StandardMaterial3D
@@ -740,14 +758,11 @@ void fragment() {
         };
         _lobbyRoot.AddChild(screenBack);
 
-        _dScreenTitle = AddLobbyLabel3D("ScreenTrackTitle", "", 92, 0.0068f, LobbyPalette.Text,
-            new Vector3(0f, 3.34f, -4.44f), LobbyFonts.CjkHeavy);
-        _dScreenEn = AddLobbyLabel3D("ScreenTrackEn", "", 42, 0.0054f, LobbyPalette.CyanBright,
-            new Vector3(0f, 2.67f, -4.44f), LobbyFonts.CapsWide);
-        _dScreenTagline = AddLobbyLabel3D("ScreenTrackTagline", "", 36, 0.0049f, LobbyPalette.A(LobbyPalette.Text, 0.84f),
-            new Vector3(0f, 2.25f, -4.44f), LobbyFonts.CjkRegular);
-        _dScreenMeta = AddLobbyLabel3D("ScreenTrackMeta", "", 34, 0.0048f, LobbyPalette.A(LobbyPalette.Text, 0.78f),
-            new Vector3(0f, 4.08f, -4.445f), LobbyFonts.Caps);
+        // 中央光幕只保留动态光影，不再叠加低分辨率 3D 文字，彻底消除发虚与重影。
+        _dScreenTitle = null;
+        _dScreenEn = null;
+        _dScreenTagline = null;
+        _dScreenMeta = null;
 
         // 顶部条形柔光灯箱：可见光源 + 体积光，不额外引入杂色。
         var softboxMat = new StandardMaterial3D
@@ -780,14 +795,14 @@ void fragment() {
                 Position = new Vector3(0f, 4.62f, z),
                 RotationDegrees = new Vector3(-90f, 0f, 0f),
                 LightColor = new Color("#E8F1FF"),
-                LightEnergy = i == 1 ? 5.6f : 4.3f,
+                LightEnergy = i == 1 ? 6.0f : 4.7f,
                 LightSpecular = 1.0f,
                 SpotRange = 15f,
                 SpotAngle = 43f,
                 SpotAngleAttenuation = 1.15f,
                 SpotAttenuation = 1.05f,
                 ShadowEnabled = false,
-                LightVolumetricFogEnergy = i == 1 ? 3.25f : 2.5f,
+                LightVolumetricFogEnergy = i == 1 ? 1.9f : 1.45f,
             };
             _lobbyRoot.AddChild(spot);
             _ = width;
@@ -810,40 +825,9 @@ void fragment() {
         _camera.LookAt(new Vector3(0f, 1.06f, 0f), Vector3.Up);
     }
 
-    private Label3D AddLobbyLabel3D(string name, string text, int fontSize, float pixelSize, Color modulate,
-        Vector3 position, Font font)
-    {
-        var label = new Label3D
-        {
-            Name = name,
-            Text = text,
-            Font = font,
-            FontSize = fontSize,
-            PixelSize = pixelSize,
-            Modulate = modulate,
-            OutlineSize = 0,
-            Position = position,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            NoDepthTest = false,
-            Shaded = false,
-        };
-        _lobbyRoot!.AddChild(label);
-        return label;
-    }
-
     private void UpdateLobbyStageScreen(TrackDef def)
     {
-        if (_dScreenTitle == null || _dScreenEn == null || _dScreenMeta == null || _dScreenTagline == null) return;
-        string name = def.Name;
-        _dScreenTitle.Text = name;
-        _dScreenTitle.FontSize = name.Length <= 6 ? 94 : name.Length <= 8 ? 84 : 74;
-        _dScreenEn.Text = def.En.ToUpperInvariant();
-        _dScreenEn.FontSize = def.En.Length <= 22 ? 42 : 34;
-        _dScreenTagline.Text = LobbyDraw.Fit(LobbyFonts.CjkRegular, def.Tagline, 36, 1320f);
-        _dScreenMeta.Text = def.Id == "workshop"
-            ? $"RANDOM CIRCUIT   ·   SEED {def.Seed % 100000:0000}   ·   {def.LengthText.ToUpperInvariant()}"
-            : $"{def.ModeLabel}   ·   {def.Region}   ·   {def.LengthText.ToUpperInvariant()}";
+        _ = def;
     }
 
     private void UpdateLobbyUi()
@@ -856,15 +840,15 @@ void fragment() {
         _dTrackMode.Text = td.Id == "workshop"
             ? $"创意工坊  ·  {GameData.ThemeLabel(td.Theme)}  ·  种子 {td.Seed % 100000:0000}"
             : $"{td.ModeLabel}  ·  {td.Region}  ·  #{trackIndex + 1:00}";
-        int nameSize = 30;
-        while (nameSize > 22 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > 346f) nameSize--;
+        int nameSize = 25;
+        while (nameSize > 19 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > 334f) nameSize--;
         _dTrackName.AddThemeFontSizeOverride("font_size", nameSize);
         _dTrackName.Text = td.Name;
-        _dTrackEn.Text = LobbyDraw.Fit(LobbyFonts.Caps, td.En.ToUpperInvariant(), 13, 346f);
+        _dTrackEn.Text = LobbyDraw.Fit(LobbyFonts.Caps, td.En.ToUpperInvariant(), 10, 334f);
         _dTrackDesc.Text = LobbyTrackDescription(td);
         _dTrackLength.Text = td.LengthText.ToUpperInvariant();
         _dTrackDuration.Text = $"约 {minutes} 分钟";
-        _dDifficultyDots?.SetValue(td.Difficulty, 7f, 4f);
+        _dDifficultyDots?.SetValue(td.Difficulty, 6f, 3.6f);
         if (_dDifficultyText != null) _dDifficultyText.Text = $"{Mathf.Clamp(td.Difficulty, 0, 5)} / 5";
         _dTags?.SetTags(td.Tags);
         _dRoute?.SetRoute(td);
@@ -874,7 +858,7 @@ void fragment() {
 
         TrackRecord? activeRec = PlayerProfile.GetRecord(td);
         bool hasActive = activeRec != null && activeRec.CompletedRuns > 0;
-        _dPbRecord.Text = LobbyDraw.Fit(LobbyFonts.CjkMedium, LobbyRecordLine(td), 16, 628f);
+        _dPbRecord.Text = LobbyDraw.Fit(LobbyFonts.CjkMedium, LobbyRecordLine(td), 13, 726f);
         _dPbRecord.AddThemeColorOverride("font_color", hasActive ? LobbyPalette.Text : LobbyPalette.Muted);
         if (_dPbSummary != null)
             _dPbSummary.Text = $"自动存档  ·  已完成 {PlayerProfile.CompletedTrackCount}/{GameData.Tracks.Length} 项个人记录";
@@ -884,9 +868,9 @@ void fragment() {
             TrackDef def = GameData.Tracks[i];
             bool selected = def.Id == td.Id;
             var button = _dTrackButtons[i];
-            float baseX = 28f + i * 196f;
-            button.Position = new Vector2(baseX, 694f - (selected ? 4f : 0f));
-            button.Scale = selected ? new Vector2(1.025f, 1.035f) : Vector2.One;
+            float baseX = 24f + i * 196f;
+            button.Position = new Vector2(baseX, 686f - (selected ? 4f : 0f));
+            button.Scale = selected ? new Vector2(1.02f, 1.028f) : Vector2.One;
             button.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.55f);
             ApplyDesignTrackButtonStyle(button, selected);
             (string best, string caption) = LobbyCardRecord(def);
@@ -895,11 +879,11 @@ void fragment() {
 
         VehicleDef vd = _selectedVehicle;
         if (_dVehicleName != null)
-            _dVehicleName.Text = LobbyDraw.Fit(LobbyFonts.TitleMixed, vd.Name, 28, 304f);
+            _dVehicleName.Text = LobbyDraw.Fit(LobbyFonts.TitleMixed, vd.Name, 21, 328f);
         if (_dVehicleMeta != null)
-            _dVehicleMeta.Text = LobbyDraw.Fit(LobbyFonts.CjkMedium, $"{vd.ClassName}  ·  {vd.Drive}", 13, 304f);
+            _dVehicleMeta.Text = LobbyDraw.Fit(LobbyFonts.CjkMedium, $"{vd.ClassName}  ·  {vd.Drive}", 10, 328f);
         if (_dVehicleTagline != null)
-            _dVehicleTagline.Text = LobbyDraw.Fit(LobbyFonts.CjkRegular, vd.Tagline, 13, 304f);
+            _dVehicleTagline.Text = LobbyDraw.Fit(LobbyFonts.CjkRegular, vd.Tagline, 10, 328f);
         if (_dSource != null) _dSource.Text = SourceSummary(vd);
         _dStats?.SetVehicle(vd, LobbyPalette.Cyan, LobbyPalette.Cyan);
         _dSpecs?.SetVehicle(vd);

@@ -78,6 +78,20 @@ public sealed partial class RaceWorld
         GD.Print($"[RaceWorld] midground high-poly {MidgroundSummary}");
     }
 
+    private void BuildFarShell()
+    {
+        if (Def.Theme != TrackTheme.City || Def.IsEndless)
+        {
+            FarShellStats stats = FarShellKit.Build(this, Route, Def, StyleAt, MinRouteDistXZ);
+            GD.Print($"[RaceWorld] far shell closed {stats.Summary}");
+        }
+        if (Def.IsEndless && Array.Exists(Route.ZoneThemes, theme => theme == TrackTheme.City))
+        {
+            CityShellStats city = CityShellKit.Build(this, Route, Def, MinRouteDistXZ);
+            GD.Print($"[RaceWorld] cloud bay shell closed {city.Summary}");
+        }
+    }
+
     private void BuildMidgroundTheme(Node3D root, TrackTheme theme, float s0, float s1, int zone)
     {
         if (s1 - s0 < 80f) return;
@@ -405,6 +419,13 @@ public sealed partial class RaceWorld
                 Name = $"Mid_{theme}_{asset.Path.GetHashCode():x8}_{kv.Key.GetHashCode():x8}",
                 Position = center,
             };
+            float appliedVisibility = SceneLayerPolicy.MidgroundVisibility(asset.Visibility);
+            node.SetMeta("apex_stream_chunk", true);
+            node.SetMeta("apex_stream_center", center);
+            node.SetMeta("apex_layer", "mid");
+            node.SetMeta("apex_preload_ahead", Mathf.Max(SceneLayerPolicy.PreloadAhead, appliedVisibility + SceneLayerPolicy.PrewarmMargin));
+            node.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
+            node.SetMeta("apex_preload_radius", Mathf.Max(SceneLayerPolicy.SpatialKeepRadius, appliedVisibility + 120f));
             root.AddChild(node);
             themeChunks++;
 
@@ -440,6 +461,7 @@ public sealed partial class RaceWorld
                         Mesh = part.Mesh,
                         InstanceCount = vp.Count,
                     };
+                    Aabb worldBounds = default;
                     for (int i = 0; i < vp.Count; i++)
                     {
                         var p = vp[i];
@@ -447,6 +469,8 @@ public sealed partial class RaceWorld
                         var world = new Transform3D(worldBasis, p.Position) * fit * part.Local;
                         // MultiMeshInstance 节点位于块中心，使用其局部坐标可使可见范围与视锥裁剪围绕本段生效。
                         mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
+                        Aabb instanceBounds = world * part.Mesh.GetAabb();
+                        worldBounds = i == 0 ? instanceBounds : worldBounds.Merge(instanceBounds);
                     }
                     var partNode = new MultiMeshInstance3D
                     {
@@ -454,11 +478,12 @@ public sealed partial class RaceWorld
                         Multimesh = mm,
                         MaterialOverride = part.Override,
                         CastShadow = asset.CastShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-                        VisibilityRangeEnd = asset.Visibility,
-                        VisibilityRangeEndMargin = Mathf.Min(140f, asset.Visibility * 0.15f),
+                        VisibilityRangeEnd = appliedVisibility,
+                        VisibilityRangeEndMargin = SceneLayerPolicy.MidgroundFade(appliedVisibility),
                         VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
                         ExtraCullMargin = 64f,
                     };
+                    partNode.SetMeta("apex_world_aabb", worldBounds);
                     node.AddChild(partNode);
                     long tris = (long)part.Triangles * vp.Count;
                     themeTriangles += tris;

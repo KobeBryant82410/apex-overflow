@@ -205,7 +205,7 @@ public static class CheckpointGateKit
     private static readonly Lazy<StandardMaterial3D> SoftMaterial = new(() => MeshBatch.VertexColorMaterial(0.92f, 0.0f));
 
     /// <summary>
-    /// 按现有赛程节奏生成全部门架（经典四图 8 座，无尽 14 章门），返回门架节点列表。
+    /// 按现有赛程节奏生成全部门架（经典四图 8 座，无尽九章 9 座门），返回门架节点列表。
     /// </summary>
     public static List<CheckpointGate> BuildAll(
         Node3D parent,
@@ -232,8 +232,7 @@ public static class CheckpointGateKit
                 if (g == 0) title = "START · 无尽地平线";
                 else
                 {
-                    var theme = route.ZoneThemes[g];
-                    title = $"章节 {g + 1:00} · {GameData.ThemeLabel(theme)}";
+                    title = $"章节 {g + 1:00} · {CloudBayDistricts.Get(g).Name}";
                 }
             }
             else if (g == 0) title = $"START · {def.ShortName}";
@@ -2000,7 +1999,7 @@ public static class CheckpointGateKit
             Vector3 buttB0 = new(x + side * 0.88f, 4.74f, 0f);
             Vector3 buttB1 = new(x + side * 0.51f, 6.55f, 0f);
             AddBeam(b.Metal, buttB0, buttB1, Vector3.Back, 0.32f, 0.54f, metalDark, 0.27f);
-            // 斜撑前后沿霓虹刃线。
+            // 斜撑前后的暖色/冷白示廓灯带。
             for (int face = -1; face <= 1; face += 2)
             {
                 float zf = face * 0.35f;
