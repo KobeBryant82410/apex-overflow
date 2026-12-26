@@ -2547,28 +2547,31 @@ public sealed partial class GameRoot : Node3D
 
     private void SaveScreenshotAndQuit()
     {
-        try
+        if (!string.IsNullOrEmpty(_screenshotPath))
         {
-            string? dir = System.IO.Path.GetDirectoryName(_screenshotPath);
-            if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
-            var img = GetViewport().GetTexture().GetImage();
-            Error err = img.SavePng(_screenshotPath);
-            double avgMs = _captureStartUsec > 0 && _frameCounter > _captureStartFrame
-                ? (Time.GetTicksUsec() - _captureStartUsec) / 1000.0 / (_frameCounter - _captureStartFrame)
-                : 0.0;
-            double totalAvgMs = _totalCaptureStartUsec > 0 && _frameCounter > _totalCaptureStartFrame
-                ? (Time.GetTicksUsec() - _totalCaptureStartUsec) / 1000.0 / (_frameCounter - _totalCaptureStartFrame)
-                : avgMs;
-            long primitives = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
-            long drawCalls = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
-            long objects = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame);
-            GD.Print($"[ApexNative] screenshot frame={_frameCounter} err={err} path={_screenshotPath} size={img.GetWidth()}x{img.GetHeight()} " +
-                     $"avgFrameMs={avgMs:0.0} totalAvgFrameMs={totalAvgMs:0.0} steadyStart={_captureStartFrame} " +
-                     $"primitives={primitives} drawCalls={drawCalls} objects={objects}");
-        }
-        catch (Exception ex)
-        {
-            GD.PrintErr($"[ApexNative] screenshot failed: {ex.Message}");
+            try
+            {
+                string? dir = System.IO.Path.GetDirectoryName(_screenshotPath);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var img = GetViewport().GetTexture().GetImage();
+                Error err = img.SavePng(_screenshotPath);
+                double avgMs = _captureStartUsec > 0 && _frameCounter > _captureStartFrame
+                    ? (Time.GetTicksUsec() - _captureStartUsec) / 1000.0 / (_frameCounter - _captureStartFrame)
+                    : 0.0;
+                double totalAvgMs = _totalCaptureStartUsec > 0 && _frameCounter > _totalCaptureStartFrame
+                    ? (Time.GetTicksUsec() - _totalCaptureStartUsec) / 1000.0 / (_frameCounter - _totalCaptureStartFrame)
+                    : avgMs;
+                long primitives = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+                long drawCalls = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+                long objects = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame);
+                GD.Print($"[ApexNative] screenshot frame={_frameCounter} err={err} path={_screenshotPath} size={img.GetWidth()}x{img.GetHeight()} " +
+                         $"avgFrameMs={avgMs:0.0} totalAvgFrameMs={totalAvgMs:0.0} steadyStart={_captureStartFrame} " +
+                         $"primitives={primitives} drawCalls={drawCalls} objects={objects}");
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[ApexNative] screenshot failed: {ex.Message}");
+            }
         }
         GetTree().Quit(NetworkQaExitCode());
     }

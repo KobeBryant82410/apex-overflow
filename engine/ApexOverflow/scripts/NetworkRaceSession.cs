@@ -9,7 +9,7 @@ public sealed partial class NetworkRaceSession : Node
 {
 	public const int DefaultPort = 25641;
 
-	private const int ProtocolVersion = 1;
+	private const int ProtocolVersion = 2;
 
 	private const int PeerTimeoutFactor = 32;
 
@@ -17,11 +17,37 @@ public sealed partial class NetworkRaceSession : Node
 
 	private const int PeerTimeoutMaximumMs = 120000;
 
+	private const ulong ReconnectGraceMs = 15000;
+
+	private const ulong ReconnectAttemptTimeoutMs = 2500;
+
+	private const ulong ReconnectRetryDelayMs = 500;
+
 	private bool _localLoaded;
 
 	private bool _remoteLoaded;
 
 	private ENetMultiplayerPeer? _peer;
+
+	private string _lastAddress = "";
+
+	private int _lastPort;
+
+	private string _roomToken = "";
+
+	private string _resumeToken = "";
+
+	private bool _reconnecting;
+
+	private bool _transportConnected;
+
+	private ulong _reconnectDeadlineMsec;
+
+	private ulong _nextReconnectMsec;
+
+	private ulong _reconnectAttemptDeadlineMsec;
+
+	private int _reconnectAttempts;
 
 	private DriveInput _remoteInput;
 
@@ -38,6 +64,10 @@ public sealed partial class NetworkRaceSession : Node
 	public bool Active => State != NetworkRaceState.Offline;
 
 	public bool InRace => State == NetworkRaceState.Racing;
+
+	public bool Reconnecting => _reconnecting;
+
+	public int ReconnectsSucceeded { get; private set; }
 
 	public bool RaceReady
 	{
@@ -75,6 +105,10 @@ public sealed partial class NetworkRaceSession : Node
 
 	public event Action<NetworkRaceSnapshot>? SnapshotReceived;
 
+	public event Action<string>? ReconnectingStarted;
+
+	public event Action<string>? Reconnected;
+
 	public override void _Ready()
 	{
 		Multiplayer.PeerConnected += OnPeerConnected;
@@ -82,6 +116,11 @@ public sealed partial class NetworkRaceSession : Node
 		Multiplayer.ConnectedToServer += OnConnectedToServer;
 		Multiplayer.ConnectionFailed += OnConnectionFailed;
 		Multiplayer.ServerDisconnected += OnServerDisconnected;
+	}
+
+	public override void _Process(double delta)
+	{
+		TickReconnect();
 	}
 
 	public Error Host(int port, string? inviteAddress = null)
@@ -110,7 +149,7 @@ public sealed partial class NetworkRaceSession : Node
 		State = NetworkRaceState.Hosting;
 		InviteAddress = address ?? NetworkInviteCode.DetectLanAddress() ?? "127.0.0.1";
 		InviteCode = NetworkInviteCode.Encode(InviteAddress, port);
-		GD.Print($"[Network] hosting port={port} protocol={1} invite={InviteCode} address={InviteAddress}");
+		GD.Print($"[Network] hosting port={port} protocol={ProtocolVersion} invite={InviteCode} address={InviteAddress}");
 		return Error.Ok;
 	}
 
@@ -118,6 +157,8 @@ public sealed partial class NetworkRaceSession : Node
 	{
 		Close();
 		RemoteVehicleId = vehicleId;
+		_lastAddress = address;
+		_lastPort = port;
 		ENetMultiplayerPeer eNetMultiplayerPeer = new ENetMultiplayerPeer();
 		Error error = eNetMultiplayerPeer.CreateClient(address, port);
 		if (error != Error.Ok)
@@ -161,7 +202,7 @@ public sealed partial class NetworkRaceSession : Node
 
 	public void SendInput(DriveInput input)
 	{
-		if (!IsHost && InRace)
+		if (!IsHost && InRace && !_reconnecting && _transportConnected)
 		{
 			uint num = ++_inputSequence;
 			RpcId(1L, "ReceiveInput", num, input.Throttle, input.Brake, input.Steer, input.Handbrake, input.Boost);
@@ -200,6 +241,17 @@ public sealed partial class NetworkRaceSession : Node
 		_localLoaded = false;
 		_remoteLoaded = false;
 		_remoteInput = default;
+		_reconnecting = false;
+		_transportConnected = false;
+		_lastAddress = "";
+		_lastPort = 0;
+		_roomToken = "";
+		_resumeToken = "";
+		_reconnectDeadlineMsec = 0;
+		_nextReconnectMsec = 0;
+		_reconnectAttemptDeadlineMsec = 0;
+		_reconnectAttempts = 0;
+		ReconnectsSucceeded = 0;
 		_inputSequence = 0u;
 		_lastInputSequence = 0u;
 		InviteCode = "";
@@ -233,15 +285,22 @@ public sealed partial class NetworkRaceSession : Node
 	{
 		if (IsHost && State != NetworkRaceState.Offline && id == RemotePeerId)
 		{
-			bool inRace = InRace;
-			Close();
-			GD.Print($"[Network] guest disconnected id={id}");
-			if (inRace)
+			RemotePeerId = 0;
+			_remoteInput = default;
+			_lastInputMsec = 0;
+			if (InRace)
 			{
-				ConnectionFailed?.Invoke("对手已断开连接，比赛已结束");
+				_reconnectDeadlineMsec = Time.GetTicksMsec() + ReconnectGraceMs;
+				GD.Print($"[Network] guest disconnected in race id={id}; waiting {ReconnectGraceMs}ms for reconnect");
+				ReconnectingStarted?.Invoke("对手连接中断，等待重连…");
 			}
 			else
 			{
+				State = NetworkRaceState.Hosting;
+				_localLoaded = false;
+				_remoteLoaded = false;
+				_reconnectDeadlineMsec = 0;
+				GD.Print($"[Network] guest left lobby id={id}; room remains open");
 				GuestLeft?.Invoke();
 			}
 		}
@@ -249,13 +308,21 @@ public sealed partial class NetworkRaceSession : Node
 
 	private void OnConnectedToServer()
 	{
-		if (!IsHost && State == NetworkRaceState.Connecting)
+		if (!IsHost && State != NetworkRaceState.Offline)
 		{
-			State = NetworkRaceState.Lobby;
+			if (!_reconnecting) State = NetworkRaceState.Lobby;
 			RemotePeerId = 1;
+			_transportConnected = true;
 			ConfigurePeerTimeout(1);
-			GD.Print("[Network] connected to host");
-			RpcId(1L, "ReceiveHello", 1, RemoteVehicleId);
+			if (_reconnecting)
+			{
+				GD.Print($"[Network] reconnect transport connected attempt={_reconnectAttempts} token={!string.IsNullOrEmpty(_resumeToken)}");
+			}
+			else
+			{
+				GD.Print("[Network] connected to host");
+			}
+			RpcId(1L, "ReceiveHello", ProtocolVersion, RemoteVehicleId, _reconnecting ? _resumeToken : "");
 		}
 	}
 
@@ -294,38 +361,255 @@ public sealed partial class NetworkRaceSession : Node
 
 	private void OnConnectionFailed()
 	{
-		if (!IsHost && State != NetworkRaceState.Offline)
+		if (IsHost || State == NetworkRaceState.Offline)
 		{
-			Close();
-			ConnectionFailed?.Invoke("无法连接主机，请检查 IP、端口和防火墙");
+			return;
 		}
+		if (_reconnecting)
+		{
+			HandleReconnectAttemptFailed("连接尚未建立");
+			return;
+		}
+		Close();
+		ConnectionFailed?.Invoke("无法连接主机，请检查 IP、端口和防火墙");
 	}
 
 	private void OnServerDisconnected()
 	{
-		if (!IsHost && State != NetworkRaceState.Offline)
+		if (IsHost || State == NetworkRaceState.Offline)
 		{
-			bool inRace = InRace;
+			return;
+		}
+		if (_reconnecting)
+		{
+			HandleReconnectAttemptFailed("重连握手期间连接关闭");
+			return;
+		}
+		if (!string.IsNullOrEmpty(_resumeToken) && _lastPort > 0 && !string.IsNullOrEmpty(_lastAddress))
+		{
+			BeginReconnect("连接中断，正在自动重连…", closePeer: false);
+			return;
+		}
+		bool inRace = InRace;
+		Close();
+		ConnectionFailed?.Invoke(inRace ? "主机已断开连接，比赛已结束" : "与主机的连接已断开");
+	}
+
+	public bool ForceReconnectForQa()
+	{
+		if (IsHost || State == NetworkRaceState.Offline || _reconnecting)
+		{
+			return false;
+		}
+		if (_lastPort <= 0 || string.IsNullOrEmpty(_lastAddress) || string.IsNullOrEmpty(_resumeToken))
+		{
+			return false;
+		}
+		BeginReconnect("网络波动，正在重连…", closePeer: true);
+		return true;
+	}
+
+	private void BeginReconnect(string message, bool closePeer)
+	{
+		ulong now = Time.GetTicksMsec();
+		_reconnecting = true;
+		_transportConnected = false;
+		RemotePeerId = 0;
+		_remoteInput = default;
+		_lastInputMsec = 0;
+		_reconnectDeadlineMsec = now + ReconnectGraceMs;
+		_nextReconnectMsec = now;
+		_reconnectAttempts = 0;
+		if (closePeer && _peer != null)
+		{
+			_peer.Close();
+		}
+		_peer = null;
+		Multiplayer.MultiplayerPeer = null;
+		GD.Print($"[Network] reconnect scheduled address={_lastAddress} port={_lastPort} grace={ReconnectGraceMs}ms");
+		ReconnectingStarted?.Invoke(message);
+		StartReconnectAttempt();
+	}
+
+	private void StartReconnectAttempt()
+	{
+		if (!_reconnecting)
+		{
+			return;
+		}
+		ulong now = Time.GetTicksMsec();
+		_reconnectAttempts++;
+		ENetMultiplayerPeer candidate = new ENetMultiplayerPeer();
+		Error error = candidate.CreateClient(_lastAddress, _lastPort);
+		if (error != Error.Ok)
+		{
+			_peer = null;
+			Multiplayer.MultiplayerPeer = null;
+			_nextReconnectMsec = now + ReconnectRetryDelayMs;
+			GD.Print($"[Network] reconnect attempt={_reconnectAttempts} failed error={error}");
+			return;
+		}
+		_peer = candidate;
+		Multiplayer.MultiplayerPeer = candidate;
+		_transportConnected = false;
+		_reconnectAttemptDeadlineMsec = now + ReconnectAttemptTimeoutMs;
+		GD.Print($"[Network] reconnect attempt={_reconnectAttempts} address={_lastAddress} port={_lastPort}");
+	}
+
+	private void HandleReconnectAttemptFailed(string reason)
+	{
+		if (!_reconnecting)
+		{
+			return;
+		}
+		DetachPeer();
+		_nextReconnectMsec = Time.GetTicksMsec() + ReconnectRetryDelayMs;
+		GD.Print($"[Network] reconnect attempt={_reconnectAttempts} failed reason={reason}");
+	}
+
+	private void DetachPeer()
+	{
+		ENetMultiplayerPeer? previous = _peer;
+		_peer = null;
+		Multiplayer.MultiplayerPeer = null;
+		_transportConnected = false;
+		previous?.Close();
+	}
+
+	private void TickReconnect()
+	{
+		ulong now = Time.GetTicksMsec();
+		if (IsHost)
+		{
+			if (InRace && RemotePeerId == 0 && _reconnectDeadlineMsec > 0 && now >= _reconnectDeadlineMsec)
+			{
+				Close();
+				ConnectionFailed?.Invoke("对手未在重连时限内回来，比赛已结束");
+			}
+			return;
+		}
+		if (!_reconnecting)
+		{
+			return;
+		}
+		if (now >= _reconnectDeadlineMsec)
+		{
+			bool wasRace = InRace;
 			Close();
-			ConnectionFailed?.Invoke(inRace ? "主机已断开连接，比赛已结束" : "与主机的连接已断开");
+			ConnectionFailed?.Invoke(wasRace ? "重连超时，比赛已结束" : "重连超时，已退出房间");
+			return;
+		}
+		if (_transportConnected)
+		{
+			return;
+		}
+		if (_peer != null && now >= _reconnectAttemptDeadlineMsec)
+		{
+			HandleReconnectAttemptFailed("连接超时");
+			return;
+		}
+		if (_peer == null && now >= _nextReconnectMsec)
+		{
+			StartReconnectAttempt();
 		}
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveHello(int version, string vehicleId)
+	private void ReceiveHello(int version, string vehicleId, string resumeToken)
 	{
-		if (IsHost && State == NetworkRaceState.Hosting && Multiplayer.GetRemoteSenderId() == RemotePeerId)
+		if (!IsHost || Multiplayer.GetRemoteSenderId() != RemotePeerId)
 		{
-			if (version != 1)
+			return;
+		}
+		if (version != ProtocolVersion)
+		{
+			RpcId(RemotePeerId, "ReceiveReject", "双方游戏版本不一致");
+			return;
+		}
+		if (State == NetworkRaceState.Racing)
+		{
+			if (string.IsNullOrEmpty(resumeToken) || resumeToken != _roomToken || string.IsNullOrEmpty(_roomToken))
 			{
-				RpcId(RemotePeerId, "ReceiveReject", "双方游戏版本不一致");
+				RpcId(RemotePeerId, "ReceiveReject", "比赛进行中，仅允许原玩家重连");
 				return;
 			}
-			RemoteVehicleId = GameData.Vehicle(vehicleId).Id;
-			State = NetworkRaceState.Lobby;
-			GuestJoined?.Invoke();
-			GD.Print("[Network] guest ready vehicle=" + RemoteVehicleId);
+			_remoteInput = default;
+			_lastInputMsec = Time.GetTicksMsec();
+			_reconnectDeadlineMsec = 0;
+			ReconnectsSucceeded++;
+			RpcId(RemotePeerId, "ReceiveResumed");
+			GD.Print($"[Network] guest reconnected in race id={RemotePeerId}");
+			Reconnected?.Invoke("对手已重新连接，比赛继续");
+			return;
 		}
+		if (State != NetworkRaceState.Hosting)
+		{
+			RpcId(RemotePeerId, "ReceiveReject", "房间当前无法加入");
+			return;
+		}
+		bool resumed = !string.IsNullOrEmpty(resumeToken) && resumeToken == _roomToken;
+		if (!string.IsNullOrEmpty(resumeToken) && !resumed)
+		{
+			RpcId(RemotePeerId, "ReceiveReject", "原房间已结束，请重新加入");
+			return;
+		}
+		if (!resumed || string.IsNullOrEmpty(_roomToken))
+		{
+			_roomToken = Guid.NewGuid().ToString("N");
+		}
+		RemoteVehicleId = GameData.Vehicle(vehicleId).Id;
+		_lastInputSequence = 0;
+		_lastInputMsec = Time.GetTicksMsec();
+		_remoteInput = default;
+		_localLoaded = false;
+		_remoteLoaded = false;
+		State = NetworkRaceState.Lobby;
+		if (resumed) ReconnectsSucceeded++;
+		RpcId(RemotePeerId, "ReceiveWelcome", _roomToken, resumed);
+		GuestJoined?.Invoke();
+		GD.Print($"[Network] guest ready vehicle={RemoteVehicleId} resumed={resumed}");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveWelcome(string roomToken, bool resumed)
+	{
+		if (IsHost || State == NetworkRaceState.Offline || Multiplayer.GetRemoteSenderId() != 1)
+		{
+			return;
+		}
+		_resumeToken = roomToken;
+		bool wasReconnecting = _reconnecting;
+		_reconnecting = false;
+		_transportConnected = true;
+		_reconnectDeadlineMsec = 0;
+		_nextReconnectMsec = 0;
+		_reconnectAttemptDeadlineMsec = 0;
+		if (wasReconnecting && resumed)
+		{
+			ReconnectsSucceeded++;
+			GD.Print($"[Network] guest reconnected to lobby attempts={_reconnectAttempts}");
+			Reconnected?.Invoke("重连成功，已恢复房间");
+		}
+		else
+		{
+			GuestJoined?.Invoke();
+		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveResumed()
+	{
+		if (IsHost || State != NetworkRaceState.Racing || !_reconnecting || Multiplayer.GetRemoteSenderId() != 1)
+		{
+			return;
+		}
+		_reconnecting = false;
+		_transportConnected = true;
+		_reconnectDeadlineMsec = 0;
+		_reconnectAttemptDeadlineMsec = 0;
+		ReconnectsSucceeded++;
+		GD.Print($"[Network] guest reconnected in race attempts={_reconnectAttempts}");
+		Reconnected?.Invoke("重连成功，比赛继续");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

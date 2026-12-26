@@ -41,6 +41,12 @@ public sealed partial class GameRoot : Node3D
     private bool _networkQaExpectDisconnect;
     private bool _networkQaDisconnectObserved;
     private bool _networkQaFinish;
+    private bool _networkQaReconnectAtSix;
+    private bool _networkQaReconnectTriggered;
+    private bool _networkQaExpectReconnect;
+    private bool _networkQaLobbyReconnectAtJoin;
+    private bool _networkQaLobbyReconnectHost;
+    private bool _networkQaLobbyReconnectTriggered;
     private Vector3 _networkQaStartPosition;
     private Vector3 _networkQaRemoteStartPosition;
     private float _networkQaMaxLocalError;
@@ -62,6 +68,8 @@ public sealed partial class GameRoot : Node3D
         _network.ConnectionFailed += OnNetworkConnectionFailed;
         _network.RaceStartReceived += OnNetworkRaceStart;
         _network.SnapshotReceived += OnNetworkSnapshot;
+        _network.ReconnectingStarted += OnNetworkReconnectingStarted;
+        _network.Reconnected += OnNetworkReconnected;
     }
 
     private void BuildNetworkUi()
@@ -303,13 +311,51 @@ public sealed partial class GameRoot : Node3D
                 ? "玩家 2 已加入 · " + _network.RemoteVehicleId + "\n赛道和天气由你决定，可以发车。"
                 : "已连接主机。等待主机选择赛道并发车……",
             false);
-        if (_network.IsHost && _networkAutoStart) CallDeferred("BeginNetworkRace");
+        if (!_network.IsHost && _networkQaLobbyReconnectAtJoin && !_networkQaLobbyReconnectTriggered)
+            CallDeferred("ForceLobbyReconnectQa");
+        if (_network.IsHost && (_networkAutoStart || (_networkQaLobbyReconnectHost && _network.ReconnectsSucceeded > 0)))
+            CallDeferred("BeginNetworkRace");
+    }
+
+    private void ForceLobbyReconnectQa()
+    {
+        if (_networkQaLobbyReconnectTriggered || _screen != RootScreen.Lobby) return;
+        _networkQaLobbyReconnectTriggered = _network.ForceReconnectForQa();
+        if (_networkQaLobbyReconnectTriggered) GD.Print("[NetworkQa] intentional lobby transport reconnect");
     }
 
     private void OnNetworkGuestLeft()
     {
-        SetNetworkStatus("玩家 2 已离开房间。可以继续等待新玩家。", true);
+        SetNetworkStatus("玩家 2 已断开。房间保留，等待其重连或新玩家加入。", true);
         RefreshNetworkPanel();
+    }
+
+    private void OnNetworkReconnectingStarted(string message)
+    {
+        GD.Print("[Network] reconnect status: " + message);
+        if (_screen == RootScreen.Lobby)
+        {
+            _networkScrim.Visible = true;
+            SetNetworkStatus(message, true);
+        }
+        else
+        {
+            ShowToast(message, new Color("#ffd166"));
+        }
+    }
+
+    private void OnNetworkReconnected(string message)
+    {
+        GD.Print("[Network] reconnect restored: " + message);
+        if (_screen == RootScreen.Lobby)
+        {
+            _networkScrim.Visible = true;
+            SetNetworkStatus(message, false);
+        }
+        else
+        {
+            ShowToast(message, new Color("#7bf1a8"));
+        }
     }
 
     private void BeginNetworkRace()
@@ -343,6 +389,13 @@ public sealed partial class GameRoot : Node3D
     private void OnNetworkConnectionFailed(string message)
     {
         GD.Print("[Network] disconnected: " + message);
+        if (_networkQa && _networkQaExpectReconnect)
+        {
+            _networkQaCompleted = true;
+            GD.Print("[NetworkQa] RECONNECT FAIL message=" + message);
+            GetTree().Quit(1);
+            return;
+        }
         if (_fadePhase != 0)
         {
             _fadePhase = 0;
@@ -477,7 +530,13 @@ public sealed partial class GameRoot : Node3D
             }
             return;
         }
-        if (_raceTime >= 12f)
+        if (_networkQaReconnectAtSix && !_networkQaReconnectTriggered && _raceTime >= 6f && !_network.IsHost)
+        {
+            _networkQaReconnectTriggered = _network.ForceReconnectForQa();
+            if (_networkQaReconnectTriggered) GD.Print("[NetworkQa] intentional transport reconnect at 6s");
+        }
+        bool transportRestored = !_network.Reconnecting && (!_network.IsHost || _network.RemotePeerId != 0);
+        if (_raceTime >= 12f && transportRestored && (!_networkQaExpectReconnect || _network.ReconnectsSucceeded > 0))
         {
             _networkQaCompleted = true;
             SaveScreenshotAndQuit();
@@ -525,7 +584,8 @@ public sealed partial class GameRoot : Node3D
         {
             bool finishOk = _screen == RootScreen.Results && _resultsPanel.Visible
                             && _opponent != null && _opponent.Finished && _playerFinishTime > 0f
-                            && (_network.IsHost ? _network.SnapshotsSent > 30 : _network.SnapshotsReceived > 30);
+                            && (_network.IsHost ? _network.SnapshotsSent > 30 : _network.SnapshotsReceived > 30)
+                            && (!_networkQaExpectReconnect || _network.ReconnectsSucceeded > 0);
             GD.Print($"[NetworkQa] FINISH {(finishOk ? "PASS" : "FAIL")} role={(_network.IsHost ? "host" : "client")} " +
                      $"playerTime={_playerFinishTime:0.00} opponentTime={_opponent?.FinishTime:0.00} " +
                      $"position={PlayerPosition(true)} snapshots={_network.SnapshotsSent}/{_network.SnapshotsReceived}");
@@ -539,11 +599,12 @@ public sealed partial class GameRoot : Node3D
             : started && _network.SnapshotsReceived > 30
               && _networkQaGuestHits > 0 && _networkQaHostHits > 0
               && _networkQaMaxLocalError < 24f && _networkQaMaxRemoteError < 15f;
+        ok = ok && (!_networkQaExpectReconnect || _network.ReconnectsSucceeded > 0);
         GD.Print($"[NetworkQa] RESULT {(ok ? "PASS" : "FAIL")} role={(_network.IsHost ? "host" : "client")} " +
                  $"inputs={_network.InputsReceived} sent={_network.SnapshotsSent} received={_network.SnapshotsReceived} " +
                  $"moved={moved:0.0}m remoteMoved={remoteMoved:0.0}m hits={_physics?.VehicleHits}/{_opponent?.Physics.VehicleHits} " +
                  $"replicatedHits={_networkQaHostHits}/{_networkQaGuestHits} maxLocalError={_networkQaMaxLocalError:0.00}m " +
-                 $"maxRemoteError={_networkQaMaxRemoteError:0.00}m");
+                 $"maxRemoteError={_networkQaMaxRemoteError:0.00}m reconnects={_network.ReconnectsSucceeded}");
         return ok ? 0 : 1;
     }
 
@@ -554,7 +615,13 @@ public sealed partial class GameRoot : Node3D
         _networkQaFinish = args.Contains("--network-finish-qa");
         _networkQaDisconnectAtSix = args.Contains("--network-disconnect-client");
         _networkQaExpectDisconnect = args.Contains("--network-expect-disconnect");
-        _networkAutoStart = args.Contains("--network-autostart") || _networkQa;
+        _networkQaReconnectAtSix = args.Contains("--network-reconnect-client");
+        _networkQaExpectReconnect = _networkQaReconnectAtSix || args.Contains("--network-expect-reconnect");
+        _networkQaLobbyReconnectAtJoin = args.Contains("--network-lobby-reconnect-client");
+        _networkQaLobbyReconnectHost = args.Contains("--network-lobby-reconnect-host");
+        _networkQaExpectReconnect = _networkQaExpectReconnect || _networkQaLobbyReconnectAtJoin || _networkQaLobbyReconnectHost;
+        _networkAutoStart = (args.Contains("--network-autostart") || _networkQa)
+                            && !(_networkQaLobbyReconnectAtJoin || _networkQaLobbyReconnectHost);
         int port = NetworkRaceSession.DefaultPort;
         string? portText = ArgValue("--network-port=");
         if (portText != null && (!int.TryParse(portText, out port) || port <= 0 || port > 65535))
