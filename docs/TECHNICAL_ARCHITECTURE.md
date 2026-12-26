@@ -321,7 +321,7 @@ v22 导出版自检结果：
                  events(rms=0.068,peak=0.586) maxPairCorr=0.099 finite=yes hardClip=0 worstPeak=0.318 PASS
 ```
 
-**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 五首曲目：
+**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 五首曲目；默认配乐增益已提高，并由总音量 × 背景音乐独立音量共同控制：
 
 1. `Simulacra`
 2. `Race The Sun`
@@ -334,7 +334,7 @@ v22 导出版自检结果：
 ### 5.9 首页、设置与个人记录
 
 - **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏、缩小字号、右侧车库列表（默认 5 行，隐藏车辆解锁后 6 行）与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。
-- **设置：** `GameRoot` 设置面板提供主音量、天气预设、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑 0–3 名、按车辆映射陪跑策略、AI 极速增幅 0%–10%、道具模式、隐藏车辆解锁、返回大厅、退出游戏；选项型控件采用滚轮/翻页卡片降低误触和生硬感，修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
+- **设置：** `GameRoot` 设置面板提供总音量、背景音乐独立音量、天气预设、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑 0–3 名、按车辆映射陪跑策略、AI 极速增幅 0%–10%、道具模式、隐藏车辆解锁、返回大厅、退出游戏；选项型控件采用滚轮/翻页卡片降低误触和生硬感，修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
 - **个人记录：** `PlayerProfile.cs` 写入 `user://apex_profile.cfg`：
   - 官方图按赛道 ID 记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；
   - 创意工坊按 `workshop-s{Seed}-t{Theme}-l{Length}` 独立分桶；
@@ -348,7 +348,7 @@ v22 导出版自检结果：
 - 单机 AI 发车前执行 3 秒倒计时；`_soloLaunchCounting` 期间玩家、AI、物理与比赛计时全部冻结，倒计时结束后统一发车。
 - `NetworkRaceSession.cs` 通过邀请码/ENet 建立双人房间；房主修改地图、天气与房主车辆，客人只修改自己的车辆并实时同步。
 - 双方场景载入完成后才发送/接收同步倒计时；`NetworkRaceOverlay.cs` 显示顶部状态卡与圆盘倒计时（3/2/1/GO），归零前物理、AI 与计时冻结。联机质检由 `WorldNetworkQa` 验证握手、输入/快照、碰撞复制与误差阈值。
-- 多车对局（AI 陪跑或联机）时 HUD 改为实时排名列表：`HudStandingsBridge.cs` 汇总玩家与对手进度/完赛时间，`HudStandingsWidget.cs` 直接显示名次并高亮主人公视角所在行，不再显示“领先/落后”。
+- 多车对局（AI 陪跑或联机）时 HUD 为实时排名列表：`HudStandingsBridge.cs` 汇总玩家与对手进度/完赛时间并计算相对领跑者的米数差，`HudStandingsWidget.cs` 显示名次、用时/状态与每行“领跑 / 落后 N m”，并高亮主人公视角所在行。
 
 ### 5.9.2 云湾九章与渲染闭环
 

@@ -44,6 +44,7 @@ public static class PlayerProfile
     public static string ActiveConfigPath => ConfigPath;
 
     public static float MasterVolume { get; private set; } = 0.68f;
+    public static float MusicVolume { get; private set; } = 0.90f;
     public static int WeatherVariant { get; private set; }
     public static float SteerSensitivity { get; private set; } = 1.0f;
     public static bool MusicEnabled { get; private set; } = true;
@@ -68,6 +69,7 @@ public static class PlayerProfile
         Error err = cfg.Load(ConfigPath);
         if (err != Error.Ok) return;
         MasterVolume = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "master_volume", 0.68f), 0f, 1f);
+        MusicVolume = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "music_volume", 0.90f), 0f, 1f);
         WeatherVariant = Mathf.Clamp(ReadInt(cfg, SettingsSection, "weather_variant", 0), 0, 2);
         SteerSensitivity = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "steer_sensitivity", 1.0f), 0.5f, 1.5f);
         MusicEnabled = ReadBool(cfg, SettingsSection, "music_enabled", true);
@@ -112,6 +114,13 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         MasterVolume = Mathf.Clamp(value, 0f, 1f);
+        Save();
+    }
+
+    public static void SetMusicVolume(float value)
+    {
+        EnsureLoaded();
+        MusicVolume = Mathf.Clamp(value, 0f, 1f);
         Save();
     }
 
@@ -290,6 +299,7 @@ public static class PlayerProfile
         string? previousOverride = _pathOverride;
         bool previousLoaded = _loaded;
         float previousVolume = MasterVolume;
+        float previousMusicVolume = MusicVolume;
         int previousWeather = WeatherVariant;
         float previousSensitivity = SteerSensitivity;
         bool previousMusic = MusicEnabled;
@@ -313,6 +323,7 @@ public static class PlayerProfile
             ResetInMemoryForProbe();
             EnsureLoaded();
             Check(Mathf.Abs(MasterVolume - 0.68f) < 1e-4f, "default-volume");
+            Check(Mathf.Abs(MusicVolume - 0.90f) < 1e-4f, "default-music-volume");
             Check(WeatherVariant == 0, "default-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.0f) < 1e-4f, "default-sensitivity");
             Check(MusicEnabled, "default-music");
@@ -326,6 +337,7 @@ public static class PlayerProfile
             Check(CompletedTrackCount == 0, "default-records-empty");
 
             SetMasterVolume(0.42f);
+            SetMusicVolume(0.66f);
             SetWeatherVariant(2);
             SetSteerSensitivity(1.25f);
             SetMusicEnabled(false);
@@ -389,6 +401,7 @@ public static class PlayerProfile
             ResetInMemoryForProbe();
             EnsureLoaded();
             Check(Mathf.Abs(MasterVolume - 0.42f) < 1e-3f, "reload-volume");
+            Check(Mathf.Abs(MusicVolume - 0.66f) < 1e-3f, "reload-music-volume");
             Check(WeatherVariant == 2, "reload-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.25f) < 1e-3f, "reload-sensitivity");
             Check(!MusicEnabled, "reload-music");
@@ -422,6 +435,7 @@ public static class PlayerProfile
             _pathOverride = previousOverride;
             _loaded = previousLoaded;
             MasterVolume = previousVolume;
+            MusicVolume = previousMusicVolume;
             WeatherVariant = previousWeather;
             SteerSensitivity = previousSensitivity;
             MusicEnabled = previousMusic;
@@ -448,6 +462,7 @@ public static class PlayerProfile
         Records.Clear();
         RecordIds.Clear();
         MasterVolume = 0.68f;
+        MusicVolume = 0.90f;
         WeatherVariant = 0;
         SteerSensitivity = 1.0f;
         MusicEnabled = true;
@@ -503,6 +518,7 @@ public static class PlayerProfile
         EnsureLoaded();
         var cfg = new ConfigFile();
         cfg.SetValue(SettingsSection, "master_volume", MasterVolume);
+        cfg.SetValue(SettingsSection, "music_volume", MusicVolume);
         cfg.SetValue(SettingsSection, "weather_variant", WeatherVariant);
         cfg.SetValue(SettingsSection, "steer_sensitivity", SteerSensitivity);
         cfg.SetValue(SettingsSection, "music_enabled", MusicEnabled);

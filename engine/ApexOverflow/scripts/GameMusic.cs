@@ -41,7 +41,7 @@ public sealed partial class GameMusic : Node
     };
 
     private const string MusicRoot = "res://assets/audio/music";
-    private const float MusicMix = 0.42f;
+    private const float MusicMix = 0.80f;
 
     private AudioStreamPlayer _player = null!;
     private int _index;
@@ -50,6 +50,7 @@ public sealed partial class GameMusic : Node
     private bool _enabled = true;
     private bool _muted;
     private float _masterVolume = 0.68f;
+    private float _musicVolume = 0.90f;
 
     public bool Enabled => _enabled;
     public bool IsMuted => _muted;
@@ -59,6 +60,10 @@ public sealed partial class GameMusic : Node
     public int SelectedTrackIndex => _selectedTrackIndex;
     public MusicTrackInfo CurrentTrack => Tracks[_index];
     public MusicTrackInfo SelectedTrack => Tracks[_selectedTrackIndex];
+    public float MasterVolume => _masterVolume;
+    public float MusicVolume => _musicVolume;
+    public float EffectiveGain =>
+        _enabled && !_muted ? Mathf.Clamp(_masterVolume * _musicVolume * MusicMix, 0.0001f, 1f) : 0.0001f;
     public bool IsLoaded => _player != null && _player.Stream != null;
     public bool IsPlaying => _player != null && _player.Playing && !_player.StreamPaused;
     public bool IsLooping => _player?.Stream is AudioStreamMP3 stream && stream.Loop;
@@ -66,7 +71,8 @@ public sealed partial class GameMusic : Node
         $"[GameMusic] context={(_raceMode ? "race" : "lobby")} enabled={_enabled} muted={_muted} playing={IsPlaying} loaded={IsLoaded} " +
         $"loop={IsLooping} " +
         $"selected={_selectedTrackIndex + 1}/{Tracks.Length} \"{SelectedTrack.Title}\" " +
-        $"track={_index + 1}/{Tracks.Length} \"{CurrentTrack.Title}\" gain={_masterVolume * MusicMix:0.00}";
+        $"track={_index + 1}/{Tracks.Length} \"{CurrentTrack.Title}\" " +
+        $"master={_masterVolume:0.00} music={_musicVolume:0.00} gain={EffectiveGain:0.000}";
 
     public override void _Ready()
     {
@@ -104,6 +110,12 @@ public sealed partial class GameMusic : Node
     public void SetMasterVolume(float value)
     {
         _masterVolume = Mathf.Clamp(value, 0f, 1f);
+        ApplyAudibility(playIfNeeded: false);
+    }
+
+    public void SetMusicVolume(float value)
+    {
+        _musicVolume = Mathf.Clamp(value, 0f, 1f);
         ApplyAudibility(playIfNeeded: false);
     }
 
@@ -191,7 +203,7 @@ public sealed partial class GameMusic : Node
     private void ApplyAudibility(bool playIfNeeded)
     {
         if (_player == null) return;
-        float gain = _enabled && !_muted ? Mathf.Clamp(_masterVolume * MusicMix, 0.0001f, 1f) : 0.0001f;
+        float gain = EffectiveGain;
         _player.VolumeDb = Mathf.LinearToDb(gain);
         if (_player.Stream == null) return;
         if (_enabled && !_muted)

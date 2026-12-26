@@ -109,9 +109,11 @@ public sealed partial class GameRoot : Node3D
     private Control _settingsScrim = null!;
     private Control _settingsPanel = null!;
     private HSlider _volumeSlider = null!;
+    private HSlider _musicVolumeSlider = null!;
     private HSlider _sensitivitySlider = null!;
     private HSlider _aiSpeedSlider = null!;
     private Label _lblVolumeValue = null!;
+    private Label _lblMusicVolumeValue = null!;
     private Label _lblSensitivityValue = null!;
     private Label _lblAiSpeedValue = null!;
     private Label _lblWeatherValue = null!;
@@ -120,6 +122,7 @@ public sealed partial class GameRoot : Node3D
     private Button _btnItemMode = null!;
     private SettingsToggleButton _btnHiddenVehicleUnlock = null!;
     private SettingsSliderPaint _volumeRail = null!;
+    private SettingsSliderPaint _musicVolumeRail = null!;
     private SettingsSliderPaint _sensitivityRail = null!;
     private SettingsSliderPaint _aiSpeedRail = null!;
     private SettingsWheelSelector _musicWheel = null!;
@@ -215,6 +218,7 @@ public sealed partial class GameRoot : Node3D
         _gameMusic = new GameMusic { Name = "GameMusic" };
         _gameMusic.ConfigureSelection(PlayerProfile.SelectedMusicTrack);
         _gameMusic.SetMasterVolume(PlayerProfile.MasterVolume);
+        _gameMusic.SetMusicVolume(PlayerProfile.MusicVolume);
         _gameMusic.SetEnabled(PlayerProfile.MusicEnabled);
         AddChild(_gameMusic);
         InitializeNetwork();
@@ -901,53 +905,60 @@ public sealed partial class GameRoot : Node3D
         });
 
         // ---------- 左栏 01：声音与音乐 ----------
-        Panel audioCard = MakeSettingsCard(panel, new Vector2(24f, 94f), new Vector2(528f, 356f),
+        Panel audioCard = MakeSettingsCard(panel, new Vector2(24f, 94f), new Vector2(528f, 396f),
             "01", "声音与音乐", "AUDIO & MUSIC");
-        MakeSettingsLabel(audioCard, "主音量  ·  引擎与配乐", 11, new Color("#C8D9ED"),
-            new Vector2(18f, 44f), new Vector2(300f, 18f), true);
+        MakeSettingsLabel(audioCard, "总音量  ·  引擎与提示音", 11, new Color("#C8D9ED"),
+            new Vector2(18f, 42f), new Vector2(300f, 18f), true);
         _lblVolumeValue = UseFont(MakeSettingsLabel(audioCard, "68%", 15, SettingsPalette.CyanBright,
-            new Vector2(410f, 41f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
-        _volumeSlider = MakeSettingsSlider(audioCard, new Vector2(18f, 70f), new Vector2(492f, 26f),
+            new Vector2(410f, 39f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _volumeSlider = MakeSettingsSlider(audioCard, new Vector2(18f, 66f), new Vector2(492f, 26f),
             0, 100, 1, Mathf.Round(PlayerProfile.MasterVolume * 100f), "MasterVolumeSlider", OnVolumeChanged, out _volumeRail);
-        MakeSettingsLabel(audioCard, "静音", 9, SettingsPalette.Dim, new Vector2(18f, 98f), new Vector2(100f, 14f));
-        MakeSettingsLabel(audioCard, "50%", 9, SettingsPalette.Dim, new Vector2(214f, 98f), new Vector2(100f, 14f), false, HorizontalAlignment.Center);
-        MakeSettingsLabel(audioCard, "100%", 9, SettingsPalette.Dim, new Vector2(392f, 98f), new Vector2(100f, 14f), false, HorizontalAlignment.Right);
-        audioCard.AddChild(SettingsRule(new Vector2(18f, 120f), new Vector2(492f, 1f)));
+        MakeSettingsLabel(audioCard, "静音", 9, SettingsPalette.Dim, new Vector2(18f, 94f), new Vector2(100f, 14f));
+        MakeSettingsLabel(audioCard, "50%", 9, SettingsPalette.Dim, new Vector2(214f, 94f), new Vector2(100f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(audioCard, "100%", 9, SettingsPalette.Dim, new Vector2(392f, 94f), new Vector2(100f, 14f), false, HorizontalAlignment.Right);
+        audioCard.AddChild(SettingsRule(new Vector2(18f, 112f), new Vector2(492f, 1f)));
 
         MakeSettingsLabel(audioCard, "背景音乐", 12, new Color("#DCE9F8"),
-            new Vector2(18f, 132f), new Vector2(290f, 20f), true);
+            new Vector2(18f, 122f), new Vector2(290f, 20f), true);
         MakeSettingsLabel(audioCard, "主页固定纯音乐  ·  关卡内循环播放所选曲目", 9, SettingsPalette.Dim,
-            new Vector2(18f, 153f), new Vector2(340f, 16f));
+            new Vector2(18f, 142f), new Vector2(340f, 16f));
         _btnMusicToggle = MakeSettingsToggle(audioCard, "MusicToggleButton", "开 ON",
-            new Vector2(372f, 136f), new Vector2(138f, 36f), true, SettingsPalette.Cyan, ToggleMusicSetting);
-        _musicWheel = MakeSettingsWheel(audioCard, new Vector2(18f, 184f), new Vector2(492f, 112f), "");
+            new Vector2(372f, 124f), new Vector2(138f, 34f), true, SettingsPalette.Cyan, ToggleMusicSetting);
+        MakeSettingsLabel(audioCard, "背景音乐音量  ·  独立增益", 10, new Color("#C8D9ED"),
+            new Vector2(18f, 164f), new Vector2(300f, 18f), true);
+        _lblMusicVolumeValue = UseFont(MakeSettingsLabel(audioCard, "90%", 14, SettingsPalette.CyanBright,
+            new Vector2(410f, 161f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 14);
+        _musicVolumeSlider = MakeSettingsSlider(audioCard, new Vector2(18f, 188f), new Vector2(492f, 26f),
+            0, 100, 1, Mathf.Round(PlayerProfile.MusicVolume * 100f), "MusicVolumeSlider", OnMusicVolumeChanged,
+            out _musicVolumeRail);
+        _musicWheel = MakeSettingsWheel(audioCard, new Vector2(18f, 218f), new Vector2(492f, 102f), "");
         _musicWheel.SelectionChanged += SelectMusicSetting;
         _lblMusicInfo = MakeSettingsLabel(audioCard, "", 10, new Color("#AFC9E5"),
-            new Vector2(18f, 303f), new Vector2(492f, 42f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 324f), new Vector2(492f, 46f), false, HorizontalAlignment.Left, true);
 
         // ---------- 左栏 02：天气与氛围 ----------
-        Panel weatherCard = MakeSettingsCard(panel, new Vector2(24f, 462f), new Vector2(528f, 164f),
+        Panel weatherCard = MakeSettingsCard(panel, new Vector2(24f, 502f), new Vector2(528f, 142f),
             "02", "天气与氛围", "WEATHER");
         _lblWeatherValue = MakeSettingsLabel(weatherCard, "", 10, SettingsPalette.CyanBright,
             new Vector2(268f, 31f), new Vector2(242f, 17f), true, HorizontalAlignment.Right);
-        _weatherWheel = MakeSettingsWheel(weatherCard, new Vector2(18f, 52f), new Vector2(492f, 98f), "");
+        _weatherWheel = MakeSettingsWheel(weatherCard, new Vector2(18f, 44f), new Vector2(492f, 90f), "");
         _weatherWheel.SelectionChanged += SelectWeatherSetting;
 
         // ---------- 左栏 03：驾驶手感 ----------
-        Panel handlingCard = MakeSettingsCard(panel, new Vector2(24f, 638f), new Vector2(528f, 158f),
+        Panel handlingCard = MakeSettingsCard(panel, new Vector2(24f, 656f), new Vector2(528f, 144f),
             "03", "驾驶手感", "STEERING");
         MakeSettingsLabel(handlingCard, "转向灵敏度  ·  前轮响应", 11, new Color("#C8D9ED"),
-            new Vector2(18f, 44f), new Vector2(320f, 18f), true);
+            new Vector2(18f, 42f), new Vector2(320f, 18f), true);
         _lblSensitivityValue = UseFont(MakeSettingsLabel(handlingCard, "100%", 15, SettingsPalette.CyanBright,
-            new Vector2(410f, 41f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
-        _sensitivitySlider = MakeSettingsSlider(handlingCard, new Vector2(18f, 68f), new Vector2(492f, 26f),
+            new Vector2(410f, 39f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _sensitivitySlider = MakeSettingsSlider(handlingCard, new Vector2(18f, 66f), new Vector2(492f, 26f),
             50, 150, 5, Mathf.Round(PlayerProfile.SteerSensitivity * 100f), "SteeringSensitivitySlider",
             OnSensitivityChanged, out _sensitivityRail);
-        MakeSettingsLabel(handlingCard, "稳健 50%", 9, SettingsPalette.Dim, new Vector2(18f, 96f), new Vector2(120f, 14f));
-        MakeSettingsLabel(handlingCard, "标准 100%", 9, SettingsPalette.Dim, new Vector2(204f, 96f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
-        MakeSettingsLabel(handlingCard, "灵敏 150%", 9, SettingsPalette.Dim, new Vector2(372f, 96f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
+        MakeSettingsLabel(handlingCard, "稳健 50%", 9, SettingsPalette.Dim, new Vector2(18f, 94f), new Vector2(120f, 14f));
+        MakeSettingsLabel(handlingCard, "标准 100%", 9, SettingsPalette.Dim, new Vector2(204f, 94f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(handlingCard, "灵敏 150%", 9, SettingsPalette.Dim, new Vector2(372f, 94f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
         MakeSettingsLabel(handlingCard, "数值越高，A / D 转向输入响应越快；默认 100%。", 10,
-            SettingsPalette.Dim, new Vector2(18f, 122f), new Vector2(492f, 26f));
+            SettingsPalette.Dim, new Vector2(18f, 116f), new Vector2(492f, 20f));
 
         // ---------- 右栏 04：AI 陪跑 ----------
         Panel aiCard = MakeSettingsCard(panel, new Vector2(568f, 94f), new Vector2(528f, 486f),
@@ -1026,7 +1037,7 @@ public sealed partial class GameRoot : Node3D
         MakeSettingsFooterButton(panel, "关闭并继续  ESC", new Vector2(858f, 810f), new Vector2(238f, 46f), CloseSettings, true);
         MakeSettingsLabel(panel, "O 设置  ·  Q 天气  ·  B 音乐  ·  N 切歌  ·  ESC 返回", 10, SettingsPalette.Muted,
             new Vector2(386f, 824f), new Vector2(446f, 18f), false, HorizontalAlignment.Center);
-        MakeSettingsLabel(panel, "主音量同步控制引擎与配乐  ·  AI 增幅作用于全部陪跑对手  ·  全部设置自动保存", 9,
+        MakeSettingsLabel(panel, "总音量控制引擎与提示音  ·  背景音乐支持独立音量  ·  全部设置自动保存", 9,
             SettingsPalette.Dim, new Vector2(24f, 862f), new Vector2(1072f, 14f), false, HorizontalAlignment.Center);
         RefreshSettingsUi();
     }
@@ -2601,16 +2612,19 @@ public sealed partial class GameRoot : Node3D
 
     private void RefreshSettingsUi()
     {
-        if (_volumeSlider == null || _sensitivitySlider == null || _aiSpeedSlider == null) return;
+        if (_volumeSlider == null || _musicVolumeSlider == null || _sensitivitySlider == null || _aiSpeedSlider == null) return;
         _updatingSettings = true;
         _volumeSlider.Value = Mathf.Round(PlayerProfile.MasterVolume * 100f);
+        _musicVolumeSlider.Value = Mathf.Round(PlayerProfile.MusicVolume * 100f);
         _sensitivitySlider.Value = Mathf.Round(PlayerProfile.SteerSensitivity * 100f);
         _aiSpeedSlider.Value = Mathf.Round(PlayerProfile.AiSpeedBoost * 100f);
         _updatingSettings = false;
         _volumeRail?.SetValue(_volumeSlider.Value);
+        _musicVolumeRail?.SetValue(_musicVolumeSlider.Value);
         _sensitivityRail?.SetValue(_sensitivitySlider.Value);
         _aiSpeedRail?.SetValue(_aiSpeedSlider.Value);
         _lblVolumeValue.Text = $"{Mathf.RoundToInt(PlayerProfile.MasterVolume * 100f)}%";
+        _lblMusicVolumeValue.Text = $"{Mathf.RoundToInt(PlayerProfile.MusicVolume * 100f)}%";
         _lblSensitivityValue.Text = $"{Mathf.RoundToInt(PlayerProfile.SteerSensitivity * 100f)}%";
         _lblAiSpeedValue.Text = $"+{Mathf.RoundToInt(PlayerProfile.AiSpeedBoost * 100f)}%";
 
@@ -2686,6 +2700,16 @@ public sealed partial class GameRoot : Node3D
         PlayerProfile.SetMasterVolume(volume);
         _volumeRail?.SetValue(value);
         if (_lblVolumeValue != null) _lblVolumeValue.Text = $"{Mathf.RoundToInt(volume * 100f)}%";
+    }
+
+    private void OnMusicVolumeChanged(double value)
+    {
+        if (_updatingSettings) return;
+        float volume = Mathf.Clamp((float)value / 100f, 0f, 1f);
+        if (_gameMusic != null) _gameMusic.SetMusicVolume(volume);
+        PlayerProfile.SetMusicVolume(volume);
+        _musicVolumeRail?.SetValue(value);
+        if (_lblMusicVolumeValue != null) _lblMusicVolumeValue.Text = $"{Mathf.RoundToInt(volume * 100f)}%";
     }
 
     private void ToggleMusicSetting()

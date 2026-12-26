@@ -14,22 +14,23 @@ public sealed class HudStandingRow
     public bool Finished;
     public float RaceS;
     public float FinishTime;
+    public float GapMeters;
     public Color Accent = LobbyPalette.Cyan;
 }
 
 /// <summary>
-/// 多车比赛左上角的实时排名列表：只展示名次、车手与用时/状态，不使用“领先/落后”文案。
+/// 多车比赛左上角的实时排名列表：展示名次、车手、用时/状态以及相对领跑者的米数差距。
 /// 玩家（主人公视角）所在行以强调色底、描边、左侧亮条与 YOU 标签高亮。
 /// 全部采用自绘，无每帧节点重建，状态未变化时不触发重绘。
 /// </summary>
 public sealed partial class HudStandingsWidget : Control
 {
-    public const float DefaultWidth = 318f;
+    public const float DefaultWidth = 352f;
     private const float HeaderHeight = 40f;
     private const float BottomPadding = 8f;
     private const float MaxRowHeight = 44f;
     private const float RowGap = 3f;
-    private const float RightBlockWidth = 102f;
+    private const float RightBlockWidth = 124f;
 
     private readonly List<HudStandingRow> _rows = new();
     private Color _accent = LobbyPalette.Cyan;
@@ -114,6 +115,7 @@ public sealed partial class HudStandingsWidget : Control
             && string.Equals(a.Detail, b.Detail, StringComparison.Ordinal)
             && Mathf.IsEqualApprox(a.RaceS, b.RaceS, 0.05f)
             && Mathf.IsEqualApprox(a.FinishTime, b.FinishTime, 0.05f)
+            && Mathf.IsEqualApprox(a.GapMeters, b.GapMeters, 0.5f)
             && a.Accent == b.Accent;
     }
 
@@ -125,6 +127,7 @@ public sealed partial class HudStandingsWidget : Control
         to.Finished = from.Finished;
         to.RaceS = from.RaceS;
         to.FinishTime = from.FinishTime;
+        to.GapMeters = from.GapMeters;
         to.Accent = from.Accent;
     }
 
@@ -272,20 +275,18 @@ public sealed partial class HudStandingsWidget : Control
             string primary = showFinish
                 ? FormatClock(row.FinishTime)
                 : (!string.IsNullOrWhiteSpace(row.Detail) ? row.Detail : FormatClock(row.RaceS));
-            string secondary = showFinish
-                ? (string.IsNullOrWhiteSpace(row.Detail) ? "FINISHED" : row.Detail)
-                : "进行中";
+            string secondary = FormatGap(row.GapMeters, rank == 1);
             Color primaryColor = showFinish
                 ? new Color(0.83f, 1.0f, 0.93f, 0.98f)
                 : (isPlayer ? Colors.White : LobbyPalette.A(LobbyPalette.Text, 0.88f));
-            Color secondaryColor = showFinish
-                ? new Color(0.42f, 0.89f, 0.72f, 0.90f)
-                : LobbyPalette.A(LobbyPalette.Muted, 0.76f);
+            Color secondaryColor = rank == 1
+                ? new Color("#ffd166")
+                : (row.GapMeters <= 8f ? new Color(0.55f, 0.95f, 0.82f, 0.94f) : LobbyPalette.A(LobbyPalette.Text, 0.80f));
             primary = LobbyDraw.Fit(LobbyFonts.Numeric, primary, 11, RightBlockWidth);
-            secondary = LobbyDraw.Fit(LobbyFonts.CjkMedium, secondary, 9, RightBlockWidth);
+            secondary = LobbyDraw.Fit(LobbyFonts.CjkMedium, secondary, 10, RightBlockWidth);
             LobbyDraw.TextCenteredV(this, LobbyFonts.Numeric, primary, rightX, centerTop, 11, primaryColor,
                 RightBlockWidth, HorizontalAlignment.Right);
-            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, secondary, rightX, centerBottom, 9, secondaryColor,
+            LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, secondary, rightX, centerBottom, 10, secondaryColor,
                 RightBlockWidth, HorizontalAlignment.Right);
         }
     }
@@ -303,5 +304,14 @@ public sealed partial class HudStandingsWidget : Control
         int minutes = (int)(clamped / 60f);
         float sec = clamped - minutes * 60f;
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{minutes:00}:{sec:00.0}");
+    }
+
+    public static string FormatGap(float gapMeters, bool leader)
+    {
+        if (leader) return "领跑 · 0 m";
+        float gap = Mathf.Max(0f, gapMeters);
+        if (gap >= 1000f)
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"落后 {gap / 1000f:0.00} km");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"落后 {Mathf.RoundToInt(gap)} m");
     }
 }

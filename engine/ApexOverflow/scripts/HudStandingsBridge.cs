@@ -57,6 +57,9 @@ public sealed partial class GameRoot
         }
 
         rows.Sort(CompareRank);
+        float leaderRaceS = rows.Count > 0 ? rows[0].RaceS : 0f;
+        for (int i = 0; i < rows.Count; i++)
+            rows[i].GapMeters = Mathf.Max(0f, leaderRaceS - rows[i].RaceS);
         int playerRank = 1;
         for (int i = 0; i < rows.Count; i++)
         {

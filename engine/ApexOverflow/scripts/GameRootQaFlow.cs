@@ -380,10 +380,21 @@ public sealed partial class GameRoot
             "hidden-vehicle-relock-restores-five", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
         QaCheck(Mathf.Abs((float)_volumeSlider.Value - Mathf.Round(PlayerProfile.MasterVolume * 100f)) < 0.5f, "settings-slider-initial-sync",
             $"slider={_volumeSlider.Value} profile={PlayerProfile.MasterVolume:0.00}");
+        QaCheck(Mathf.Abs((float)_musicVolumeSlider.Value - Mathf.Round(PlayerProfile.MusicVolume * 100f)) < 0.5f,
+            "settings-music-slider-initial-sync",
+            $"slider={_musicVolumeSlider.Value} profile={PlayerProfile.MusicVolume:0.00}");
         _volumeSlider.Value = 55;
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f && _lblVolumeValue.Text == "55%", "settings-volume-55",
             $"profile={PlayerProfile.MasterVolume:0.00} label={_lblVolumeValue.Text}");
+        _musicVolumeSlider.Value = 66;
+        await QaWaitFrames(1);
+        QaCheck(Mathf.Abs(PlayerProfile.MusicVolume - 0.66f) < 0.011f
+                && Mathf.Abs(_gameMusic.MusicVolume - 0.66f) < 0.011f
+                && _lblMusicVolumeValue.Text == "66%"
+                && (!_gameMusic.Enabled || _gameMusic.EffectiveGain > 0.28f),
+            "settings-music-volume-66",
+            $"profile={PlayerProfile.MusicVolume:0.00} game={_gameMusic.MusicVolume:0.00} gain={_gameMusic.EffectiveGain:0.000} label={_lblMusicVolumeValue.Text}");
         _sensitivitySlider.Value = 120;
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.SteerSensitivity - 1.2f) < 0.011f && MathF.Abs(_steerSensitivity - 1.2f) < 0.011f
@@ -484,17 +495,27 @@ public sealed partial class GameRoot
         await QaWaitFrames(40);
         QaCheck(_raceTime > 0.05f && phys.Proj.S > 1f, "autopilot-moving", $"t={_raceTime:0.00}s s={phys.Proj.S:0.0}m speed={phys.SpeedKph:0}kph");
         bool rowsClean = true;
+        bool gapsOk = _hudStandings.RowCount >= 1 && Mathf.Abs(_hudStandings.Rows[0].GapMeters) < 0.05f;
+        string gapSummary = "";
         for (int i = 0; i < _hudStandings.RowCount; i++)
         {
-            string name = _hudStandings.Rows[i].Name;
+            HudStandingRow row = _hudStandings.Rows[i];
+            string name = row.Name;
             if (name.Contains("领先") || name.Contains("落后")) rowsClean = false;
+            gapsOk &= row.GapMeters >= 0f && float.IsFinite(row.GapMeters);
+            if (i > 0) gapsOk &= row.GapMeters + 0.05f >= _hudStandings.Rows[i - 1].GapMeters;
+            if (i > 0) gapSummary += "/";
+            gapSummary += row.GapMeters.ToString("0");
         }
+        gapsOk &= HudStandingsWidget.FormatGap(0f, true).Contains("领跑")
+                  && HudStandingsWidget.FormatGap(123.4f, false) == "落后 123 m"
+                  && HudStandingsWidget.FormatGap(1234f, false).Contains("km");
         QaCheck(SoloOpponentCount >= 1 && _hudStandings.Visible && !_hudPosPanel.Visible
                 && _hudStandings.RowCount == SoloOpponentCount + 1
                 && _hudStandings.HighlightedRank >= 1 && _hudStandings.HighlightedRank <= _hudStandings.RowCount
-                && rowsClean,
+                && rowsClean && gapsOk,
             "hud-multi-car-standings-highlight-player",
-            $"rows={_hudStandings.RowCount} highlighted=P{_hudStandings.HighlightedRank} posPanel={_hudPosPanel.Visible}");
+            $"rows={_hudStandings.RowCount} highlighted=P{_hudStandings.HighlightedRank} posPanel={_hudPosPanel.Visible} gaps={gapSummary}");
         QaCapture("05b-race-standings");
 
         // ---- 中途 1/2 键换车并换回 ----
@@ -522,6 +543,12 @@ public sealed partial class GameRoot
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.60f) < 0.011f && MathF.Abs(_audio.MasterVolume - PlayerProfile.MasterVolume) < 0.011f,
             "race-settings-volume-live", $"profile={PlayerProfile.MasterVolume:0.00} audio={_audio.MasterVolume:0.00}");
+        _musicVolumeSlider.Value = 72;
+        await QaWaitFrames(1);
+        QaCheck(MathF.Abs(PlayerProfile.MusicVolume - 0.72f) < 0.011f && Mathf.Abs(_gameMusic.MusicVolume - 0.72f) < 0.011f
+                && _lblMusicVolumeValue.Text == "72%",
+            "race-settings-music-volume-live",
+            $"profile={PlayerProfile.MusicVolume:0.00} game={_gameMusic.MusicVolume:0.00} label={_lblMusicVolumeValue.Text}");
         int raceWeather0 = _weatherVariant;
         CycleWeatherSetting();
         await QaWaitFrames(1);
@@ -671,6 +698,8 @@ public sealed partial class GameRoot
         await QaWaitFrames(1);
         _volumeSlider.Value = 55;
         await QaWaitFrames(1);
+        _musicVolumeSlider.Value = 66;
+        await QaWaitFrames(1);
         _sensitivitySlider.Value = 125;
         await QaWaitFrames(1);
         _sensitivitySlider.Value = 120;
@@ -688,6 +717,10 @@ public sealed partial class GameRoot
         }
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f && _lblVolumeValue.Text == "55%", "final-settings-volume-55",
             $"{PlayerProfile.MasterVolume:0.00} / {_lblVolumeValue.Text}");
+        QaCheck(Mathf.Abs(PlayerProfile.MusicVolume - 0.66f) < 0.011f && _lblMusicVolumeValue.Text == "66%"
+                && Mathf.Abs(_gameMusic.MusicVolume - 0.66f) < 0.011f,
+            "final-settings-music-volume-66",
+            $"{PlayerProfile.MusicVolume:0.00} / {_lblMusicVolumeValue.Text} / {_gameMusic.MusicVolume:0.00}");
         QaCheck(MathF.Abs(PlayerProfile.SteerSensitivity - 1.2f) < 0.011f && _lblSensitivityValue.Text == "120%", "final-settings-sensitivity-120",
             $"{PlayerProfile.SteerSensitivity:0.00} / {_lblSensitivityValue.Text}");
         QaCheck(PlayerProfile.WeatherVariant == 1 && _weatherVariant == 1 && _lblWeatherValue.Text.StartsWith("多云"), "final-settings-weather-cloudy",
@@ -702,6 +735,8 @@ public sealed partial class GameRoot
         QaCheck(!_settingsOpen && !_settingsScrim.Visible, "final-settings-closed");
         QaCheck(QaConfigNumber("settings", "master_volume", out float cfgVol) && MathF.Abs(cfgVol - 0.55f) < 0.011f, "config-volume-persisted", $"{cfgVol:0.00}");
         QaCheck(QaConfigNumber("settings", "steer_sensitivity", out float cfgSens) && MathF.Abs(cfgSens - 1.2f) < 0.011f, "config-sensitivity-persisted", $"{cfgSens:0.00}");
+        QaCheck(QaConfigNumber("settings", "music_volume", out float cfgMusicVol) && MathF.Abs(cfgMusicVol - 0.66f) < 0.011f,
+            "config-music-volume-persisted", $"{cfgMusicVol:0.00}");
         QaCheck(QaConfigNumber("settings", "weather_variant", out float cfgWeather) && MathF.Abs(cfgWeather - 1f) < 0.01f, "config-weather-persisted", $"{cfgWeather:0}");
         QaCheck(QaConfigBool("settings", "music_enabled", out bool cfgMusic) && !cfgMusic, "config-music-persisted-off");
         QaCheck(QaConfigNumber("settings", "music_track_index", out float cfgMusicTrack)
@@ -718,6 +753,10 @@ public sealed partial class GameRoot
         QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length,
             "verify-hidden-vehicle-remains-locked", $"cards={QaVehicleCardCount}");
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f, "verify-loaded-volume", $"{PlayerProfile.MasterVolume:0.00}");
+        QaCheck(Mathf.Abs(PlayerProfile.MusicVolume - 0.66f) < 0.011f
+                && Mathf.Abs(_gameMusic.MusicVolume - 0.66f) < 0.011f,
+            "verify-loaded-music-volume",
+            $"profile={PlayerProfile.MusicVolume:0.00} game={_gameMusic.MusicVolume:0.00}");
         QaCheck(PlayerProfile.WeatherVariant == 1 && _weatherVariant == 1, "verify-loaded-weather", $"{PlayerProfile.WeatherVariant}/{_weatherVariant}");
         QaCheck(MathF.Abs(PlayerProfile.SteerSensitivity - 1.2f) < 0.011f && MathF.Abs(_steerSensitivity - 1.2f) < 0.011f, "verify-loaded-sensitivity",
             $"{PlayerProfile.SteerSensitivity:0.00}/{_steerSensitivity:0.00}");
@@ -754,9 +793,13 @@ public sealed partial class GameRoot
         QaCapture("11-verify-profile-lobby");
         await QaPressKey(Key.O);
         await QaWaitFrames(2);
-        QaCheck(_settingsOpen && Mathf.Abs((float)_volumeSlider.Value - 55f) < 0.5f && Mathf.Abs((float)_sensitivitySlider.Value - 120f) < 0.5f
-                && _lblVolumeValue.Text == "55%" && _lblSensitivityValue.Text == "120%", "verify-settings-controls",
-            $"vol={_volumeSlider.Value} sens={_sensitivitySlider.Value} labels={_lblVolumeValue.Text}/{_lblSensitivityValue.Text}");
+        QaCheck(_settingsOpen && Mathf.Abs((float)_volumeSlider.Value - 55f) < 0.5f
+                && Mathf.Abs((float)_musicVolumeSlider.Value - 66f) < 0.5f
+                && Mathf.Abs((float)_sensitivitySlider.Value - 120f) < 0.5f
+                && _lblVolumeValue.Text == "55%" && _lblMusicVolumeValue.Text == "66%" && _lblSensitivityValue.Text == "120%",
+            "verify-settings-controls",
+            $"vol={_volumeSlider.Value} music={_musicVolumeSlider.Value} sens={_sensitivitySlider.Value} " +
+            $"labels={_lblVolumeValue.Text}/{_lblMusicVolumeValue.Text}/{_lblSensitivityValue.Text}");
         QaCheck(_lblWeatherValue.Text.StartsWith("多云"), "verify-settings-weather-label", _lblWeatherValue.Text);
         QaCheck(!_gameMusic.Enabled && _btnMusicToggle.Text.Contains("关"), "verify-settings-music-label", _btnMusicToggle.Text);
         await QaWaitFrames(3);
