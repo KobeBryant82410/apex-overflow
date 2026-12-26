@@ -223,8 +223,11 @@ public sealed partial class SceneStreamingDirector : Node
             {
                 along = entry.RouteS - projection.S;
             }
-            bool inWindow = along >= -entry.RetainBehind && along <= entry.PreloadAhead;
-            bool close = entry.SpatialRadius > 0f && spatialDistance <= entry.SpatialRadius;
+            // 迟滞带：已显示的分块在边缘多保留一段距离再隐藏，避免相机轻微摆动导致整块树木闪烁。
+            float alongPad = entry.Visible ? 140f : 0f;
+            float spatialPad = entry.Visible ? 90f : 0f;
+            bool inWindow = along >= -entry.RetainBehind - alongPad && along <= entry.PreloadAhead + alongPad;
+            bool close = entry.SpatialRadius > 0f && spatialDistance <= entry.SpatialRadius + spatialPad;
             bool visible = inWindow || close;
             entry.SetVisible(visible);
             if (visible)

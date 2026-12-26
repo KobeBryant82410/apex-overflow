@@ -4,7 +4,8 @@ namespace ApexOverflowNative;
 
 /// <summary>
 /// 场景可见层的单一策略源。近景负责触手可及的扫描资产，中景承接高模林带/岩体，
-/// 远景用独立低面数闭环层补齐空隙；相邻层必须重叠，禁止靠单一可见距离硬切。
+/// 远景用同一批扫描网格生成的 ≥1 万面几何 LOD MultiMesh 闭环；相邻层必须重叠，
+/// 禁止低面替身、纸片树或靠单一可见距离硬切。
 /// </summary>
 public static class SceneLayerPolicy
 {
@@ -30,10 +31,10 @@ public static class SceneLayerPolicy
     public const float FarForwardCoverage = 0.62f;
 
     public static float MidgroundVisibility(float authoredDistance)
-        => Mathf.Clamp(authoredDistance * 0.65f, 300f, 700f);
+        => Mathf.Clamp(authoredDistance * 0.90f, 320f, 1000f);
 
     public static float MidgroundFade(float visibility)
-        => Mathf.Clamp(visibility * 0.16f, 48f, 128f);
+        => Mathf.Clamp(visibility * 0.15f, 52f, 150f);
 
     public static float ActorVisibility(float authoredDistance)
         => Mathf.Clamp(authoredDistance * 0.78f, 300f, 820f);

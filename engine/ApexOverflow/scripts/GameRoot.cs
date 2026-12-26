@@ -58,6 +58,8 @@ public sealed partial class GameRoot : Node3D
     private bool _nitroWasReady;
     private bool _nitroWasActive;
     private int _lastNitroTriggers;
+    private int _lastJumpLandings;
+    private int _lastSpeedPadTriggers;
     private bool _autoNitro;
     private float _raceTime;
     private bool _soloLaunchCounting;
@@ -113,6 +115,7 @@ public sealed partial class GameRoot : Node3D
     private Label _lblWeatherValue = null!;
     private Label _lblMusicInfo = null!;
     private Button _btnMusicToggle = null!;
+    private Button _btnItemMode = null!;
     private Button _btnAiCount = null!;
     private Button _btnAiMappingVehicle = null!;
     private Button _btnAiStrategy = null!;
@@ -571,7 +574,7 @@ public sealed partial class GameRoot : Node3D
         var vehPanel = MakePanel(_lobbyUi, new Vector2(1232, 136), new Vector2(332, 728),
             new Color(0.028f, 0.046f, 0.082f, 0.94f), new Color(0.30f, 0.43f, 0.62f, 0.52f));
         MakeLabel(vehPanel, "选择载具  /  GARAGE", 13, new Color("#819cbd"), new Vector2(18, 15), new Vector2(190, 20), true);
-        MakeLabel(vehPanel, "04 HIGH-POLY CARS", 10, new Color("#6682a3"), new Vector2(176, 17), new Vector2(138, 16), true, HorizontalAlignment.Right);
+        MakeLabel(vehPanel, $"{GameData.Vehicles.Length:00} HIGH-POLY CARS", 10, new Color("#6682a3"), new Vector2(176, 17), new Vector2(138, 16), true, HorizontalAlignment.Right);
 
         for (int i = 0; i < GameData.Vehicles.Length; i++)
         {
@@ -850,10 +853,13 @@ public sealed partial class GameRoot : Node3D
         _volumeSlider.ValueChanged += OnVolumeChanged;
 
         // 2. 天气
-        MakeLabel(panel, "天气  /  WEATHER PRESET", 12, new Color("#b9cde5"), new Vector2(44, 160), new Vector2(300, 18), true);
-        Button weatherBtn = MakeButton(panel, "切换天气  ·  Q", new Vector2(44, 183), new Vector2(572, 44), CycleWeatherSetting, 15);
+        MakeLabel(panel, "天气  /  WEATHER", 12, new Color("#b9cde5"), new Vector2(44, 160), new Vector2(180, 18), true);
+        Button weatherBtn = MakeButton(panel, "切换天气  ·  Q", new Vector2(44, 183), new Vector2(274, 44), CycleWeatherSetting, 15);
         weatherBtn.Name = "WeatherPresetButton";
-        _lblWeatherValue = MakeLabel(panel, "", 12, new Color("#8fb0d2"), new Vector2(282, 160), new Vector2(334, 18), true, HorizontalAlignment.Right);
+        _lblWeatherValue = MakeLabel(panel, "", 11, new Color("#8fb0d2"), new Vector2(120, 160), new Vector2(200, 18), true, HorizontalAlignment.Right);
+        MakeLabel(panel, "道具模式  /  ITEM MODE", 12, new Color("#b9cde5"), new Vector2(338, 160), new Vector2(278, 18), true);
+        _btnItemMode = MakeButton(panel, "道具模式 · 关 OFF", new Vector2(338, 183), new Vector2(278, 44), ToggleItemModeSetting, 15);
+        _btnItemMode.Name = "ItemModeButton";
 
         // 3. 背景音乐：开关 + 切歌 + 当前曲目/作者/许可信息
         MakeLabel(panel, "背景音乐  /  BACKGROUND MUSIC", 12, new Color("#b9cde5"), new Vector2(44, 242), new Vector2(360, 18), true);
@@ -1327,6 +1333,7 @@ public sealed partial class GameRoot : Node3D
             _world.CurrentStyle.AccentB);
         _physics = new VehiclePhysics(_selectedVehicle, _world.Route, RaceRules.FuelTankScale(_world.Def));
         _physics.SetJumpRamps(_world.JumpRamps);
+        _physics.SetSpeedPads(_world.SpeedPads);
         if (_startS >= 0f) _physics.ResetAt(_startS, true);
         if (NetworkRacing && !_network.IsHost) _physics.ResetAt(_physics.Proj.S, true, -2.8f);
         var gateObstacles = new List<RouteObstacle>();
@@ -1357,6 +1364,8 @@ public sealed partial class GameRoot : Node3D
         _audio?.SetLobbyActive(false);
         _audio?.SetRaceActive(true);
         _lastNitroTriggers = 0;
+        _lastJumpLandings = 0;
+        _lastSpeedPadTriggers = 0;
         _raceVehicle = new VehicleVisual { Name = "PlayerVehicle" };
         AddChild(_raceVehicle);
         _raceVehicle.Build(_selectedVehicle);
@@ -1614,6 +1623,16 @@ public sealed partial class GameRoot : Node3D
         {
             _lastNitroTriggers = _physics.NitroTriggers;
             _audio?.PlayNitroIgnite();
+        }
+        if (_physics.JumpLandings > _lastJumpLandings)
+        {
+            _lastJumpLandings = _physics.JumpLandings;
+            ShowToast("飞坡加速 · 极速 +15% · 5s", new Color("#ffd166"));
+        }
+        if (_physics.SpeedPadTriggers > _lastSpeedPadTriggers)
+        {
+            _lastSpeedPadTriggers = _physics.SpeedPadTriggers;
+            ShowToast("加速路块 · 极速 +10% · 6s", new Color("#36e6ff"));
         }
         _audio?.UpdateAudio(dt * steps, _physics.SpeedKph,
             Mathf.Clamp(_physics.Rpm / Mathf.Max(1000f, _physics.RedlineRpm), 0f, 1.02f),
@@ -2274,6 +2293,12 @@ public sealed partial class GameRoot : Node3D
         WeatherPreset preset = WeatherSystem.PresetAt(theme, _weatherVariant);
         string[] labels = { "晴朗", "多云", "雨雾" };
         _lblWeatherValue.Text = $"{labels[Mathf.Clamp(_weatherVariant, 0, 2)]}  ·  {preset.Name}";
+        if (_btnItemMode != null)
+        {
+            bool itemOn = PlayerProfile.ItemModeEnabled;
+            _btnItemMode.Text = itemOn ? "道具模式 · 开 ON" : "道具模式 · 关 OFF";
+            _btnItemMode.AddThemeColorOverride("font_color", itemOn ? new Color("#6ff1ff") : new Color("#8fa3bf"));
+        }
         if (_gameMusic != null)
         {
             bool musicOn = _gameMusic.Enabled;
@@ -2343,6 +2368,24 @@ public sealed partial class GameRoot : Node3D
         PlayerProfile.SetWeatherVariant(_weatherVariant);
         if (_world != null && _screen != RootScreen.Lobby)
             _world.SetWeatherVariant(_weatherVariant);
+        RefreshSettingsUi();
+        _audio?.PlayUiClick();
+    }
+
+    private void ToggleItemModeSetting()
+    {
+        bool enabled = !PlayerProfile.ItemModeEnabled;
+        PlayerProfile.SetItemModeEnabled(enabled);
+        if (_world != null && (_screen == RootScreen.Racing || _screen == RootScreen.Results))
+        {
+            _world.RebuildSpeedPads();
+            _physics?.SetSpeedPads(_world.SpeedPads);
+            _lastSpeedPadTriggers = 0;
+            _opponent?.SetSpeedPads(_world.SpeedPads);
+            foreach (RaceOpponent companion in _aiCompanions) companion.SetSpeedPads(_world.SpeedPads);
+            ShowToast(enabled ? "道具模式已开启 · 加速路块上线" : "道具模式已关闭 · 加速路块已收起",
+                enabled ? new Color("#36e6ff") : new Color("#8fa3bf"));
+        }
         RefreshSettingsUi();
         _audio?.PlayUiClick();
     }
@@ -2554,6 +2597,8 @@ public sealed partial class GameRoot : Node3D
                 _physics.ResetAt(_physics.Proj.S, false);
                 // ResetAt 会把氮气计数清零；同步声音/VFX 记账，避免复位后氮气点火音效丢失。
                 _lastNitroTriggers = _physics.NitroTriggers;
+                _lastJumpLandings = _physics.JumpLandings;
+                _lastSpeedPadTriggers = _physics.SpeedPadTriggers;
                 _nitroWasReady = false;
                 _nitroWasActive = false;
                 _prevRaceS = _physics.Proj.S;

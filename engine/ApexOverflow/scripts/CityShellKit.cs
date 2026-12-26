@@ -13,8 +13,8 @@ public sealed class CityShellStats
 }
 
 /// <summary>
-/// 写实云湾的轻量天际线壳体。近层街屋、中层社区塔楼、远层天际线按 340 米空间格合成
-/// MultiMesh，封住高模城市组件之间的空洞；只使用低面数闭合楼体，不替代近景扫描资材。
+/// 写实云湾的高模天际线延展层。近层街屋、中层社区塔楼、远层天际线按 340 米空间格合成
+/// MultiMesh，全部复用 HighPolyCityTowerKit 的十万面级完整塔楼网格，不含任何低模替身。
 /// </summary>
 public static class CityShellKit
 {
@@ -35,15 +35,12 @@ public static class CityShellKit
 
     private static readonly TierSpec[] Tiers =
     {
-        new(0, 34f, 22f, 58f, 10f, 34f, 10f, 21f, 430f),
-        new(1, 48f, 66f, 184f, 22f, 86f, 15f, 31f, 980f),
-        new(2, 78f, 214f, 510f, 46f, 148f, 23f, 45f, 2350f),
+        new(0, 70f, 86f, 150f, 24f, 64f, 13f, 24f, 640f),
+        new(1, 92f, 150f, 300f, 42f, 116f, 19f, 36f, 1420f),
+        new(2, 104f, 290f, 560f, 64f, 188f, 32f, 64f, 2600f),
     };
 
-    private static readonly Color[] Bodies =
-    {
-        new("#c9c4b8"), new("#aeb5bb"), new("#d7cdbd"), new("#8f9aa4"), new("#b8aa98"), new("#d2c6b3"),
-    };
+    private const float NearDetailRange = 190f;
 
     public static CityShellStats Build(
         Node3D parent,
@@ -67,11 +64,14 @@ public static class CityShellKit
                     {
                         float jitter = ((float)rng.NextDouble() - 0.5f) * spec.Spacing * 0.64f;
                         float rawS = Mathf.Clamp(s + jitter, zone * zoneLength + 8f, (zone + 1) * zoneLength - 8f);
-                        float lateral = Mathf.Lerp(spec.LatMin, spec.LatMax, (float)rng.NextDouble());
+                        float lateral = Mathf.Lerp(spec.LatMin, spec.LatMax,
+                            Mathf.Pow((float)rng.NextDouble(), 1.32f));
                         Vector3 pos = GroundPoint(route, rawS, side, lateral);
-                        if (minRouteDist(pos) < route.HalfWidth + (tier == 0 ? 15f : 22f)) continue;
                         float width = Mathf.Lerp(spec.MinWidth, spec.MaxWidth, (float)rng.NextDouble());
                         float depth = width * (0.76f + (float)rng.NextDouble() * 0.52f);
+                        // 塔楼原型归一化占地约 ±0.51，按旋转后的最远角半径 + 粗网格误差避让整条路线。
+                        float footprintRadius = 0.54f * MathF.Sqrt(width * width + depth * depth) + 7f;
+                        if (minRouteDist(pos) < route.HalfWidth + footprintRadius) continue;
                         float height = Mathf.Lerp(spec.MinHeight, spec.MaxHeight,
                             Mathf.Pow((float)rng.NextDouble(), tier == 2 ? 0.72f : 1.15f));
                         placements.Add(new Placement
@@ -79,7 +79,7 @@ public static class CityShellKit
                             Position = pos,
                             Yaw = (float)rng.NextDouble() * Mathf.Tau,
                             Scale = new Vector3(width, height, depth),
-                            Variant = rng.Next(4),
+                            Variant = rng.Next(HighPolyCityTowerKit.ProfileCount),
                             Tier = tier,
                             CellX = Mathf.FloorToInt(pos.X / 340f),
                             CellZ = Mathf.FloorToInt(pos.Z / 340f),
@@ -97,7 +97,19 @@ public static class CityShellKit
             if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<Placement>();
             list.Add(p);
         }
-        Mesh[] meshes = BuildMeshes();
+        Mesh[] farMeshes = new Mesh[HighPolyCityTowerKit.ProfileCount];
+        Mesh[] nearMeshes = new Mesh[HighPolyCityTowerKit.ProfileCount];
+        int[] farTriangles = new int[farMeshes.Length];
+        int[] nearTriangles = new int[nearMeshes.Length];
+        HighPolyCityTowerKit.EnsureLoaded();
+        for (int i = 0; i < farMeshes.Length; i++)
+        {
+            string profile = HighPolyCityTowerKit.Profiles[i];
+            farMeshes[i] = HighPolyCityTowerKit.GetMesh(profile, false);
+            nearMeshes[i] = HighPolyCityTowerKit.GetMesh(profile, true);
+            farTriangles[i] = CountTriangles(farMeshes[i]);
+            nearTriangles[i] = CountTriangles(nearMeshes[i]);
+        }
         int serial = 0;
         foreach (var kv in cells)
         {
@@ -127,7 +139,9 @@ public static class CityShellKit
             foreach (var bucket in buckets)
             {
                 List<Placement> items = bucket.Value;
-                Mesh mesh = meshes[Mathf.Abs(bucket.Key.Variant) % meshes.Length];
+                int variant = Mathf.Abs(bucket.Key.Variant) % farMeshes.Length;
+                Mesh mesh = farMeshes[variant];
+                stats.Triangles += (long)farTriangles[variant] * items.Count;
                 var mm = new MultiMesh
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -146,9 +160,8 @@ public static class CityShellKit
                 }
                 var instance = new MultiMeshInstance3D
                 {
-                    Name = $"T{bucket.Key.Tier}_V{bucket.Key.Variant}",
+                    Name = $"T{bucket.Key.Tier}_V{variant}",
                     Multimesh = mm,
-                    MaterialOverride = MeshBatch.VertexColorMaterial(0.72f, 0.04f, true),
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                     VisibilityRangeEnd = items[0].Visibility,
                     VisibilityRangeEndMargin = Mathf.Clamp(items[0].Visibility * 0.18f, 42f, 240f),
@@ -157,6 +170,37 @@ public static class CityShellKit
                 };
                 instance.SetMeta("apex_world_aabb", worldBounds);
                 chunk.AddChild(instance);
+
+                // 近处切换到同一高模塔原型的高精度档（30–43 万面），远处的十万面级
+                // 完整网格继续封住天际线；两档都是真实高模几何，不使用低模替身。
+                var nearMm = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    UseColors = false,
+                    Mesh = nearMeshes[variant],
+                    InstanceCount = items.Count,
+                };
+                for (int i = 0; i < items.Count; i++)
+                {
+                    Placement p = items[i];
+                    Basis basis = new Basis(Vector3.Up, p.Yaw).Scaled(p.Scale);
+                    nearMm.SetInstanceTransform(i, new Transform3D(basis, p.Position - center));
+                }
+                var nearInstance = new MultiMeshInstance3D
+                {
+                    Name = $"T{bucket.Key.Tier}_V{variant}_NearDetail",
+                    Multimesh = nearMm,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    VisibilityRangeEnd = NearDetailRange,
+                    VisibilityRangeEndMargin = 24f,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    ExtraCullMargin = 80f,
+                };
+                nearInstance.SetMeta("apex_world_aabb", worldBounds);
+                chunk.AddChild(nearInstance);
+                instance.VisibilityRangeBegin = NearDetailRange - 24f;
+                instance.VisibilityRangeBeginMargin = 0f;
+                stats.Triangles += (long)nearTriangles[variant] * Math.Min(items.Count, 6);
                 stats.Instances += items.Count;
             }
             chunk.SetMeta("apex_stream_chunk", true);
@@ -168,9 +212,7 @@ public static class CityShellKit
             parent.AddChild(chunk);
             stats.Chunks++;
         }
-        foreach (Mesh mesh in meshes) stats.Triangles += CountTriangles(mesh);
-        stats.Triangles *= Math.Max(1, stats.Instances / Math.Max(1, meshes.Length));
-        GD.Print($"[CityShellKit] cloud bay structural shell {stats.Summary}");
+        GD.Print($"[CityShellKit] cloud bay high-poly skyline {stats.Summary}");
         return stats;
     }
 
@@ -184,50 +226,6 @@ public static class CityShellKit
         float ease = f * f * (3f - 2f * f);
         point.Y = sample.Pos.Y - 0.06f + (-7.5f + 0.06f - sample.Pos.Y) * ease;
         return point;
-    }
-
-    private static Mesh[] BuildMeshes()
-    {
-        Mesh[] meshes = new Mesh[4];
-        for (int variant = 0; variant < meshes.Length; variant++)
-        {
-            var batch = new MeshBatch();
-            Color body = Bodies[variant % Bodies.Length];
-            Color trim = body.Lightened(0.22f);
-            Color glassA = new("#e6bd82");
-            Color glassB = new("#bfd8e1");
-            void UnitBox(Vector3 center, Vector3 size, Color color)
-                => batch.Box(center, size, color, 0f);
-            switch (variant)
-            {
-                case 0:
-                    UnitBox(new Vector3(0f, 0.5f, 0f), new Vector3(1f, 1f, 0.72f), body);
-                    UnitBox(new Vector3(0f, 1.01f, 0f), new Vector3(1.04f, 0.025f, 0.76f), trim);
-                    break;
-                case 1:
-                    UnitBox(new Vector3(0f, 0.5f, 0f), new Vector3(0.76f, 1f, 0.76f), body);
-                    UnitBox(new Vector3(0f, 1.015f, 0f), new Vector3(0.62f, 0.035f, 0.62f), trim);
-                    UnitBox(new Vector3(0f, 1.075f, 0f), new Vector3(0.12f, 0.08f, 0.12f), trim.Darkened(0.26f));
-                    break;
-                case 2:
-                    UnitBox(new Vector3(0f, 0.33f, 0f), new Vector3(1f, 0.66f, 1f), body);
-                    UnitBox(new Vector3(0.04f, 0.82f, -0.03f), new Vector3(0.72f, 0.36f, 0.72f), body.Lightened(0.08f));
-                    break;
-                default:
-                    UnitBox(new Vector3(-0.26f, 0.5f, 0f), new Vector3(0.45f, 1f, 0.86f), body);
-                    UnitBox(new Vector3(0.26f, 0.39f, 0.04f), new Vector3(0.45f, 0.78f, 0.86f), body.Darkened(0.07f));
-                    break;
-            }
-            for (int floor = 1; floor <= 7; floor++)
-            {
-                float y = floor / 8.2f;
-                Color window = (floor + variant) % 3 == 0 ? glassA : glassB;
-                float thickness = 0.018f + 0.004f * (variant % 3);
-                UnitBox(new Vector3(0f, y, 0f), new Vector3(1.012f, thickness, 1.012f), window);
-            }
-            meshes[variant] = batch.BuildMesh($"CloudBayShell_{variant}");
-        }
-        return meshes;
     }
 
     private static int CountTriangles(Mesh mesh)

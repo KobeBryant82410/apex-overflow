@@ -15,6 +15,8 @@ public sealed partial class RaceWorld : Node3D
     public List<CheckpointGate> Gates { get; private set; } = new();
     public List<TunnelInfo> Tunnels { get; private set; } = new();
     public List<RouteJumpRamp> JumpRamps { get; private set; } = new();
+    public List<RouteSpeedPad> SpeedPads { get; private set; } = new();
+    private Node3D? _speedPadsRoot;
     public List<Node3D> Roadside { get; private set; } = new();
     public ThemeStyle CurrentStyle { get; private set; }
 
@@ -57,6 +59,7 @@ public sealed partial class RaceWorld : Node3D
             BuildRoadAndTerrain();
             _cityVision = CityVisionPreview.BuildRaceCity(this, Def, Route, CurrentStyle);
             _cityVision.ApplyRaceStyle(CurrentStyle, _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var cityWeather) ? cityWeather : null);
+            BuildMidground();
         }
         else
         {
@@ -71,6 +74,7 @@ public sealed partial class RaceWorld : Node3D
         BuildGates();
         BuildRoadsideDressing();
         BuildJumpRamps();
+        RebuildSpeedPads();
         string tourDir = OS.GetEnvironment("APEX_CITY_TOUR_DIR");
         if (!string.IsNullOrEmpty(tourDir) && Def.Layout == "city-vision")
             AddChild(new CityLapTour { Name = "CityLapTour", Route = Route, OutDir = tourDir });
@@ -905,6 +909,20 @@ public sealed partial class RaceWorld : Node3D
                  $"max={JumpRampKit.LastBuiltMaxTriangles:N0}");
     }
 
+    public void RebuildSpeedPads()
+    {
+        if (_speedPadsRoot != null)
+        {
+            if (_speedPadsRoot.GetParent() != null) _speedPadsRoot.GetParent().RemoveChild(_speedPadsRoot);
+            _speedPadsRoot.QueueFree();
+            _speedPadsRoot = null;
+        }
+        SpeedPads = SpeedPadKit.PlanAll(Route, Def, JumpRamps, Tunnels);
+        _speedPadsRoot = SpeedPadKit.BuildAll(this, Route, Def, CurrentStyle, SpeedPads);
+        string padList = string.Join(", ", SpeedPads.ConvertAll(p => $"{p.S:0.0}@{p.Lateral:0.0}"));
+        GD.Print($"[RaceWorld] speed pads track={Def.Id} count={SpeedPads.Count} itemMode={(SpeedPadKit.IsEnabled ? "on" : "off")} positions=[{padList}]");
+    }
+
     public TunnelInfo? TunnelAt(float s)
     {
         float wrapped = Route.WrapS(s);
@@ -1030,14 +1048,14 @@ public sealed partial class RaceWorld : Node3D
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/pine_sapling_small/pine_sapling_small_1k.gltf",
             Def.IsEndless ? 90 : 1600, new Vector3(5.8f, 9f, 5.8f), zone, 5.6f, 0f, false, 360f, false);
         // 高密度地被与灌木，打破"空草地 + 贴纸树"的廉价感。
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fern_02/fern_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
             Def.IsEndless ? 260 : 2800, new Vector3(2.2f, 1.05f, 2.2f), zone, 3.45f, 0f, false, 340f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
             Def.IsEndless ? 200 : 1600, new Vector3(2.8f, 1.7f, 2.8f), zone, 3.7f, 0.1f, false, 360f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_02/shrub_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf",
             Def.IsEndless ? 170 : 1100, new Vector3(2.35f, 1.45f, 2.35f), zone, 3.7f, 0.1f, false, 330f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf",
-            Def.IsEndless ? 300 : 3600, new Vector3(1.5f, 0.68f, 1.5f), zone, 3.4f, 0f, false, 310f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
+            Def.IsEndless ? 300 : 3600, new Vector3(1.35f, 0.56f, 1.35f), zone, 3.4f, 0f, false, 310f, false);
     }
 
     private void BuildRedwood(float s0, float s1, int zone)
@@ -1047,17 +1065,17 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 34 : 330, new Vector3(12f, 10.5f, 12f), zone, 9.5f, 0f, true, 320f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
             Def.IsEndless ? 44 : 340, new Vector3(9.5f, 22f, 9.5f), zone, 8.5f, 0f, true, 400f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/fern_02/fern_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
             Def.IsEndless ? 320 : 2900, new Vector3(2.25f, 1.12f, 2.25f), zone, 3.45f, 0f, false, 340f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_02/shrub_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf",
             Def.IsEndless ? 260 : 2000, new Vector3(2.5f, 1.55f, 2.5f), zone, 3.7f, 0.1f, false, 340f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/nettle_plant/nettle_plant_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
             Def.IsEndless ? 200 : 1250, new Vector3(1.6f, 1.05f, 1.6f), zone, 3.45f, 0.08f, false, 300f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/flower_ursinia/flower_ursinia_2k.gltf",
             Def.IsEndless ? 180 : 1350, new Vector3(0.78f, 0.55f, 0.78f), zone, 3.4f, 0f, false, 300f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/grass_medium_01/grass_medium_01_1k.gltf",
-            Def.IsEndless ? 300 : 3300, new Vector3(1.55f, 0.72f, 1.55f), zone, 3.4f, 0f, false, 310f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
+            Def.IsEndless ? 300 : 3300, new Vector3(1.4f, 0.62f, 1.4f), zone, 3.4f, 0f, false, 310f, false);
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
             Def.IsEndless ? 8 : 16, new Vector3(4.2f, 3f, 4.2f), zone, 24f, 6f, false, 520f, false);
     }
 
@@ -1081,9 +1099,9 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 360 : 2300, new Vector3(1.8f, 1.35f, 1.8f), zone, 3.55f, 0f, false, 320f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf",
             Def.IsEndless ? 380 : 2300, new Vector3(2.25f, 1.25f, 2.25f), zone, 3.5f, 0.1f, false, 340f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_03/shrub_03_1k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
             Def.IsEndless ? 340 : 2100, new Vector3(2f, 1.05f, 2f), zone, 3.5f, 0f, false, 320f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/rock_face_02/rock_face_02_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
             Def.IsEndless ? 10 : 28, new Vector3(5f, 3.2f, 5f), zone, 24f, 5f, false, 560f, false);
     }
 
@@ -1434,12 +1452,10 @@ public sealed partial class RaceWorld : Node3D
                 chunkBatches[ci] = new CityTowerKit.Batches();
                 float midS = Mathf.Clamp(s0 + (ci + 0.5f) * chunkSpan, s0, s1);
                 Vector3 center = RoadPoint(midS, 0f);
-                var root = new Node3D { Name = $"CityBlockChunk_{zone}_{ci}" };
+                var root = new Node3D { Name = $"CityStreetChunk_{zone}_{ci}", Position = center };
                 root.SetMeta("apex_stream_chunk", true);
                 root.SetMeta("apex_stream_center", center);
                 root.SetMeta("apex_layer", "near");
-                root.SetMeta("apex_preload_ahead", SceneLayerPolicy.PreloadAhead);
-                root.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
                 root.SetMeta("apex_preload_radius", SceneLayerPolicy.SpatialKeepRadius);
                 AddChild(root);
                 chunkRoots[ci] = root;
@@ -1448,23 +1464,43 @@ public sealed partial class RaceWorld : Node3D
         }
 
         int wallPlaced = 0;
+        int wallIndex = 0;
+        var streetBatches = new Dictionary<string, List<CityStreetfrontKit.InstanceSpec>>(StringComparer.Ordinal);
         if (Def.IsEndless)
         {
-            // 无尽都会的近景主体：沿赛道两侧连续铺设立面完整的多层街屋（裙房/橱窗/阳台/屋顶），
-            // 楼体全部合批进该片区的 8 个材质面，仅增加极少量 draw call；塔楼退居其后形成层次。
+            // 无尽都会的近景街墙全部使用 APSF 高细节实体楼群（橱窗、招牌灯箱、雨棚、
+            // 阳台、空调外机与屋顶机电均为真实几何），通过 MultiMesh 按 260m 空间格合批。
+            CityStreetfrontKit.EnsureLoaded();
+            CityStreetfrontKit.SetDaylight(1.06f, 0.42f, 0.72f, 0.80f, 0.52f);
+            string[] residentialPool =
+            {
+                "residential_sage", "residential_cream", "residential_rose", "residential_grey",
+                "residential_blue", "awning_brick", "awning_cream", "awning_brown",
+                "izakaya_brick", "izakaya_cream", "izakaya_wood", "market_brick", "market_ochre",
+                "residential_sand_tower", "residential_sage_tower", "residential_brick_tower",
+            };
+            string[] commercialPool =
+            {
+                "flagship_slate", "flagship_sand", "flagship_teal", "flagship_plaza",
+                "flagship_crown", "flagship_indigo", "flagship_copper", "residential_brick_tower",
+                "residential_sand_tower", "residential_sage_tower", "flagship_crown", "flagship_indigo",
+            };
+            string[] wallPool = district.TowerDensity >= 0.78f ? commercialPool : residentialPool;
+            Color[] wallTints =
+            {
+                new(1.00f, 0.96f, 0.86f), new(1.00f, 0.82f, 0.68f), new(0.88f, 0.95f, 0.88f),
+                new(0.88f, 0.93f, 1.00f), new(1.00f, 0.90f, 0.78f), new(0.94f, 0.88f, 0.96f),
+            };
             var wallRng = new System.Random(Def.Seed + 1700 + zone * 97);
             float zoneMid = s0 + len * 0.5f;
-            int wallIndex = 0;
-            float wallMin = district.Name == "滨水公园" ? 7f : Mathf.Clamp(district.HeightMin * 0.58f, 7f, 20f);
-            float wallMax = district.Name == "滨水公园" ? 12f : Mathf.Clamp(district.HeightMin * 0.98f, 11f, 30f);
             for (int side = -1; side <= 1; side += 2)
             {
-                float s = s0 + 66f + (side > 0 ? 3.2f : 0f);
+                float s = s0 + 42f + (side > 0 ? 2.4f : 0f);
                 while (s < s1 - 18f)
                 {
-                    float width = 16f + (float)wallRng.NextDouble() * 9f;
-                    float depth = 12.5f + (float)wallRng.NextDouble() * 5.5f;
-                    float gap = 0.45f + (float)wallRng.NextDouble() * 1.25f;
+                    float width = 14.2f + (float)wallRng.NextDouble() * 5.8f;
+                    float depth = 11.8f + (float)wallRng.NextDouble() * 3.6f;
+                    float gap = 0.35f + (float)wallRng.NextDouble() * 0.85f;
                     bool nearGate = Mathf.Abs(s + width * 0.5f - zoneMid) < width * 0.5f + 31f;
                     bool nearStart = s < 142f;
                     bool insideTunnel = false;
@@ -1477,11 +1513,11 @@ public sealed partial class RaceWorld : Node3D
                         s += width + gap;
                         continue;
                     }
-                    float setback = 7.0f + (float)wallRng.NextDouble() * 3.2f;
+                    float setback = 6.2f + (float)wallRng.NextDouble() * 2.4f;
                     float lat = side * (Route.HalfWidth + 6.2f + setback + depth * 0.5f);
                     Vector3 tangent = RoadTangent(s + width * 0.5f);
                     Vector3 center = RoadPoint(s + width * 0.5f, lat);
-                    float yaw = Mathf.Atan2(tangent.X, tangent.Z);
+                    float faceYaw = MathF.Atan2(-tangent.Z * side, tangent.X * side);
                     bool cornersClear = true;
                     for (int ix = -1; ix <= 1 && cornersClear; ix++)
                     {
@@ -1490,9 +1526,9 @@ public sealed partial class RaceWorld : Node3D
                             float lx = ix * width * 0.5f;
                             float lz = iz * depth * 0.5f;
                             Vector3 check = new(
-                                center.X + lx * Mathf.Cos(yaw) + lz * Mathf.Sin(yaw),
+                                center.X + lx * Mathf.Cos(faceYaw) + lz * Mathf.Sin(faceYaw),
                                 center.Y,
-                                center.Z - lx * Mathf.Sin(yaw) + lz * Mathf.Cos(yaw));
+                                center.Z - lx * Mathf.Sin(faceYaw) + lz * Mathf.Cos(faceYaw));
                             if (MinRouteDistXZ(check) < Route.HalfWidth + 5.6f)
                             {
                                 cornersClear = false;
@@ -1505,16 +1541,61 @@ public sealed partial class RaceWorld : Node3D
                         s += width + gap;
                         continue;
                     }
-                    float height = Mathf.Lerp(wallMin, wallMax, (float)wallRng.NextDouble());
-                    if (wallRng.NextDouble() < 0.10) height *= 1.22f;
+                    string variant = wallPool[(wallIndex + rng.Next(wallPool.Length)) % wallPool.Length];
+                    float height = variant switch
+                    {
+                        "flagship_indigo" => 44.5f,
+                        "residential_brick_tower" => 42f,
+                        "flagship_crown" => 36f,
+                        "flagship_copper" => 31f,
+                        "residential_sand_tower" => 33f,
+                        "residential_sage_tower" => 29f,
+                        "residential_rose" => 24.5f,
+                        "flagship_teal" => 20f,
+                        "flagship_slate" or "flagship_sand" => 16f,
+                        "flagship_plaza" => 15f,
+                        "awning_brown" or "awning_cream" or "awning_brick" => 12.2f,
+                        "izakaya_wood" or "izakaya_brick" or "izakaya_cream" => 11.2f,
+                        "market_slate" or "market_brick" or "market_ochre" => 8.8f,
+                        _ => 20f,
+                    };
+                    height *= 0.94f + (float)wallRng.NextDouble() * 0.13f;
                     int idx = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(s + width * 0.5f) / Route.Ds), 0, Route.Samples.Length - 1);
                     center.Y = center.Y - 0.14f + TerrainRiseAt(idx, center, Route.HalfWidth + 6.2f + setback + depth * 0.5f, true, st);
-                    CityTowerKit.Build(BatchAt(s + width * 0.5f), center, width, depth, height,
-                        yaw + (side > 0 ? 0f : Mathf.Pi), wallRng, st, wallIndex++);
+                    Basis rot = Basis.FromEuler(new Vector3(0f, faceYaw, 0f));
+                    Basis wallBasis = new(rot.X * width, rot.Y * height, rot.Z * depth);
+                    Transform3D wallTransform = new(wallBasis, center);
+                    Color tint = wallTints[(wallIndex * 7 + zone * 3) % wallTints.Length]
+                        .Lerp(district.FacadeTint, 0.22f);
+                    if (!streetBatches.TryGetValue(variant, out List<CityStreetfrontKit.InstanceSpec>? specs))
+                        streetBatches[variant] = specs = new List<CityStreetfrontKit.InstanceSpec>();
+                    specs.Add(new CityStreetfrontKit.InstanceSpec(wallTransform, tint));
+                    wallIndex++;
                     wallPlaced++;
                     s += width + gap;
                 }
             }
+            const float streetCell = 260f;
+            int streetNodes = 0;
+            foreach (KeyValuePair<string, List<CityStreetfrontKit.InstanceSpec>> kv in streetBatches)
+            {
+                var cells = new Dictionary<(int X, int Z), List<CityStreetfrontKit.InstanceSpec>>();
+                foreach (CityStreetfrontKit.InstanceSpec spec in kv.Value)
+                {
+                    Vector3 origin = spec.Transform.Origin;
+                    var cell = ((int)MathF.Floor(origin.X / streetCell), (int)MathF.Floor(origin.Z / streetCell));
+                    if (!cells.TryGetValue(cell, out List<CityStreetfrontKit.InstanceSpec>? bucket))
+                        cells[cell] = bucket = new List<CityStreetfrontKit.InstanceSpec>();
+                    bucket.Add(spec);
+                }
+                foreach (KeyValuePair<(int X, int Z), List<CityStreetfrontKit.InstanceSpec>> cell in cells)
+                {
+                    CityStreetfrontKit.CreateBatch(kv.Key, cell.Value, this,
+                        $"EndlessStreet_{zone}_{kv.Key}_{cell.Key.X}_{cell.Key.Z}", 460f, true);
+                    streetNodes++;
+                }
+            }
+            GD.Print($"[RaceWorld] endless streetfront high-poly zone={zone} instances={wallPlaced} variants={streetBatches.Count} multimeshNodes={streetNodes}");
         }
 
         // 街灯与道路设施：按片区密度布置，老城/港区用暖钠灯，商务带用冷白灯。
@@ -1687,10 +1768,20 @@ public sealed partial class RaceWorld : Node3D
             float sink = Mathf.Min(0.8f, targetSize.Y * 0.14f);
             inst.Position = new Vector3(pos.X, pos.Y - 0.06f + groundRise - sink, pos.Z);
             inst.Rotation = new Vector3(0f, Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z) + (float)rng.NextDouble() * Tau, 0f);
+            if (IsRoadsideTreeAsset(resPath))
+                inst.SetMeta("apex_street_tree", true);
             ApplyAssetRenderRange(inst, visibilityEnd, castShadow);
             AddChild(inst);
             placed++;
         }
+    }
+
+    private static bool IsRoadsideTreeAsset(string resPath)
+    {
+        return resPath.Contains("/fir_sapling", StringComparison.OrdinalIgnoreCase)
+               || resPath.Contains("/pine_sapling", StringComparison.OrdinalIgnoreCase)
+               || resPath.Contains("/island_tree", StringComparison.OrdinalIgnoreCase)
+               || resPath.Contains("/quiver_tree", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void ApplyAssetRenderRange(Node node, float visibilityEnd, bool castShadow)
@@ -1795,7 +1886,7 @@ public static class RenderQuality
     public const float SceneScale = 0.65f;
     public const float OutdoorShadowDistance = 90f;
     public const float LobbyShadowDistance = 30f;
-    public const float CityCrownChance = 0.035f;
+    public const float CityCrownChance = 0.06f;
     public const float PropDensityScale = 0.45f;
     public const float MidgroundSpacingScale = 2.4f;
     public const float MidgroundVisibilityScale = 0.65f;
@@ -1804,11 +1895,11 @@ public static class RenderQuality
     {
         viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
         viewport.Scaling3DScale = SceneScale;
-        viewport.Msaa3D = Viewport.Msaa.Disabled;
+        viewport.Msaa3D = Viewport.Msaa.Msaa2X;
         viewport.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
-        viewport.UseDebanding = false;
+        viewport.UseDebanding = true;
         RenderingServer.ViewportSetAnisotropicFilteringLevel(
-            viewport.GetViewportRid(), RenderingServer.ViewportAnisotropicFiltering.Anisotropy2X);
+            viewport.GetViewportRid(), RenderingServer.ViewportAnisotropicFiltering.Anisotropy4X);
         RenderingServer.DirectionalShadowAtlasSetSize(2048, false);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow);
         RenderingServer.PositionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow);

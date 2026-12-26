@@ -6,8 +6,9 @@ namespace ApexOverflowNative;
 
 /// <summary>
 /// 精品城市行道树运行时：使用 Poly Haven 实拍扫描高模树，
-/// 从同一全精度网格预烘焙显式 LOD，并按距离带分块渲染。
-/// 近景保留高面数扫描细节，中远景逐级减少不可见叶片与枝干，不替换为独立低模资产。
+/// 运行期从同一全精度网格生成纯几何 LOD，并按距离带分块渲染。
+/// 近景保留完整扫描细节，中远景只使用仍有完整体积与叶片的高面数同源几何；
+/// 不读取任何独立低模烘焙产物，也不使用纸片树冠替身。
 /// </summary>
 public static class CityTreeKit
 {
@@ -31,11 +32,10 @@ public static class CityTreeKit
 
     private const string ScanRoot = "res://assets/models/city_trees_scan";
     private const string PlantRoot = "res://assets/nature/plants";
-    private const string BakedRoot = "res://assets/models/city_trees_scan/baked";
 
     private sealed record TreeAsset(
         Mesh FullMesh, Mesh[] LodMeshes, int[] LodTriangles, Aabb Box,
-        int Triangles, int Surfaces, string Source, float RadialMax, bool ImpostorReady);
+        int Triangles, int Surfaces, string Source, float RadialMax);
 
     private static readonly Dictionary<(TreeSpecies Species, int Variant), TreeAsset> Assets = new();
     private static bool _loaded;
@@ -84,9 +84,6 @@ public static class CityTreeKit
         _totalTriangles = 0;
         _totalGeneratedLods = 0;
         var loadedBySource = new Dictionary<string, TreeAsset>();
-        string bakeFlag = OS.GetEnvironment("APEX_BAKE_TREE_LODS");
-        bool bakeRequested = bakeFlag == "1" || bakeFlag.Equals("true", StringComparison.OrdinalIgnoreCase);
-
         foreach (TreeSpecies species in Enum.GetValues<TreeSpecies>())
         {
             for (int variant = 0; variant < VariantCount(species); variant++)
@@ -95,13 +92,6 @@ public static class CityTreeKit
                 if (loadedBySource.TryGetValue(resPath, out TreeAsset? cached))
                 {
                     Assets[(species, variant)] = cached;
-                    continue;
-                }
-                if (!bakeRequested && TryLoadBaked(resPath, out TreeAsset? baked))
-                {
-                    loadedBySource[resPath] = baked!;
-                    Assets[(species, variant)] = baked!;
-                    _totalTriangles += baked!.Triangles;
                     continue;
                 }
                 Node3D? inst = RuntimeAssets.Instantiate(resPath);
@@ -163,7 +153,7 @@ public static class CityTreeKit
                         {
                             _totalGeneratedLods += lodLevels;
                             string explicitSummary = "";
-                            for (int level = 1; level < lodMeshes.Length; level++)
+                            for (int level = 2; level <= 4; level++)
                             {
                                 ArrayMesh? explicitMesh = BuildExplicitLodMesh(mesh, importer, level, out int explicitTris);
                                 if (explicitMesh == null) continue;
@@ -196,10 +186,7 @@ public static class CityTreeKit
                 }
                 DistributeTunedMaterials(mesh, lodMeshes);
                 ApplySpeciesLodPolicy(resPath, lodMeshes, lodTriangles);
-                bool impostorReady = ApplyDisplayLods(resPath, box, lodMeshes, lodTriangles);
-                if (bakeRequested)
-                    PersistBakedLods(resPath, mesh, lodMeshes, lodTriangles, box, MathF.Sqrt(radialSq), tris, surfaces);
-                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq), impostorReady);
+                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq));
                 loadedBySource[resPath] = loaded;
                 Assets[(species, variant)] = loaded;
                 _totalTriangles += tris;
@@ -209,7 +196,7 @@ public static class CityTreeKit
 
         _loaded = true;
         GD.Print($"[CityTreeKit] ready FULL-SCAN trees assets={Assets.Count} species=4 " +
-                 $"fullDetail=yes runtimeLods={_totalGeneratedLods} totalPrototypeTris={_totalTriangles:N0}");
+                 $"fullDetail=yes geometricLods={_totalGeneratedLods} paperCards=no totalPrototypeTris={_totalTriangles:N0}");
     }
 
     private static string AssetKey(string resPath)
@@ -274,212 +261,39 @@ public static class CityTreeKit
         foreach (Mesh? lod in lodMeshes) Tune(lod);
     }
 
-    private static string MetaPath(string resPath) => $"{BakedRoot}/{AssetKey(resPath)}/meta.json";
-    private static string LodPath(string resPath, int level) => $"{BakedRoot}/{AssetKey(resPath)}/L{level}.res";
-
-    private static void PersistBakedLods(string resPath, Mesh fullMesh, Mesh?[] lodMeshes, int[] lodTriangles,
-        Aabb box, float radialMax, int tris, int surfaces)
-    {
-        try
-        {
-            string key = AssetKey(resPath);
-            string dir = $"{BakedRoot}/{key}";
-            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(dir));
-            var savedMaterials = new Dictionary<ulong, string>();
-            foreach (Mesh? mesh in lodMeshes)
-            {
-                if (mesh == null) continue;
-                for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
-                {
-                    if (mesh.SurfaceGetMaterial(surface) is not Resource material) continue;
-                    ulong id = material.GetInstanceId();
-                    if (savedMaterials.ContainsKey(id)) continue;
-                    string rawName = string.IsNullOrEmpty(material.ResourceName)
-                        ? $"surface_{surface}"
-                        : material.ResourceName;
-                    var safe = new System.Text.StringBuilder(rawName.Length);
-                    foreach (char ch in rawName)
-                        safe.Append(char.IsLetterOrDigit(ch) ? ch : '_');
-                    string matPath = $"{dir}/mat_{safe}.res";
-                    Error matErr = ResourceSaver.Save(material, matPath,
-                        ResourceSaver.SaverFlags.Compress | ResourceSaver.SaverFlags.ChangePath);
-                    if (matErr == Error.Ok)
-                    {
-                        material.TakeOverPath(matPath);
-                        savedMaterials[id] = matPath;
-                    }
-                }
-            }
-            var summary = new Godot.Collections.Array();
-            for (int level = 2; level <= 5; level++)
-            {
-                if (lodMeshes[level] is not ArrayMesh lod) continue;
-                string target = LodPath(resPath, level);
-                Error err = ResourceSaver.Save(lod, target, ResourceSaver.SaverFlags.Compress);
-                if (err != Error.Ok)
-                {
-                    GD.PushWarning($"[CityTreeKit] bake save failed {target}: {err}");
-                    continue;
-                }
-                summary.Add($"{System.IO.Path.GetFileName(target)}={lodTriangles[level]}");
-            }
-            var meta = new Godot.Collections.Dictionary
-            {
-                ["source"] = resPath,
-                ["full_triangles"] = tris,
-                ["surfaces"] = surfaces,
-                ["radial_max"] = radialMax,
-                ["box_x"] = box.Position.X,
-                ["box_y"] = box.Position.Y,
-                ["box_z"] = box.Position.Z,
-                ["box_sx"] = box.Size.X,
-                ["box_sy"] = box.Size.Y,
-                ["box_sz"] = box.Size.Z,
-                ["lod2"] = lodTriangles[2],
-                ["lod3"] = lodTriangles[3],
-                ["lod4"] = lodTriangles[4],
-                ["lod5"] = lodTriangles[5],
-            };
-            using (FileAccess? file = FileAccess.Open(MetaPath(resPath), FileAccess.ModeFlags.Write))
-                file?.StoreString(Json.Stringify(meta));
-            GD.Print($"[CityTreeKit] baked {key} [{string.Join(",", summary)}]");
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[CityTreeKit] bake failed for {resPath}: {ex.Message}");
-        }
-    }
-
-    private static bool TryLoadBaked(string resPath, out TreeAsset? asset)
-    {
-        asset = null;
-        string metaFile = MetaPath(resPath);
-        if (!FileAccess.FileExists(metaFile)) return false;
-        Mesh?[] lodMeshes = new Mesh?[6];
-        int[] lodTriangles = new int[6];
-        try
-        {
-            using FileAccess? file = FileAccess.Open(metaFile, FileAccess.ModeFlags.Read);
-            if (file == null) return false;
-            Variant parsed = Json.ParseString(file.GetAsText());
-            if (parsed.VariantType != Variant.Type.Dictionary) return false;
-            Godot.Collections.Dictionary meta = parsed.AsGodotDictionary();
-            for (int level = 2; level <= 5; level++)
-            {
-                string path = LodPath(resPath, level);
-                if (!ResourceLoader.Exists(path)) return false;
-                ArrayMesh? mesh = ResourceLoader.Load<ArrayMesh>(path, "", ResourceLoader.CacheMode.Reuse);
-                if (mesh == null || mesh.GetSurfaceCount() <= 0) return false;
-                lodMeshes[level] = mesh;
-                lodTriangles[level] = (int)meta[$"lod{level}"];
-            }
-            lodMeshes[0] = lodMeshes[2];
-            lodMeshes[1] = lodMeshes[2];
-            lodTriangles[0] = (int)meta["full_triangles"];
-            lodTriangles[1] = lodTriangles[2];
-            var box = new Aabb(
-                new Vector3((float)meta["box_x"], (float)meta["box_y"], (float)meta["box_z"]),
-                new Vector3((float)meta["box_sx"], (float)meta["box_sy"], (float)meta["box_sz"]));
-            int fullTris = (int)meta["full_triangles"];
-            int surfaceCount = (int)meta["surfaces"];
-            float radialMax = (float)meta["radial_max"];
-            ApplySpeciesLodPolicy(resPath, lodMeshes!, lodTriangles);
-            bool impostorReady = ApplyDisplayLods(resPath, box, lodMeshes!, lodTriangles);
-            asset = new TreeAsset(lodMeshes[2]!, lodMeshes!, lodTriangles, box, fullTris, surfaceCount, resPath, radialMax, impostorReady);
-            GD.Print($"[CityTreeKit] loaded baked {AssetKey(resPath)} " +
-                     $"L2={lodTriangles[2]:N0} L3={lodTriangles[3]:N0} L4={lodTriangles[4]:N0} L5={lodTriangles[5]:N0} " +
-                     $"impostor={(impostorReady ? "yes" : "fallback-L3")}");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[CityTreeKit] baked load failed for {resPath}: {ex.Message}");
-            return false;
-        }
-    }
-
     private static bool IsConifer(string resPath)
         => AssetKey(resPath).Contains("fir", StringComparison.OrdinalIgnoreCase);
 
     private static void ApplySpeciesLodPolicy(string resPath, Mesh?[] lodMeshes, int[] lodTriangles)
     {
-        // 冷杉由 7.1 万个细碎针叶簇组成，原生 L3 仅剩下 5,438 面会显著稀疏；
-        // 中景直接沿用仍保有 8.1 万面针叶的 L2，再在远档切到扫描替身。
+        // 冷杉在原生 L3 会塌成几千面并明显稀疏；同源几何档统一保留仍有
+        // 8 万面针叶体积的 L2。任何低于 1 万面的原生档都不进入渲染队列。
         if (IsConifer(resPath) && lodMeshes[2] != null)
         {
             lodMeshes[3] = lodMeshes[2];
             lodTriangles[3] = lodTriangles[2];
         }
-    }
-
-    private static bool ApplyDisplayLods(string resPath, Aabb box, Mesh?[] lodMeshes, int[] lodTriangles)
-    {
-        if (TryBuildImpostor(resPath, box, out ArrayMesh? foliageCards) && foliageCards != null)
+        for (int level = 2; level <= 4; level++)
         {
-            // 中远景保留原生扫描枝干/树皮，只把原生 LOD 压塌的叶片层替换为
-            // 同一棵高模树渲染出的正/侧双面树冠，避免只剩枝干或整棵树变成纸片。
-            ArrayMesh? hybrid4 = BuildHybridLod(lodMeshes[4], foliageCards, $"{AssetKey(resPath)}_L4_Hybrid", out int tris4);
-            ArrayMesh? hybrid5 = BuildHybridLod(lodMeshes[5], foliageCards, $"{AssetKey(resPath)}_L5_Hybrid", out int tris5);
-            if (hybrid4 != null && hybrid5 != null)
+            if (lodMeshes[level] != null && lodTriangles[level] < 10_000 && lodMeshes[3] != null)
             {
-                lodMeshes[4] = hybrid4;
-                lodMeshes[5] = hybrid5;
-                lodTriangles[4] = tris4;
-                lodTriangles[5] = tris5;
-                return true;
+                lodMeshes[level] = lodMeshes[3];
+                lodTriangles[level] = lodTriangles[3];
             }
         }
-
-        // 树冠替身资源缺失时也绝不回退到只剩枝干的 L4/L5，退到仍有完整叶片的 L3。
-        if (lodMeshes[3] != null)
+        // 阔叶树的原生 L4 会剪掉大部分叶片，只剩枝干轮廓。用户看到的街道树
+        // 会变成“枯树”；这里以实际叶片三角面数为硬门槛，叶片不足的档位
+        // 回退到同源 L2/L3 完整叶冠，不允许稀疏纸枝进入街道层。
+        for (int level = 3; level <= 4; level++)
         {
-            lodMeshes[4] = lodMeshes[3];
-            lodMeshes[5] = lodMeshes[3];
-            lodTriangles[4] = lodTriangles[3];
-            lodTriangles[5] = lodTriangles[3];
+            if (lodMeshes[level] == null || lodMeshes[2] == null) continue;
+            if (FoliageTriangles(lodMeshes[level]) >= 30_000) continue;
+            int fallback = level == 3 ? 2 : 3;
+            if (lodMeshes[fallback] == null) fallback = 2;
+            if (lodMeshes[fallback] == null) continue;
+            lodMeshes[level] = lodMeshes[fallback];
+            lodTriangles[level] = lodTriangles[fallback];
         }
-        return false;
-    }
-
-    private static ArrayMesh? BuildHybridLod(Mesh? native, ArrayMesh foliageCards, string resourceName, out int triangles)
-    {
-        triangles = 0;
-        var result = new ArrayMesh { ResourceName = resourceName };
-        if (native != null)
-        {
-            for (int surface = 0; surface < native.GetSurfaceCount(); surface++)
-            {
-                if (IsFoliageSurface(native, surface)) continue;
-                Godot.Collections.Array arrays = native.SurfaceGetArrays(surface);
-                int target = result.GetSurfaceCount();
-                Mesh.PrimitiveType primitive = native is ArrayMesh nativeArray
-                    ? nativeArray.SurfaceGetPrimitiveType(surface)
-                    : Mesh.PrimitiveType.Triangles;
-                result.AddSurfaceFromArrays(primitive, arrays);
-                result.SurfaceSetMaterial(target, native.SurfaceGetMaterial(surface));
-                string surfaceName = native is ArrayMesh namedArray ? namedArray.SurfaceGetName(surface) : "";
-                if (!string.IsNullOrEmpty(surfaceName)) result.SurfaceSetName(target, surfaceName);
-                triangles += SurfaceTriangles(arrays);
-            }
-        }
-        for (int surface = 0; surface < foliageCards.GetSurfaceCount(); surface++)
-        {
-            Godot.Collections.Array arrays = foliageCards.SurfaceGetArrays(surface);
-            int target = result.GetSurfaceCount();
-            result.AddSurfaceFromArrays(foliageCards.SurfaceGetPrimitiveType(surface), arrays);
-            result.SurfaceSetMaterial(target, foliageCards.SurfaceGetMaterial(surface));
-            result.SurfaceSetName(target, "foliage_impostor");
-            triangles += SurfaceTriangles(arrays);
-        }
-        return triangles > 0 ? result : null;
-    }
-
-    private static bool IsFoliageSurface(Mesh mesh, int surface)
-    {
-        string name = mesh.SurfaceGetMaterial(surface)?.ResourceName ?? string.Empty;
-        return name.Contains("leaf", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("twigs", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("needle", StringComparison.OrdinalIgnoreCase);
     }
 
     private static int SurfaceTriangles(Godot.Collections.Array arrays)
@@ -488,91 +302,6 @@ public static class CityTreeKit
         if (indexVar.VariantType != Variant.Type.Nil) return indexVar.AsInt32Array().Length / 3;
         Variant vertexVar = arrays[(int)Mesh.ArrayType.Vertex];
         return vertexVar.VariantType == Variant.Type.PackedVector3Array ? vertexVar.AsVector3Array().Length / 3 : 0;
-    }
-
-    private static bool TryBuildImpostor(string resPath, Aabb box, out ArrayMesh? mesh)
-    {
-        mesh = null;
-        string key = AssetKey(resPath);
-        string pngPath = $"{BakedRoot}/{key}/impostor.png";
-        if (!RuntimeAssets.Exists(pngPath)) return false;
-        try
-        {
-            byte[] png = RuntimeAssets.GetBytes(pngPath);
-            var image = new Image();
-            if (image.LoadPngFromBuffer(png) != Error.Ok || image.IsEmpty()) return false;
-
-            Vector3 center = box.Position + box.Size * 0.5f;
-            float span = MathF.Max(box.Size.X, MathF.Max(box.Size.Y, box.Size.Z)) * 1.06f;
-            string metaPath = $"{BakedRoot}/{key}/impostor.json";
-            if (RuntimeAssets.Exists(metaPath))
-            {
-                Variant parsed = Json.ParseString(System.Text.Encoding.UTF8.GetString(RuntimeAssets.GetBytes(metaPath)));
-                if (parsed.VariantType == Variant.Type.Dictionary)
-                {
-                    Godot.Collections.Dictionary meta = parsed.AsGodotDictionary();
-                    span = (float)meta["span"];
-                    center = new Vector3((float)meta["cx"], (float)meta["cy"], (float)meta["cz"]);
-                }
-            }
-
-            image.GenerateMipmaps();
-            ImageTexture texture = ImageTexture.CreateFromImage(image);
-            var material = new StandardMaterial3D
-            {
-                ResourceName = $"{key}_tree_impostor",
-                AlbedoTexture = texture,
-                AlbedoColor = Colors.White,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                AlphaScissorThreshold = 0.34f,
-                AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage,
-                AlphaAntialiasingEdge = 0.35f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-            };
-
-            float half = span * 0.5f;
-            float x0 = center.X - half;
-            float x1 = center.X + half;
-            float y0 = center.Y - half;
-            float y1 = center.Y + half;
-            float z0 = center.Z - half;
-            float z1 = center.Z + half;
-
-            // 正/侧两片交叉树冠替身：由同一棵全精度扫描树的叶片层渲染，远景仅 4 面。
-            Vector3[] vertices =
-            {
-                new(x0, y0, center.Z), new(x1, y0, center.Z), new(x1, y1, center.Z), new(x0, y1, center.Z),
-                new(center.X, y0, z1), new(center.X, y0, z0), new(center.X, y1, z0), new(center.X, y1, z1),
-            };
-            Vector3[] normals = new Vector3[8];
-            System.Array.Fill(normals, Vector3.Up);
-            Vector2[] uvs =
-            {
-                new(0.0f, 1.0f), new(0.5f, 1.0f), new(0.5f, 0.0f), new(0.0f, 0.0f),
-                new(0.5f, 1.0f), new(1.0f, 1.0f), new(1.0f, 0.0f), new(0.5f, 0.0f),
-            };
-            int[] indices = { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Index] = indices;
-
-            var card = new ArrayMesh { ResourceName = $"{key}_TreeImpostor" };
-            card.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            card.SurfaceSetMaterial(0, material);
-            card.SurfaceSetName(0, "foliage_impostor");
-            mesh = card;
-            return true;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[CityTreeKit] impostor load failed for {resPath}: {ex.Message}");
-            return false;
-        }
     }
 
     private static TreeAsset Resolve(TreeSpecies species, int variant)
@@ -759,32 +488,32 @@ public static class CityTreeKit
         return triangles > 0 ? result : null;
     }
 
-    private readonly record struct LodTier(int Level, float CellSize, float Begin, float End, bool CastShadow);
+    private readonly record struct LodTier(int Level, float CellSize, float Begin, float End, bool CastShadow,
+        float BeginMargin, float EndMargin);
 
-    // 范围是MultiMesh节点中心到相机的距离：地块越小近景切换越精确，远档用大格降低节点数。
+    // 同一树种的各档共享同一空间格中心，切换时不会因各档节点中心不同而一侧先消失；
+    // 相邻档位保留交叉渐隐带，并把距离硬切改为逐实例淡入淡出，避免高速行驶时树冠闪烁。
     private static readonly LodTier[] HeroTiers =
     {
-        new(2, 48f, 0f, 52f, true),
-        new(3, 96f, 52f, 132f, false),
-        new(4, 192f, 132f, 270f, false),
-        new(5, 384f, 270f, 420f, false),
+        new(2, 96f, 0f, 68f, true, 0f, 16f),
+        new(3, 96f, 68f, 190f, false, 16f, 20f),
+        new(4, 96f, 190f, 440f, false, 20f, 0f),
     };
 
     private static readonly LodTier[] StreetTiers =
     {
-        new(3, 56f, 0f, 42f, true),
-        new(4, 56f, 42f, 92f, false),
-        new(4, 176f, 92f, 210f, false),
-        new(5, 512f, 210f, 360f, false),
+        new(3, 96f, 0f, 52f, true, 0f, 12f),
+        new(4, 96f, 52f, 340f, false, 12f, 0f),
     };
 
     private static readonly LodTier[] FarTiers =
     {
-        new(4, 192f, 0f, 190f, false),
-        new(5, 320f, 190f, 520f, false),
+        new(3, 192f, 0f, 175f, false, 0f, 24f),
+        new(4, 192f, 175f, 420f, false, 24f, 0f),
     };
 
-    private static int BuildTier(TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent)
+    private static int BuildTier(
+        TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent, bool streetTreeAudit)
     {
         var chunks = new Dictionary<(string Source, int X, int Z), List<TreeSpec>>();
         foreach (TreeSpec spec in specs)
@@ -834,13 +563,15 @@ public static class CityTreeKit
                 Position = center,
                 CastShadow = tier.CastShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
                 VisibilityRangeBegin = tier.Begin,
-                VisibilityRangeBeginMargin = 0f,
+                VisibilityRangeBeginMargin = tier.BeginMargin,
                 VisibilityRangeEnd = tier.End,
-                VisibilityRangeEndMargin = 0f,
-                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
+                VisibilityRangeEndMargin = tier.EndMargin,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
                 ExtraCullMargin = 32f,
             };
             if (hasBounds) node.CustomAabb = localBounds.Grow(4f);
+            if (streetTreeAudit)
+                node.SetMeta("apex_street_tree", true);
             parent.AddChild(node);
             nodes++;
         }
@@ -859,9 +590,10 @@ public static class CityTreeKit
         };
         int nodes = 0;
         string log = "";
-        foreach (LodTier tier in tiers)
+        for (int i = 0; i < tiers.Length; i++)
         {
-            int n = BuildTier(lod, tier, specs, parent);
+            LodTier tier = tiers[i];
+            int n = BuildTier(lod, tier, specs, parent, lod == TreeLod.Street && i == 0);
             nodes += n;
             log += $" L{tier.Level}={n}";
         }
@@ -874,23 +606,27 @@ public static class CityTreeKit
         EnsureLoaded();
         var failures = new List<string>();
         long tris = 0;
-        int impostors = 0;
+        int lowTierGeometry = 0;
         foreach (KeyValuePair<(TreeSpecies Species, int Variant), TreeAsset> kv in Assets)
         {
             TreeAsset a = kv.Value;
             if (a.Surfaces < 3) failures.Add($"{kv.Key}:surfaces={a.Surfaces}");
             if (a.Box.Size.Y < 0.8f || a.Triangles < 500_000) failures.Add($"{kv.Key}:notFullScanTris={a.Triangles}");
-            if (a.LodMeshes.Length < 6 || a.LodMeshes[3] == null || a.LodMeshes[5] == null || a.LodTriangles[5] <= 0)
+            if (a.LodMeshes.Length < 5 || a.LodMeshes[2] == null || a.LodMeshes[3] == null || a.LodMeshes[4] == null)
                 failures.Add($"{kv.Key}:missingExplicitLods");
-            int nearLeafTris = Math.Max(FoliageTriangles(a.LodMeshes[2]), FoliageTriangles(a.LodMeshes[3]));
+            int nearLeafTris = FoliageTriangles(a.LodMeshes[2]);
             if (nearLeafTris < 50_000) failures.Add($"{kv.Key}:sparseNearFoliage={nearLeafTris}");
-            if (!a.ImpostorReady || !HasImpostorSurface(a.LodMeshes[4]) || !HasImpostorSurface(a.LodMeshes[5]))
-                failures.Add($"{kv.Key}:missingScanImpostor");
-            else
-                impostors++;
+            for (int level = 2; level <= 4; level++)
+            {
+                if (a.LodTriangles[level] < 10_000) failures.Add($"{kv.Key}:lowTierL{level}={a.LodTriangles[level]}");
+                if (HasPaperCardSurface(a.LodMeshes[level])) failures.Add($"{kv.Key}:L{level}=paperCard");
+                int leafTris = FoliageTriangles(a.LodMeshes[level]);
+                if (leafTris < 30_000) failures.Add($"{kv.Key}:sparseFoliageL{level}={leafTris}");
+                lowTierGeometry += a.LodTriangles[level];
+            }
             tris += a.Triangles;
         }
-        return $"CITY_TREE_PROBE assets={Assets.Count} fullScanTris={tris:N0} impostors={impostors} " +
+        return $"CITY_TREE_PROBE assets={Assets.Count} fullScanTris={tris:N0} geometricLodTris={lowTierGeometry:N0} paperCards=0 " +
                $"{(failures.Count == 0 ? "PASS" : "FAIL " + string.Join(",", failures))}";
     }
 
@@ -910,13 +646,14 @@ public static class CityTreeKit
         return result;
     }
 
-    private static bool HasImpostorSurface(Mesh? mesh)
+    private static bool HasPaperCardSurface(Mesh? mesh)
     {
         if (mesh == null) return false;
         for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
         {
             string name = mesh.SurfaceGetMaterial(surface)?.ResourceName ?? string.Empty;
-            if (name.Contains("impostor", StringComparison.OrdinalIgnoreCase)) return true;
+            if (name.Contains("impostor", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("papercard", StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
     }

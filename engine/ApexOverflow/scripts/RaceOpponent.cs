@@ -12,6 +12,8 @@ public sealed partial class RaceOpponent : Node3D
 	private const float DefaultLaneOffset = -2.8f;
 
 	private const float SpeedScale = 1f;
+	public const float AiTopSpeedMultiplier = 1.08f;
+	private float _apexLane;
 
 	private const float CornerAggression = 1.35f;
 
@@ -75,7 +77,7 @@ public sealed partial class RaceOpponent : Node3D
 
 	public float ProgressRatio => Mathf.Clamp(RaceS / Mathf.Max(1f, Physics.Route.Length), 0f, 1f);
 
-	public RaceOpponent(TrackRoute route, VehicleDef vehicle, IReadOnlyList<CheckpointGate> gates, IEnumerable<RouteObstacle> obstacles, IEnumerable<RouteJumpRamp> jumpRamps, float startS, string? driverName = null, float laneOffset = -2.8f, AiCompanionProfile? companionProfile = null)
+	public RaceOpponent(TrackRoute route, VehicleDef vehicle, IReadOnlyList<CheckpointGate> gates, IEnumerable<RouteObstacle> obstacles, IEnumerable<RouteJumpRamp> jumpRamps, float startS, string? driverName = null, float laneOffset = -2.8f, AiCompanionProfile? companionProfile = null, IEnumerable<RouteSpeedPad>? speedPads = null)
 	{
 		Profile = companionProfile;
 		IsAi = driverName == null || companionProfile != null;
@@ -84,9 +86,11 @@ public sealed partial class RaceOpponent : Node3D
 		Name = (IsAi ? "AiOpponent_" + DisplayName.Replace("-", "") : "NetworkOpponent");
 		_gates = gates;
 		Physics = new VehiclePhysics(vehicle, route);
+		if (companionProfile != null) Physics.TopSpeedScale = AiTopSpeedMultiplier;
 		Physics.ResetAt(startS, refuel: true, laneOffset);
 		Physics.SetObstacles(obstacles);
 		Physics.SetJumpRamps(jumpRamps);
+		Physics.SetSpeedPads(speedPads);
 		_previousS = Physics.Proj.S;
 		RaceS = _previousS;
 		while (_nextGateIndex < gates.Count && gates[_nextGateIndex].Info.S <= Physics.Proj.S + 2f)
@@ -203,6 +207,22 @@ public sealed partial class RaceOpponent : Node3D
 		float routeLimit = Mathf.Max(2.4f, Physics.Route.HalfWidth - 2.35f);
 		float weave = Mathf.Sin(_strategyClock * (0.42f + strategy.LaneWeave * 0.21f) + Profile.GridSlot * 1.7f);
 		float lane = _laneOffset;
+		float lookMeters = Mathf.Clamp(Physics.ForwardSpeed * 1.35f, 26f, 110f);
+		float kNear = SignedCurvatureAt(Physics.Proj.S + lookMeters * 0.55f);
+		float kFar = SignedCurvatureAt(Physics.Proj.S + lookMeters);
+		float kTurn = Mathf.Abs(kFar) > Mathf.Abs(kNear) ? kFar : kNear;
+		float apexFactor = strategy.Id switch
+		{
+			AiStrategies.Attack => 0.95f,
+			AiStrategies.Pace => 0.78f,
+			AiStrategies.Defend => 0.55f,
+			AiStrategies.Drift => 0.25f,
+			AiStrategies.Rain => 0.48f,
+			_ => 0.70f,
+		};
+		float apexTarget = -Mathf.Sign(kTurn) * Mathf.Clamp(Mathf.Abs(kTurn) / 0.011f, 0f, 1f) * apexFactor;
+		_apexLane = Mathf.Lerp(_apexLane, apexTarget, 1f - Mathf.Exp(-dt * 1.45f));
+		lane += _apexLane;
 		switch (strategy.Id)
 		{
 			case AiStrategies.Attack:
@@ -279,7 +299,8 @@ public sealed partial class RaceOpponent : Node3D
 		bool tacticalBoost = strategy.Id == AiStrategies.Defend ? (relative > -58f && relative < 5f)
 			: strategy.Id == AiStrategies.Drift ? (_driftPulseRemaining > 0f || _driftCooldown > 0.55f)
 			: rivalClose;
-		bool useNitro = curveAhead <= straightLimit
+		bool useNitro = Physics.ForwardSpeed > 22f
+		                && curveAhead <= straightLimit
 		                && (tacticalBoost || strategy.NitroAggression >= 0.58f)
 		                && strategy.NitroAggression >= 0.32f;
 		input.Boost = Physics.NitroReady && useNitro;
@@ -320,6 +341,13 @@ public sealed partial class RaceOpponent : Node3D
 		return Mathf.Abs(Physics.Route.Samples[index].Curvature);
 	}
 
+	private float SignedCurvatureAt(float rawS)
+	{
+		float s = Physics.Route.WrapS(rawS);
+		int index = Mathf.Clamp(Mathf.RoundToInt(s / Physics.Route.Ds), 0, Physics.Route.Samples.Length - 1);
+		return Physics.Route.Samples[index].Curvature;
+	}
+
 	public bool AdvancePlayer(float dt, float raceTime, DriveInput input)
 	{
 		if (Finished)
@@ -350,6 +378,8 @@ public sealed partial class RaceOpponent : Node3D
 			Visual.Sync(Physics, 0.016f);
 		}
 	}
+
+	public void SetSpeedPads(IEnumerable<RouteSpeedPad>? speedPads) => Physics.SetSpeedPads(speedPads);
 
 	public void AdvanceRemote(float dt)
 	{

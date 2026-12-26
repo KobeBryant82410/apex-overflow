@@ -12,6 +12,7 @@ public static class RuntimeAssets
 {
     private static readonly Dictionary<string, Node3D> Templates = new();
     private static readonly HashSet<string> Failed = new();
+    private static readonly Dictionary<string, int[]> HighPolyVariants = new();
     public static int LoadedCount => Templates.Count;
 
     /// <summary>
@@ -98,16 +99,23 @@ public static class RuntimeAssets
         if (root is MeshInstance3D { Mesh: not null } mi)
         {
             mi.SetMeta("apex_rock_shell", true);
-            for (int surface = 0; surface < mi.Mesh.GetSurfaceCount(); surface++)
+            Mesh safeMesh = mi.Mesh.Duplicate() as Mesh ?? mi.Mesh;
+            for (int surface = 0; surface < safeMesh.GetSurfaceCount(); surface++)
             {
-                if (mi.GetActiveMaterial(surface) is not BaseMaterial3D source) continue;
-                if (source.CullMode == BaseMaterial3D.CullModeEnum.Disabled) continue;
-                if (source.Duplicate() is BaseMaterial3D safe)
+                Material? source = mi.GetActiveMaterial(surface) ?? safeMesh.SurfaceGetMaterial(surface);
+                if (source is not BaseMaterial3D baseSource) continue;
+                BaseMaterial3D safe = baseSource;
+                if (baseSource.CullMode != BaseMaterial3D.CullModeEnum.Disabled)
                 {
+                    if (baseSource.Duplicate() is not BaseMaterial3D duplicate) continue;
+                    safe = duplicate;
                     safe.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-                    mi.SetSurfaceOverrideMaterial(surface, safe);
                 }
+                // 写回网格表面材质，MultiMesh 合批后仍保持完整双面壳，不会因丢失实例覆盖而变单面。
+                safeMesh.SurfaceSetMaterial(surface, safe);
+                mi.SetSurfaceOverrideMaterial(surface, safe);
             }
+            mi.Mesh = safeMesh;
         }
         foreach (Node child in root.GetChildren()) ConfigureRockBackfacePolicy(child);
     }
@@ -146,7 +154,7 @@ public static class RuntimeAssets
     /// Poly Haven 的植被 glTF 往往把多个变体（a/b/c…）并排放在同一场景里。
     /// 这里只取出一个变体并归零其散布位移，避免把整排植物压成一颗矮小灌木。
     /// </summary>
-    private static Node3D? CloneOneVariant(Node3D template, int variantHint)
+    private static Node3D? CloneOneVariant(Node3D template, int variantHint, string resPath)
     {
         var variants = new List<Node3D>();
         foreach (Node child in template.GetChildren())
@@ -154,13 +162,35 @@ public static class RuntimeAssets
             if (child is Node3D n3 && HasMesh(n3)) variants.Add(n3);
         }
         Node3D source;
+        int[]? eligible;
         if (variants.Count > 0)
         {
-            int pick = variantHint < 0 ? 0 : variantHint % variants.Count;
+            if (!HighPolyVariants.TryGetValue(resPath, out eligible))
+            {
+                var indices = new List<int>();
+                for (int i = 0; i < variants.Count; i++)
+                {
+                    if (CountTriangles(variants[i]) >= 10_000) indices.Add(i);
+                }
+                eligible = indices.ToArray();
+                HighPolyVariants[resPath] = eligible;
+                if (eligible.Length == 0)
+                    GD.Print($"[RuntimeAssets] high-poly guard rejected variants: {resPath}");
+            }
+            if (eligible.Length == 0) return null;
+            int pick = eligible[variantHint < 0 ? 0 : variantHint % eligible.Length];
             source = variants[pick];
         }
         else
         {
+            if (!HighPolyVariants.TryGetValue(resPath, out eligible))
+            {
+                eligible = CountTriangles(template) >= 10_000 ? new[] { -1 } : Array.Empty<int>();
+                HighPolyVariants[resPath] = eligible;
+                if (eligible.Length == 0)
+                    GD.Print($"[RuntimeAssets] high-poly guard rejected asset: {resPath}");
+            }
+            if (eligible.Length == 0) return null;
             source = template;
         }
         var clone = source.Duplicate() as Node3D;
@@ -186,7 +216,7 @@ public static class RuntimeAssets
             warm.Free();
             template = Templates[resPath];
         }
-        inst = CloneOneVariant(template, variantHint);
+        inst = CloneOneVariant(template, variantHint, resPath);
         if (inst == null) return null;
         Aabb box = ComputeAabb(inst);
         if (box.Size.LengthSquared() < 1e-8f)
@@ -320,5 +350,6 @@ public static class RuntimeAssets
         }
         Templates.Clear();
         Failed.Clear();
+        HighPolyVariants.Clear();
     }
 }

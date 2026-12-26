@@ -77,12 +77,33 @@ internal sealed class RoutePolylineClearance
     private const float Cell = 64f;
     private readonly TrackRoute _route;
     private readonly int _count;
-    private readonly Dictionary<(int X, int Z), List<int>> _grid = new();
+    private readonly int _minCellX;
+    private readonly int _minCellZ;
+    private readonly int _gridWidth;
+    private readonly int _gridHeight;
+    private readonly List<int>?[] _cells;
 
     public RoutePolylineClearance(TrackRoute route)
     {
         _route = route;
         _count = route.Samples.Length;
+        float minX = float.MaxValue, minZ = float.MaxValue;
+        float maxX = float.MinValue, maxZ = float.MinValue;
+        for (int i = 0; i < _count; i++)
+        {
+            Vector3 p = route.Samples[i].Pos;
+            minX = MathF.Min(minX, p.X);
+            minZ = MathF.Min(minZ, p.Z);
+            maxX = MathF.Max(maxX, p.X);
+            maxZ = MathF.Max(maxZ, p.Z);
+        }
+        _minCellX = (int)MathF.Floor(minX / Cell) - 1;
+        _minCellZ = (int)MathF.Floor(minZ / Cell) - 1;
+        int maxCellX = (int)MathF.Floor(maxX / Cell) + 1;
+        int maxCellZ = (int)MathF.Floor(maxZ / Cell) + 1;
+        _gridWidth = maxCellX - _minCellX + 1;
+        _gridHeight = maxCellZ - _minCellZ + 1;
+        _cells = new List<int>?[Math.Max(0, _gridWidth * _gridHeight)];
         int segments = route.Closed ? _count : Math.Max(0, _count - 1);
         for (int i = 0; i < segments; i++)
         {
@@ -95,22 +116,113 @@ internal sealed class RoutePolylineClearance
             for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
             {
-                if (!_grid.TryGetValue((x, z), out List<int>? bucket))
-                    _grid[(x, z)] = bucket = new List<int>();
+                int lx = x - _minCellX;
+                int lz = z - _minCellZ;
+                if ((uint)lx >= (uint)_gridWidth || (uint)lz >= (uint)_gridHeight) continue;
+                int index = lz * _gridWidth + lx;
+                List<int>? bucket = _cells[index];
+                if (bucket == null) _cells[index] = bucket = new List<int>();
                 bucket.Add(i);
             }
         }
     }
 
     public float Distance(Vector3 p)
+        => Query(p, out _, out _);
+
+    /// <summary>
+    /// 2D OBB 与路线折线的保守相交测试：只有线段进入“OBB + threshold”才继续逐顶点检查。
+    /// 相比只测盒子中心距离，可避免把 300 米高楼的百万顶点全部扫一遍；相比只测八个角，
+    /// 又不会漏掉从盒子内部穿过的弯道路段。
+    /// </summary>
+    public bool MayIntersectObbXZ(
+        float centerX, float centerZ, Vector2 axisX, Vector2 axisZ,
+        float halfX, float halfZ, float threshold)
     {
+        float margin = threshold + 0.05f;
+        float ex = halfX + margin;
+        float ez = halfZ + margin;
+        float extentX = MathF.Abs(axisX.X) * ex + MathF.Abs(axisZ.X) * ez;
+        float extentZ = MathF.Abs(axisX.Y) * ex + MathF.Abs(axisZ.Y) * ez;
+        int x0 = (int)MathF.Floor((centerX - extentX) / Cell) - _minCellX;
+        int x1 = (int)MathF.Floor((centerX + extentX) / Cell) - _minCellX;
+        int z0 = (int)MathF.Floor((centerZ - extentZ) / Cell) - _minCellZ;
+        int z1 = (int)MathF.Floor((centerZ + extentZ) / Cell) - _minCellZ;
+        x0 = Math.Max(0, x0);
+        x1 = Math.Min(_gridWidth - 1, x1);
+        z0 = Math.Max(0, z0);
+        z1 = Math.Min(_gridHeight - 1, z1);
+        if (x0 > x1 || z0 > z1) return false;
+
+        int segments = _route.Closed ? _count : Math.Max(0, _count - 1);
+        float boxMinX = -halfX - margin, boxMaxX = halfX + margin;
+        float boxMinZ = -halfZ - margin, boxMaxZ = halfZ + margin;
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        {
+            List<int>? bucket = _cells[z * _gridWidth + x];
+            if (bucket == null) continue;
+            for (int k = 0; k < bucket.Count; k++)
+            {
+                int i = bucket[k];
+                if ((uint)i >= (uint)segments) continue;
+                Vector3 a = _route.Samples[i].Pos;
+                Vector3 b = _route.Samples[(i + 1) % _count].Pos;
+                float adx = a.X - centerX, adz = a.Z - centerZ;
+                float bdx = b.X - centerX, bdz = b.Z - centerZ;
+                float ax = adx * axisX.X + adz * axisX.Y;
+                float az = adx * axisZ.X + adz * axisZ.Y;
+                float bx = bdx * axisX.X + bdz * axisX.Y;
+                float bz = bdx * axisZ.X + bdz * axisZ.Y;
+                if (SegmentIntersectsAabb(ax, az, bx, bz, boxMinX, boxMaxX, boxMinZ, boxMaxZ))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool SegmentIntersectsAabb(
+        float ax, float az, float bx, float bz,
+        float minX, float maxX, float minZ, float maxZ)
+    {
+        float t0 = 0f, t1 = 1f;
+        float dx = bx - ax, dz = bz - az;
+        if (!ClipSlab(ax, dx, minX, maxX, ref t0, ref t1)) return false;
+        if (!ClipSlab(az, dz, minZ, maxZ, ref t0, ref t1)) return false;
+        return t0 <= t1;
+    }
+
+    private static bool ClipSlab(float origin, float delta, float min, float max, ref float t0, ref float t1)
+    {
+        if (MathF.Abs(delta) < 1e-7f) return origin >= min && origin <= max;
+        float inv = 1f / delta;
+        float near = (min - origin) * inv;
+        float far = (max - origin) * inv;
+        if (near > far) (near, far) = (far, near);
+        t0 = MathF.Max(t0, near);
+        t1 = MathF.Min(t1, far);
+        return t0 <= t1;
+    }
+
+    public float Query(Vector3 p, out float roadY, out float routeS)
+    {
+        roadY = p.Y;
+        routeS = 0f;
         int cx = (int)MathF.Floor(p.X / Cell);
         int cz = (int)MathF.Floor(p.Z / Cell);
         float bestSq = float.MaxValue;
+        int bestSegment = -1;
+        float bestT = 0f;
+        int baseX = cx - _minCellX;
+        int baseZ = cz - _minCellZ;
         for (int dx = -1; dx <= 1; dx++)
         for (int dz = -1; dz <= 1; dz++)
         {
-            if (!_grid.TryGetValue((cx + dx, cz + dz), out List<int>? bucket)) continue;
+            int gx = baseX + dx;
+            int gz = baseZ + dz;
+            if ((uint)gx >= (uint)_gridWidth || (uint)gz >= (uint)_gridHeight) continue;
+            List<int>? bucket = _cells[gz * _gridWidth + gx];
+            if (bucket == null) continue;
             for (int k = 0; k < bucket.Count; k++)
             {
                 int i = bucket[k];
@@ -122,8 +234,20 @@ internal sealed class RoutePolylineClearance
                 float t = vv > 1e-8f ? Mathf.Clamp((wx * vx + wz * vz) / vv, 0f, 1f) : 0f;
                 float rx = wx - vx * t, rz = wz - vz * t;
                 float d = rx * rx + rz * rz;
-                if (d < bestSq) bestSq = d;
+                if (d < bestSq)
+                {
+                    bestSq = d;
+                    bestSegment = i;
+                    bestT = t;
+                }
             }
+        }
+        if (bestSegment >= 0)
+        {
+            Vector3 a = _route.Samples[bestSegment].Pos;
+            Vector3 b = _route.Samples[(bestSegment + 1) % _count].Pos;
+            roadY = Mathf.Lerp(a.Y, b.Y, bestT);
+            routeS = (bestSegment + bestT) * _route.Ds;
         }
         // 3×3 邻域覆盖至少 64m；没有命中说明对象远在路侧，64m 已远高于所有净空阈值。
         return bestSq < float.MaxValue ? MathF.Sqrt(bestSq) : Cell;
@@ -544,11 +668,20 @@ public sealed partial class CityVisionPreview
     private RoutePolylineClearance _exactClearance = null!;
     private readonly List<(Vector3 Center, Vector3 Size, float Yaw, string Label)> _gateSolids = new();
     private bool _roadClearanceAudited;
+    private int _furnitureViolations;
+    private int _gateViolations;
+    private int _treeViolations;
+    private int _groundViolations;
+    private int _checkpointGateViolations;
     private const float GuardCell = 1.5f;
     private bool[] _routeGuardMask = Array.Empty<bool>();
     private float _guardOriginX, _guardOriginZ;
     private int _guardCols, _guardRows;
     private float RouteGroundGuard => HalfW + SidewalkWidth + 1.5f;
+
+    internal int CorridorViolationCount =>
+        _furnitureViolations + _gateViolations + _treeViolations +
+        _groundViolations + _checkpointGateViolations;
 
     private static readonly Color[] StreetTints =
     {
@@ -1343,13 +1476,11 @@ public sealed partial class CityVisionPreview
         // 使用前作 Poly Haven 实拍扫描高模树：圆冠阔叶树为主，多干丛生树与冷杉做节奏变化。
         float treeHeight = height * (columnar ? 1.04f : 1.10f);
         float pick = Hash01(seed * 11 + 5);
-        CityTreeKit.TreeSpecies species = columnar
-            ? (pick < 0.32f ? CityTreeKit.TreeSpecies.SnowPine
-                : pick < 0.66f ? CityTreeKit.TreeSpecies.Oak
-                : CityTreeKit.TreeSpecies.Aspen)
-            : (pick < 0.62f ? CityTreeKit.TreeSpecies.Oak
-                : pick < 0.91f ? CityTreeKit.TreeSpecies.Aspen
-                : CityTreeKit.TreeSpecies.Redwood);
+        // 都会行道树统一使用完整扫描阔叶树（正圆冠/窄冠两套同源高模），
+        // 不再混入面数高但远景只能退回纸片的针叶替身。
+        CityTreeKit.TreeSpecies species = pick < 0.62f
+            ? CityTreeKit.TreeSpecies.Oak
+            : CityTreeKit.TreeSpecies.Aspen;
         int variant = seed & 1;
         float radiusAtSpreadOne = CityTreeKit.CanopyRadius(species, variant, treeHeight, 1f);
         float rawSpread = crownRadius / Mathf.Max(0.1f, radiusAtSpreadOne);
@@ -1452,7 +1583,7 @@ void fragment() {
 
 public sealed partial class CityVisionPreview
 {
-    private const int StreetKitBudget = 6200;
+    private const int StreetKitBudget = 18000;
 
     /* ------------------------------------------------------------------ */
     /* 路网、街墙与高密度街坊                                               */
@@ -1493,14 +1624,12 @@ public sealed partial class CityVisionPreview
                 {
                     _previewBuildingCount += kitPlaced;
                 }
-                if (kitPlaced == 0)
+                else if (AddPocketPark(center, di))
                 {
-                    if (di == 0 || di == 6)
-                        BuildResidentialBlock(center, c, r);
-                    else if (di == 1 || di == 4)
-                        BuildBusinessBlock(center, c, r, di);
-                    else
-                        BuildMixedBlock(center, c, r, di);
+                    // 无法再容纳街屋的边角街坊改为高模乔木庭院，不再回退到程序化低细节楼体。
+                    _previewStreetBlockCount++;
+                    AddBlockGround(center, di);
+                    continue;
                 }
 
                 if (_previewBuildingCount > before)
@@ -2443,8 +2572,8 @@ public sealed partial class CityVisionPreview
         string[] profiles = { "tall", "terraces", "cantilever", "twin", "slab", "mid", "low", "spire", "mid", "tall" };
         string[] midProfiles = { "mid", "low", "terraces", "slab", "cantilever", "tall", "twin" };
         Vector2[] towerOffsets = { new(0f, 0f), new(-30f, 0f), new(30f, 0f), new(0f, -23f), new(0f, 23f) };
-        const int nearBudget = 4;
-        const int farBudget = 44;
+        const int nearBudget = 6;
+        const int farBudget = 92;
         int nearLeft = nearBudget, farLeft = farBudget;
 
         // 1) 街坊预留基座：街墙 + 塔楼的完整街区核心。
@@ -2529,11 +2658,12 @@ public sealed partial class CityVisionPreview
         // 3) 远景天际线环：城区外缘的高模塔群，让地平线延续到远处。
         float gridCenterX = _gridOrigin.X + GridColumns * GridPitchX * 0.5f;
         float gridCenterZ = _gridOrigin.Z + GridRows * GridPitchZ * 0.5f;
-        for (int i = 0; i < 56 && farLeft > 0; i++)
+        int skylineBudget = 88;
+        for (int i = 0; i < 104 && skylineBudget > 0; i++)
         {
-            float ang = MathF.Tau * (i + 0.35f * (float)rng.NextDouble()) / 56f;
-            float rx = 3150f + (float)rng.NextDouble() * 1250f;
-            float rz = 2250f + (float)rng.NextDouble() * 900f;
+            float ang = MathF.Tau * (i + 0.35f * (float)rng.NextDouble()) / 104f;
+            float rx = 2550f + (float)rng.NextDouble() * 1050f;
+            float rz = 1850f + (float)rng.NextDouble() * 900f;
             Vector3 p = new(gridCenterX + MathF.Cos(ang) * rx, GroundY, gridCenterZ + MathF.Sin(ang) * rz);
             float w = 30f + (float)rng.NextDouble() * 14f;
             float d = 28f + (float)rng.NextDouble() * 12f;
@@ -2549,7 +2679,7 @@ public sealed partial class CityVisionPreview
             OccupyRect(p, w, d, yaw, 1.6f);
             _previewTowerCount++;
             _streetKitSkylineCount++;
-            farLeft--;
+            skylineBudget--;
         }
     }
 
@@ -2558,7 +2688,7 @@ public sealed partial class CityVisionPreview
         float routeDistance = _clearance.Distance(pos);
         if (routeDistance < HalfW + SidewalkWidth + MathF.Max(w, d) * 0.55f) return false;
         if (!OccupiedClear(pos, w, d, yaw, 2.0f)) return false;
-        MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, false, new Vector3(pos.X, GroundY, pos.Z),
+        MeshInstance3D? tower = HighPolyCityTowerKit.CreateTower(profile, routeDistance < 340f, new Vector3(pos.X, GroundY, pos.Z),
             w, h, d, yaw, this, routeDistance < 300f);
         if (tower == null) return false;
         tower.VisibilityRangeEnd = 620f;
@@ -3261,6 +3391,9 @@ public sealed partial class CityVisionPreview
         AuditTrees(_farTreeSpecs);
 
         int violations = furnitureViolations + gateViolations + treeViolations;
+        _furnitureViolations = furnitureViolations;
+        _gateViolations = gateViolations;
+        _treeViolations = treeViolations;
         string status = violations == 0 ? "PASS" : "FAIL";
         string gateEdgeText = _gateSolids.Count > 0 ? $"{minGateDist - laneHalf:0.00}m" : "n/a";
         string treeEdgeText = treesChecked > 0 ? $"{minCanopyEdge - laneHalf:0.00}m" : "n/a";
@@ -3314,6 +3447,7 @@ public sealed partial class CityVisionPreview
             }
         }
         string status = violations == 0 && layersFound == layers.Length ? "PASS" : "FAIL";
+        _groundViolations = violations;
         GD.Print($"[ROAD_CLEARANCE_AUDIT_GROUND] {status} layers={layersFound}/{layers.Length} vertices={checkedVerts} " +
                  $"minCenterDist={minDist:0.00}m worst={worst} threshold>={threshold:0.00}m violations={violations}");
     }
@@ -3359,6 +3493,7 @@ public sealed partial class CityVisionPreview
             }
         }
         string status = violations == 0 ? "PASS" : "FAIL";
+        _checkpointGateViolations = violations;
         string edgeText = gates.Count > 0 ? $"{minDist - laneHalf:0.00}m" : "n/a";
         GD.Print($"[ROAD_CLEARANCE_AUDIT_GATES] {status} checkpointGates={gates.Count} " +
                  $"minEdge={edgeText} worst={worstGate} threshold>=0.45m violations={violations}");

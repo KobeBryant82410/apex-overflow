@@ -56,6 +56,7 @@ public sealed class MidgroundBuildStats
     public long TerrainTriangles { get; internal set; }
     public int LoadedAssets { get; internal set; }
     public int MinVariantTriangles { get; internal set; } = int.MaxValue;
+    public int LowPolyVariantsRejected { get; internal set; }
     public Dictionary<TrackTheme, int> ThemeInstances { get; } = new();
 
     public string Summary
@@ -68,7 +69,7 @@ public sealed class MidgroundBuildStats
             int minTris = MinVariantTriangles == int.MaxValue ? 0 : MinVariantTriangles;
             return $"instances={Instances:N0} clusters={ClusterInstances:N0} tris={Triangles:N0} " +
                    $"chunks={Chunks:N0} terrainMeshes={TerrainMeshes:N0} terrainTris={TerrainTriangles:N0} " +
-                   $"assets={LoadedAssets} minVariantTris={minTris} {counts}";
+                   $"assets={LoadedAssets} minVariantTris={minTris} lowVariantsRejected={LowPolyVariantsRejected} {counts}";
         }
     }
 }
@@ -142,8 +143,8 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_shrub_near",
-            AssetPath = Roots + "plants/shrub_03/shrub_03_1k.gltf",
-            TargetSize = new Vector3(2.8f, 1.5f, 2.8f),
+            AssetPath = Roots + "plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
+            TargetSize = new Vector3(2.8f, 1.55f, 2.8f),
             LatMin = 10.5f, LatMax = 55f, Spacing = 6.8f, Density = 0.84f, Visibility = 460f,
             ScaleMin = 0.82f, ScaleMax = 1.42f, LateralPower = 1.55f,
         },
@@ -196,7 +197,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_rock_face_mid",
-            AssetPath = Roots + "rocks/rock_face_02/rock_face_02_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
             TargetSize = new Vector3(8.8f, 6.4f, 8.8f),
             FixedHeight = true,
             LatMin = 24f, LatMax = 120f, Spacing = 62f, Density = 0.66f, Visibility = 720f,
@@ -283,8 +284,8 @@ public static class MidgroundKit
         new()
         {
             Id = "alpine_grass_near",
-            AssetPath = Roots + "plants/grass_medium_01/grass_medium_01_1k.gltf",
-            TargetSize = new Vector3(1.7f, 0.8f, 1.7f),
+            AssetPath = Roots + "plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
+            TargetSize = new Vector3(1.7f, 0.78f, 1.7f),
             FixedHeight = false,
             LatMin = 10.5f, LatMax = 46f, Spacing = 6.5f, Density = 0.86f, Visibility = 360f,
             ScaleMin = 0.86f, ScaleMax = 1.42f, LateralPower = 1.55f,
@@ -304,7 +305,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/fir_sapling/fir_sapling_1k.gltf",
             TargetSize = new Vector3(12f, 25f, 12f),
             FixedHeight = true,
-            LatMin = 14f, LatMax = 82f, Spacing = 21f, Density = 0.80f, Visibility = 470f,
+            LatMin = 14f, LatMax = 88f, Spacing = 21f, Density = 0.84f, Visibility = 620f,
             ScaleMin = 0.84f, ScaleMax = 1.28f, LateralPower = 1.35f,
         },
         new()
@@ -313,7 +314,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
             TargetSize = new Vector3(11.5f, 25f, 11.5f),
             FixedHeight = true,
-            LatMin = 18f, LatMax = 96f, Spacing = 26f, Density = 0.78f, Visibility = 460f,
+            LatMin = 18f, LatMax = 102f, Spacing = 26f, Density = 0.82f, Visibility = 620f,
             ScaleMin = 0.86f, ScaleMax = 1.30f, LateralPower = 1.30f,
         },
         new()
@@ -322,13 +323,31 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
             TargetSize = new Vector3(17f, 36f, 17f),
             FixedHeight = true,
-            LatMin = 22f, LatMax = 66f, Spacing = 80f, Density = 0.56f, Visibility = 450f,
+            LatMin = 20f, LatMax = 86f, Spacing = 80f, Density = 0.62f, Visibility = 600f,
             ScaleMin = 0.86f, ScaleMax = 1.20f, LateralPower = 1.26f,
         },
         new()
         {
+            Id = "alpine_ridge_spruce_belt",
+            AssetPath = Roots + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
+            TargetSize = new Vector3(16f, 34f, 16f),
+            FixedHeight = true,
+            LatMin = 84f, LatMax = 300f, Spacing = 23f, Density = 0.88f, Visibility = 1080f,
+            ScaleMin = 0.86f, ScaleMax = 1.38f, LateralPower = 1.08f,
+        },
+        new()
+        {
+            Id = "alpine_ridge_fir_belt",
+            AssetPath = Roots + "plants/fir_sapling/fir_sapling_1k.gltf",
+            TargetSize = new Vector3(18f, 36f, 18f),
+            FixedHeight = true,
+            LatMin = 120f, LatMax = 330f, Spacing = 30f, Density = 0.84f, Visibility = 1150f,
+            ScaleMin = 0.88f, ScaleMax = 1.42f, LateralPower = 1.06f,
+        },
+        new()
+        {
             Id = "alpine_rock_mid",
-            AssetPath = Roots + "rocks/rock_face_02/rock_face_02_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
             TargetSize = new Vector3(9.5f, 6.6f, 9.5f),
             FixedHeight = true,
             LatMin = 24f, LatMax = 122f, Spacing = 56f, Density = 0.66f, Visibility = 700f,
@@ -342,7 +361,7 @@ public static class MidgroundKit
         new()
         {
             Id = "redwood_fern_near",
-            AssetPath = Roots + "plants/fern_02/fern_02_2k.gltf",
+            AssetPath = Roots + "plants/shrub_04/shrub_04_2k.gltf",
             TargetSize = new Vector3(2.6f, 1.3f, 2.6f),
             FixedHeight = false,
             LatMin = 10.5f, LatMax = 48f, Spacing = 6.5f, Density = 0.86f, Visibility = 370f,
@@ -351,7 +370,7 @@ public static class MidgroundKit
         new()
         {
             Id = "redwood_shrub_near",
-            AssetPath = Roots + "plants/shrub_02/shrub_02_2k.gltf",
+            AssetPath = Roots + "plants/wild_rooibos_bush/wild_rooibos_bush_2k.gltf",
             TargetSize = new Vector3(3.1f, 1.9f, 3.1f),
             FixedHeight = false,
             LatMin = 12f, LatMax = 54f, Spacing = 9f, Density = 0.80f, Visibility = 400f,
@@ -363,7 +382,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/fir_sapling/fir_sapling_1k.gltf",
             TargetSize = new Vector3(14f, 27f, 14f),
             FixedHeight = true,
-            LatMin = 15f, LatMax = 94f, Spacing = 23f, Density = 0.80f, Visibility = 450f,
+            LatMin = 15f, LatMax = 96f, Spacing = 23f, Density = 0.84f, Visibility = 620f,
             ScaleMin = 0.86f, ScaleMax = 1.32f, LateralPower = 1.35f,
         },
         new()
@@ -372,7 +391,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
             TargetSize = new Vector3(12f, 26f, 12f),
             FixedHeight = true,
-            LatMin = 20f, LatMax = 104f, Spacing = 29f, Density = 0.78f, Visibility = 450f,
+            LatMin = 20f, LatMax = 106f, Spacing = 29f, Density = 0.82f, Visibility = 620f,
             ScaleMin = 0.86f, ScaleMax = 1.30f, LateralPower = 1.30f,
         },
         new()
@@ -381,7 +400,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/island_tree_02/island_tree_02_1k.gltf",
             TargetSize = new Vector3(25f, 22f, 25f),
             FixedHeight = true,
-            LatMin = 16f, LatMax = 72f, Spacing = 85f, Density = 0.55f, Visibility = 460f,
+            LatMin = 16f, LatMax = 78f, Spacing = 85f, Density = 0.60f, Visibility = 640f,
             ScaleMin = 0.90f, ScaleMax = 1.26f, LateralPower = 1.28f,
         },
         new()
@@ -390,18 +409,58 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
             TargetSize = new Vector3(21f, 40f, 21f),
             FixedHeight = true,
-            LatMin = 24f, LatMax = 86f, Spacing = 120f, Density = 0.52f, Visibility = 450f,
+            LatMin = 22f, LatMax = 92f, Spacing = 120f, Density = 0.56f, Visibility = 620f,
             ScaleMin = 0.88f, ScaleMax = 1.20f, LateralPower = 1.26f,
         },
         new()
         {
+            Id = "redwood_ridge_fir_belt",
+            AssetPath = Roots + "plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+            TargetSize = new Vector3(25f, 50f, 25f),
+            FixedHeight = true,
+            LatMin = 82f, LatMax = 300f, Spacing = 24f, Density = 0.88f, Visibility = 1100f,
+            ScaleMin = 0.86f, ScaleMax = 1.34f, LateralPower = 1.07f,
+        },
+        new()
+        {
+            Id = "redwood_ridge_pine_belt",
+            AssetPath = Roots + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
+            TargetSize = new Vector3(19f, 40f, 19f),
+            FixedHeight = true,
+            LatMin = 112f, LatMax = 320f, Spacing = 30f, Density = 0.84f, Visibility = 1160f,
+            ScaleMin = 0.86f, ScaleMax = 1.32f, LateralPower = 1.06f,
+        },
+        new()
+        {
             Id = "redwood_rock_mid",
-            AssetPath = Roots + "rocks/rock_face_02/rock_face_02_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
             TargetSize = new Vector3(10f, 7f, 10f),
             FixedHeight = true,
             LatMin = 22f, LatMax = 122f, Spacing = 58f, Density = 0.66f, Visibility = 680f,
             ScaleMin = 0.85f, ScaleMax = 1.60f, LateralPower = 1.25f,
             AlignYaw = true, YawJitter = 0.55f,
+        },
+    };
+
+    public static readonly MidgroundLayerSpec[] CityLayers =
+    {
+        new()
+        {
+            Id = "city_succulent_near",
+            AssetPath = Roots + "plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
+            TargetSize = new Vector3(1.75f, 1.0f, 1.75f),
+            FixedHeight = false,
+            LatMin = 8.4f, LatMax = 15.6f, Spacing = 13f, Density = 0.76f, Visibility = 360f,
+            ScaleMin = 0.82f, ScaleMax = 1.24f, LateralPower = 1.25f,
+        },
+        new()
+        {
+            Id = "city_shrub_near",
+            AssetPath = Roots + "plants/shrub_04/shrub_04_2k.gltf",
+            TargetSize = new Vector3(2.35f, 1.38f, 2.35f),
+            FixedHeight = false,
+            LatMin = 8.8f, LatMax = 16.0f, Spacing = 18f, Density = 0.68f, Visibility = 420f,
+            ScaleMin = 0.82f, ScaleMax = 1.24f, LateralPower = 1.22f,
         },
     };
 
@@ -412,6 +471,7 @@ public static class MidgroundKit
             TrackTheme.Dune => DuneLayers,
             TrackTheme.Alpine => AlpineLayers,
             TrackTheme.Redwood => RedwoodLayers,
+            TrackTheme.City => CityLayers,
             _ => Array.Empty<MidgroundLayerSpec>(),
         };
     }
@@ -1084,9 +1144,20 @@ public static class MidgroundKit
             float latMin = spec.LatMin;
             float latMax = spec.LatMax;
             if (_def.IsEndless) latMax = Mathf.Min(latMax, 44f);
+            if (_def.IsEndless && theme == TrackTheme.City) latMax = Mathf.Min(latMax, 11.6f);
             if (latMax <= latMin + 0.5f) return;
 
-            KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight);
+            int lodBudget = 0;
+            if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
+            {
+                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) lodBudget = 10_000;
+                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("pine", StringComparison.Ordinal)
+                         || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
+                    lodBudget = spec.Id.Contains("hero", StringComparison.Ordinal) || spec.Id.Contains("giant", StringComparison.Ordinal)
+                        ? 32_000
+                        : 22_000;
+            }
+            KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight, lodBudget);
             if (asset == null || asset.Variants.Count == 0) return;
             string batchKey = $"{_serial++:x4}:{asset.CacheKey}";
             var batch = new PlacementBatch
@@ -1101,6 +1172,16 @@ public static class MidgroundKit
                 _def.Seed + zone * 97 + (int)theme * 31 + layerIndex * 131 + spec.Id.Length * 17 + spec.AssetPath.Length * 7);
             float grovePhase = (float)rng.NextDouble() * Tau;
             float spacingScale = RenderQuality.MidgroundSpacingScale;
+            if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
+            {
+                // 山林主题结构性补密：山脊林带用原始间距铺满轮廓，近中景杉/松与灌木适度加密，
+                // 避免旧版全局 2.4 倍间距把第一张图与赤杉的中景抽空。
+                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) spacingScale = Mathf.Min(spacingScale, 1.0f);
+                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("pine", StringComparison.Ordinal)
+                         || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
+                    spacingScale = Mathf.Min(spacingScale, 1.15f);
+                else spacingScale = Mathf.Min(spacingScale, 1.85f);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 float s = s0 + spec.Spacing * spacingScale * (0.12f + 0.68f * (float)rng.NextDouble());
@@ -1118,11 +1199,22 @@ public static class MidgroundKit
                         if (TryPlace(
                                 theme, side, js, lat, terrainS0, terrainS1, asset,
                                 spec.AlignYaw, spec.YawJitter, spec.ScaleMin, spec.ScaleMax, rng,
+                                spec.Id.Contains("_ridge_", StringComparison.Ordinal),
                                 out KitPlacement placement))
                             batch.Placements.Add(placement);
                     }
                     s += spec.Spacing * spacingScale * (0.78f + 0.44f * (float)rng.NextDouble());
                 }
+            }
+            if ((theme == TrackTheme.Alpine || theme == TrackTheme.Redwood) && batch.Placements.Count > 0)
+            {
+                long layerTris = 0;
+                foreach (KitPlacement placed in batch.Placements)
+                {
+                    int variant = Mathf.Clamp(placed.VariantIndex, 0, asset.Variants.Count - 1);
+                    layerTris += asset.Variants[variant].Triangles;
+                }
+                GD.Print($"[MidgroundLayer] {spec.Id} instances={batch.Placements.Count} tris={layerTris:N0} avg={layerTris / batch.Placements.Count:N0}");
             }
         }
 
@@ -1178,7 +1270,7 @@ public static class MidgroundKit
                             float itemLat = Mathf.Clamp(centerLat + Mathf.Cos(angle) * radius * 0.86f, latMin, latMax);
                             if (TryPlace(
                                     theme, side, itemS, itemLat, terrainS0, terrainS1, asset,
-                                    spec.AlignYaw, spec.YawJitter, spec.ScaleMin, spec.ScaleMax, rng,
+                                    spec.AlignYaw, spec.YawJitter, spec.ScaleMin, spec.ScaleMax, rng, false,
                                     out KitPlacement placement))
                             {
                                 batch.Placements.Add(placement);
@@ -1194,7 +1286,7 @@ public static class MidgroundKit
         private bool TryPlace(
             TrackTheme theme, int side, float rawS, float lat, float terrainS0, float terrainS1,
             KitAsset asset, bool alignYaw, float yawJitter, float scaleMin, float scaleMax,
-            System.Random rng, out KitPlacement placement)
+            System.Random rng, bool preferLowVariant, out KitPlacement placement)
         {
             placement = null!;
             float wrapped = _route.WrapS(rawS);
@@ -1249,6 +1341,20 @@ public static class MidgroundKit
             float yaw = alignYaw
                 ? roadYaw + ((float)rng.NextDouble() * 2f - 1f) * yawJitter
                 : ((float)rng.NextDouble() * Tau);
+            int variantIndex = rng.Next(asset.Variants.Count);
+            if (preferLowVariant)
+            {
+                int bestTriangles = int.MaxValue;
+                for (int v = 0; v < asset.Variants.Count; v++)
+                {
+                    int triangles = asset.Variants[v].Triangles;
+                    if (triangles >= 10_000 && triangles < bestTriangles)
+                    {
+                        bestTriangles = triangles;
+                        variantIndex = v;
+                    }
+                }
+            }
             placement = new KitPlacement
             {
                 Position = new Vector3(pos.X, y, pos.Z),
@@ -1256,7 +1362,7 @@ public static class MidgroundKit
                 Scale = scale,
                 CellX = Mathf.FloorToInt(pos.X / InstanceCell),
                 CellZ = Mathf.FloorToInt(pos.Z / InstanceCell),
-                VariantIndex = rng.Next(asset.Variants.Count),
+                VariantIndex = variantIndex,
             };
             return true;
         }
@@ -1268,9 +1374,9 @@ public static class MidgroundKit
             return Mathf.Max(5.2f, clearance);
         }
 
-        private KitAsset? EnsureAsset(string path, Vector3 targetSize, bool fixedHeight)
+        private KitAsset? EnsureAsset(string path, Vector3 targetSize, bool fixedHeight, int minLodTriangles = 0)
         {
-            string cacheKey = $"{path}|{targetSize.X:0.##}x{targetSize.Y:0.##}x{targetSize.Z:0.##}|{(fixedHeight ? 1 : 0)}";
+            string cacheKey = $"{path}|{targetSize.X:0.##}x{targetSize.Y:0.##}x{targetSize.Z:0.##}|{(fixedHeight ? 1 : 0)}|lod{minLodTriangles}";
             if (_assetCache.TryGetValue(cacheKey, out KitAsset? cached)) return cached;
             Node3D? instance = RuntimeAssets.Instantiate(path);
             if (instance == null)
@@ -1296,6 +1402,30 @@ public static class MidgroundKit
                 var variant = new KitVariant();
                 CollectParts(rawVariant, new Transform3D(Basis.Identity, Vector3.Zero), variant.Parts);
                 if (variant.Parts.Count == 0) continue;
+                if (minLodTriangles > 0)
+                {
+                    int rawVariantTris = 0;
+                    foreach (KitMeshPart part in variant.Parts) rawVariantTris += part.Triangles;
+                    if (rawVariantTris > minLodTriangles)
+                    {
+                        int reducedTotal = 0;
+                        foreach (KitMeshPart part in variant.Parts)
+                        {
+                            Mesh? reduced = MidgroundLod.BuildReduced(part.Mesh, minLodTriangles, out int reducedTris);
+                            if (reduced == null || reducedTris < 10_000 || reducedTris >= part.Triangles) continue;
+                            part.Mesh = reduced;
+                            part.Triangles = reducedTris;
+                            reducedTotal += reducedTris;
+                        }
+                        if (reducedTotal > 0)
+                        {
+                            int after = 0;
+                            foreach (KitMeshPart part in variant.Parts) after += part.Triangles;
+                            if (after < rawVariantTris)
+                                GD.Print($"[MidgroundKit] runtimeLod {System.IO.Path.GetFileName(path)} raw={rawVariantTris:N0} -> {after:N0} (budget>={minLodTriangles:N0})");
+                        }
+                    }
+                }
                 Aabb? acc = null;
                 int tris = 0;
                 foreach (KitMeshPart part in variant.Parts)
@@ -1305,6 +1435,11 @@ public static class MidgroundKit
                     tris += part.Triangles;
                 }
                 if (!acc.HasValue || acc.Value.Size.LengthSquared() < 1e-7f) continue;
+                if (tris < 10_000)
+                {
+                    _stats.LowPolyVariantsRejected++;
+                    continue;
+                }
                 variant.Bounds = acc.Value;
                 variant.Triangles = tris;
                 asset.Variants.Add(variant);
@@ -1457,6 +1592,9 @@ public static class MidgroundKit
                     var fit = new Transform3D(
                         Basis.Identity.Scaled(Vector3.One * uniform),
                         new Vector3(-bc.X * uniform, -bounds.Position.Y * uniform, -bc.Z * uniform));
+                    bool roadsideTree = IsStreetTreeAsset(bucket.Asset.Path);
+                    bool rockShell = bucket.Asset.Path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase);
+                    bool firstPart = true;
 
                     foreach (KitMeshPart part in variant.Parts)
                     {
@@ -1491,6 +1629,11 @@ public static class MidgroundKit
                             ExtraCullMargin = 72f,
                         };
                         partNode.SetMeta("apex_world_aabb", worldBounds);
+                        if (roadsideTree && firstPart)
+                            partNode.SetMeta("apex_street_tree", true);
+                        if (rockShell)
+                            partNode.SetMeta("apex_rock_shell", true);
+                        firstPart = false;
                         node.AddChild(partNode);
                         themeTriangles += (long)part.Triangles * vp.Count;
                     }
@@ -1502,6 +1645,14 @@ public static class MidgroundKit
             _stats.Chunks += themeChunks;
             _stats.ThemeInstances[theme] =
                 _stats.ThemeInstances.TryGetValue(theme, out int existing) ? existing + themeInstances : themeInstances;
+        }
+
+        private static bool IsStreetTreeAsset(string path)
+        {
+            return path.Contains("/fir_sapling", StringComparison.OrdinalIgnoreCase)
+                   || path.Contains("/pine_sapling", StringComparison.OrdinalIgnoreCase)
+                   || path.Contains("/island_tree", StringComparison.OrdinalIgnoreCase)
+                   || path.Contains("/quiver_tree", StringComparison.OrdinalIgnoreCase);
         }
     }
 

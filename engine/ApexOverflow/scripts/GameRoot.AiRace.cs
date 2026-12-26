@@ -29,7 +29,7 @@ public sealed partial class GameRoot
         float startS, string? driverName, float laneOffset, AiCompanionProfile? profile)
     {
         var opponent = new RaceOpponent(route, vehicle, _world!.Gates, obstacles, _world.JumpRamps,
-            startS, driverName, laneOffset, profile);
+            startS, driverName, laneOffset, profile, _world.SpeedPads);
         AddChild(opponent);
         float scale = RaceRules.FuelTankScale(_world.Def);
         opponent.Physics.SetFuelTankScale(scale, refuel: true);

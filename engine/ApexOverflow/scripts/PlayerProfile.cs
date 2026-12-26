@@ -47,6 +47,7 @@ public static class PlayerProfile
     public static int WeatherVariant { get; private set; }
     public static float SteerSensitivity { get; private set; } = 1.0f;
     public static bool MusicEnabled { get; private set; } = true;
+    public static bool ItemModeEnabled { get; private set; }
     public static int AiCompanionCount { get; private set; } = 1;
     private static readonly Dictionary<string, string> AiStrategies = new(StringComparer.OrdinalIgnoreCase);
 
@@ -65,6 +66,7 @@ public static class PlayerProfile
         WeatherVariant = Mathf.Clamp(ReadInt(cfg, SettingsSection, "weather_variant", 0), 0, 2);
         SteerSensitivity = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "steer_sensitivity", 1.0f), 0.5f, 1.5f);
         MusicEnabled = ReadBool(cfg, SettingsSection, "music_enabled", true);
+        ItemModeEnabled = ReadBool(cfg, SettingsSection, "item_mode_enabled", false);
         AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
         AiStrategies.Clear();
         foreach (string key in cfg.GetSectionKeys(SettingsSection))
@@ -121,6 +123,13 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         MusicEnabled = enabled;
+        Save();
+    }
+
+    public static void SetItemModeEnabled(bool enabled)
+    {
+        EnsureLoaded();
+        ItemModeEnabled = enabled;
         Save();
     }
 
@@ -253,6 +262,7 @@ public static class PlayerProfile
         int previousWeather = WeatherVariant;
         float previousSensitivity = SteerSensitivity;
         bool previousMusic = MusicEnabled;
+        bool previousItemMode = ItemModeEnabled;
         int previousAiCount = AiCompanionCount;
         var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
         var previousRecords = new Dictionary<string, TrackRecord>(StringComparer.Ordinal);
@@ -368,6 +378,7 @@ public static class PlayerProfile
             WeatherVariant = previousWeather;
             SteerSensitivity = previousSensitivity;
             MusicEnabled = previousMusic;
+            ItemModeEnabled = previousItemMode;
             AiCompanionCount = previousAiCount;
             AiStrategies.Clear();
             foreach (KeyValuePair<string, string> kv in previousAiStrategies) AiStrategies[kv.Key] = kv.Value;
@@ -390,6 +401,7 @@ public static class PlayerProfile
         WeatherVariant = 0;
         SteerSensitivity = 1.0f;
         MusicEnabled = true;
+        ItemModeEnabled = false;
         AiCompanionCount = 1;
         AiStrategies.Clear();
     }
@@ -441,6 +453,7 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "weather_variant", WeatherVariant);
         cfg.SetValue(SettingsSection, "steer_sensitivity", SteerSensitivity);
         cfg.SetValue(SettingsSection, "music_enabled", MusicEnabled);
+        cfg.SetValue(SettingsSection, "item_mode_enabled", ItemModeEnabled);
         cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
         foreach (KeyValuePair<string, string> kv in AiStrategies)
             cfg.SetValue(SettingsSection, "ai_strategy_" + kv.Key, kv.Value);

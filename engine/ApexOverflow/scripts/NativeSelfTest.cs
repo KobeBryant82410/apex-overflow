@@ -55,6 +55,14 @@ public static class NativeSelfTest
             if (!fuelOk) failures++;
             GD.Print($"[ApexSelfTest] ENDLESS_FUEL multiplier={RaceRules.EndlessFuelMultiplier:0.00} cars={GameData.Vehicles.Length} {(fuelOk ? "PASS" : "FAIL")}");
         }
+        GD.Print("[ApexSelfTest] ===== feature audit: jump / speed pad / AI top speed =====");
+        {
+            string featureProbe = FeatureAudit.RunProbe();
+            bool featureOk = featureProbe.Contains("PASS", StringComparison.Ordinal)
+                             && !featureProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!featureOk) failures++;
+            GD.Print($"[ApexSelfTest] {featureProbe}");
+        }
         GD.Print("[ApexSelfTest] ===== background music assets =====");
         {
             string musicProbe = GameMusic.RunProbe();
@@ -155,13 +163,22 @@ public static class NativeSelfTest
             GD.Print($"[ApexSelfTest] {towerProbe}");
         }
 
-        GD.Print("[ApexSelfTest] ===== full-scan city trees + foliage impostors =====");
+        GD.Print("[ApexSelfTest] ===== full-scan city trees + high-poly geometric LODs =====");
         {
             string treeProbe = CityTreeKit.RunProbe();
             bool treeOk = treeProbe.Contains("PASS", StringComparison.Ordinal)
                           && !treeProbe.Contains("FAIL", StringComparison.Ordinal);
             if (!treeOk) failures++;
             GD.Print($"[ApexSelfTest] {treeProbe}");
+        }
+
+        GD.Print("[ApexSelfTest] ===== high-poly far shell =====");
+        {
+            string farProbe = FarShellKit.RunProbe();
+            bool farOk = farProbe.Contains("PASS", StringComparison.Ordinal)
+                         && !farProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!farOk) failures++;
+            GD.Print($"[ApexSelfTest] {farProbe}");
         }
 
         GD.Print("[ApexSelfTest] ===== high-poly tunnels =====");

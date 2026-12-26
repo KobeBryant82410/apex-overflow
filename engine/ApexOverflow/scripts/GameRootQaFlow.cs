@@ -253,7 +253,7 @@ public sealed partial class GameRoot
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby, "boot-into-lobby", $"screen={_screen}");
         QaCheck(_lobbyUi.Visible && _lobbyRoot != null && !_hud.Visible, "lobby-visible");
-        QaCheck(GameData.Tracks.Length == 6 && GameData.Vehicles.Length == 4, "catalog-counts",
+        QaCheck(GameData.Tracks.Length == 6 && GameData.Vehicles.Length == 5, "catalog-counts",
             $"tracks={GameData.Tracks.Length} vehicles={GameData.Vehicles.Length}");
         QaCheck(QaTrackCardCount == GameData.Tracks.Length && QaVehicleCardCount == GameData.Vehicles.Length, "ui-card-counts",
             $"trackCards={QaTrackCardCount}(design={_dTrackButtons.Count}/legacy={_trackCards.Count}) " +

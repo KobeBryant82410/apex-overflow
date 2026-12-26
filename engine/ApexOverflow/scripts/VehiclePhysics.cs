@@ -33,6 +33,17 @@ public struct RouteJumpRamp
     public string Label;
 }
 
+public struct RouteSpeedPad
+{
+    public float S;
+    public float Length;
+    public float Lateral;
+    public float HalfWidth;
+    public float Duration;
+    public float Multiplier;
+    public string Label;
+}
+
 /// <summary>
 /// 原生 C# 街机/半模拟车辆动力学：
 /// 纵向前进/倒车/制动、横向抓地衰减漂移、速度敏感转向、坡度重力、路肩越野减速、
@@ -50,6 +61,7 @@ public sealed class VehiclePhysics
 
     public VehicleDef Def { get; private set; }
     public TrackRoute Route { get; private set; }
+    public float TopSpeedScale { get; set; } = 1f;
     public Vector3 Position;
     public Vector3 Velocity;
     public float Yaw;
@@ -152,6 +164,7 @@ public sealed class VehiclePhysics
     public float LateralG { get; private set; }
     private readonly List<RouteObstacle> _obstacles = new();
     private readonly List<RouteJumpRamp> _jumpRamps = new();
+    private readonly List<RouteSpeedPad> _speedPads = new();
     private const float RampEaseFraction = 0.30f;
     private const float JumpGravity = 9.81f;
     private const float MaxLaunchVerticalSpeed = 6.6f;
@@ -173,6 +186,32 @@ public sealed class VehiclePhysics
     public float LastJumpAirtime { get; private set; }
     public float LastJumpPeakHeight { get; private set; }
     public string LastJumpLabel { get; private set; } = "";
+    public const float JumpBoostDuration = 5f;
+    public const float JumpBoostMultiplier = 1.15f;
+    public const float JumpBoostAccelMultiplier = 1.15f;
+    private float _jumpBoostRemaining;
+    public bool JumpBoostActive => _jumpBoostRemaining > 0f;
+    public float JumpBoostRemaining => _jumpBoostRemaining;
+    public int JumpBoostTriggers { get; private set; }
+
+    public const float SpeedPadBoostDuration = 6f;
+    public const float SpeedPadBoostMultiplier = 1.10f;
+    private float _speedPadBoostRemaining;
+    private int _speedPadInsideIndex = -1;
+    public bool SpeedPadActive => _speedPadBoostRemaining > 0f;
+    public float SpeedPadRemaining => _speedPadBoostRemaining;
+    public int SpeedPadTriggers { get; private set; }
+    public int SpeedPadCount => _speedPads.Count;
+    public float ActiveBoostMultiplier
+    {
+        get
+        {
+            float multiplier = 1f;
+            if (JumpBoostActive) multiplier = Mathf.Max(multiplier, JumpBoostMultiplier);
+            if (SpeedPadActive) multiplier = Mathf.Max(multiplier, SpeedPadBoostMultiplier);
+            return multiplier;
+        }
+    }
 
     // ── 氮气加速 NITRO SURGE（移植自旧版 Abilities.js 的 3s 加速 + 16s 冷却设计）──
     public const float NitroDuration = 3.0f;
@@ -239,6 +278,11 @@ public sealed class VehiclePhysics
         LastJumpAirtime = 0f;
         LastJumpPeakHeight = 0f;
         LastJumpLabel = "";
+        _jumpBoostRemaining = 0f;
+        JumpBoostTriggers = 0;
+        _speedPadBoostRemaining = 0f;
+        _speedPadInsideIndex = -1;
+        SpeedPadTriggers = 0;
         _airborne = false;
         _onRampState = false;
         _activeRampIndex = -1;
@@ -248,6 +292,31 @@ public sealed class VehiclePhysics
     }
 
     public int JumpRampCount => _jumpRamps.Count;
+
+    public void SetSpeedPads(IEnumerable<RouteSpeedPad>? pads)
+    {
+        _speedPads.Clear();
+        if (pads != null)
+        {
+            foreach (RouteSpeedPad pad in pads)
+            {
+                if (!float.IsFinite(pad.S) || !float.IsFinite(pad.Length) || !float.IsFinite(pad.Lateral)
+                    || !float.IsFinite(pad.HalfWidth) || !float.IsFinite(pad.Duration) || !float.IsFinite(pad.Multiplier)) continue;
+                if (pad.Length < 1.5f || pad.HalfWidth < 0.5f || pad.Duration <= 0.05f || pad.Multiplier <= 1f) continue;
+                RouteSpeedPad safe = pad;
+                safe.Length = Mathf.Clamp(safe.Length, 1.5f, 16f);
+                safe.HalfWidth = Mathf.Clamp(safe.HalfWidth, 0.5f, 4f);
+                safe.Duration = Mathf.Clamp(safe.Duration, 0.1f, 20f);
+                safe.Multiplier = Mathf.Clamp(safe.Multiplier, 1.01f, 1.5f);
+                safe.Label ??= "";
+                _speedPads.Add(safe);
+            }
+            _speedPads.Sort((a, b) => a.S.CompareTo(b.S));
+        }
+        _speedPadBoostRemaining = 0f;
+        _speedPadInsideIndex = -1;
+        SpeedPadTriggers = 0;
+    }
 
     /// <summary>坡面高度（米）：s 为路线绝对弧长，坡外严格为 0，入口一阶平滑、坡顶保持正斜率形成抛台。</summary>
     public static float RampHeightAt(in RouteJumpRamp ramp, float s)
@@ -337,6 +406,11 @@ public sealed class VehiclePhysics
         LastJumpAirtime = 0f;
         LastJumpPeakHeight = 0f;
         LastJumpLabel = "";
+        _jumpBoostRemaining = 0f;
+        JumpBoostTriggers = 0;
+        _speedPadBoostRemaining = 0f;
+        _speedPadInsideIndex = -1;
+        SpeedPadTriggers = 0;
         if (refuel) { Fuel = TankCapacity; FuelUsed = 0f; }
     }
 
@@ -352,6 +426,8 @@ public sealed class VehiclePhysics
     {
         float dt = Mathf.Clamp(rawDt, 0f, 0.05f);
         if (dt <= 0f) return;
+        if (_jumpBoostRemaining > 0f) _jumpBoostRemaining = Mathf.Max(0f, _jumpBoostRemaining - dt);
+        if (_speedPadBoostRemaining > 0f) _speedPadBoostRemaining = Mathf.Max(0f, _speedPadBoostRemaining - dt);
         ImpactThisFrame = false;
         ImpactStrength = 0f;
         GuardrailContact = false;
@@ -379,7 +455,9 @@ public sealed class VehiclePhysics
         float vLong = Velocity.Dot(fwd);
         float vLat = Velocity.Dot(right);
         float absSpeed = Mathf.Abs(vLong);
-        float speedFrac = Mathf.Clamp(absSpeed / Def.TopSpeed, 0f, 1.25f);
+        float boostMultiplier = ActiveBoostMultiplier;
+        float effectiveTop = Def.TopSpeed * TopSpeedScale * boostMultiplier;
+        float speedFrac = Mathf.Clamp(absSpeed / Mathf.Max(1f, Def.TopSpeed * TopSpeedScale), 0f, 1.25f);
 
         bool offroad = !wasAirborne && Mathf.Abs(p.Lateral) > Route.HalfWidth + 0.25f;
         Offroad = offroad;
@@ -399,9 +477,9 @@ public sealed class VehiclePhysics
             if (vLong < -0.8f) longAccel += Def.BrakeDecel * throttle;
             else
             {
-                float curve = Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Clamp(vLong / Def.TopSpeed, 0f, 1f), 1.75f));
+                float curve = Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Clamp(vLong / effectiveTop, 0f, 1f), 1.75f));
                 float offroadPower = offroad ? Mathf.Lerp(0.42f, 1f, Def.OffroadRetention) : 1f;
-                longAccel += Def.Accel * throttle * curve * offroadPower;
+                longAccel += Def.Accel * throttle * curve * offroadPower * boostMultiplier;
             }
         }
         if (brake > 0.005f)
@@ -427,7 +505,7 @@ public sealed class VehiclePhysics
             longAccel += NitroBoostAccel * _nitroEnvelope * nitroOffroad;
         }
         // 氮气结束后超过极速的部分平滑回落，避免松油后长期停留在超速状态。
-        if (vLong > Def.TopSpeed) longAccel -= (vLong - Def.TopSpeed) * 1.35f + 0.6f;
+        if (vLong > effectiveTop) longAccel -= (vLong - effectiveTop) * 1.35f + 0.6f;
         // 坡度（沿路线切线的高度梯度在当前车头方向上的分量）
         int n = Route.Samples.Length;
         int i0 = p.Index;
@@ -585,6 +663,10 @@ public sealed class VehiclePhysics
         q = Route.Project(Position, HintIndex);
         Proj = q;
         HintIndex = q.Index;
+        if (!wasAirborne && !_airborne && !_onRampState && ForwardSpeed > 3f)
+            EvaluateSpeedPads(q);
+        else if (wasAirborne || _airborne)
+            _speedPadInsideIndex = -1;
 
         // 里程、漂移分与燃油
         float dist = Velocity.Length() * dt;
@@ -618,6 +700,27 @@ public sealed class VehiclePhysics
             return i;
         }
         return -1;
+    }
+
+    private void EvaluateSpeedPads(in RouteProjection q)
+    {
+        if (_speedPads.Count == 0) return;
+        int found = -1;
+        for (int i = 0; i < _speedPads.Count; i++)
+        {
+            RouteSpeedPad pad = _speedPads[i];
+            if (q.S < pad.S - 0.25f || q.S > pad.S + pad.Length + 0.25f) continue;
+            if (Mathf.Abs(q.Lateral - pad.Lateral) > pad.HalfWidth + 0.35f) continue;
+            found = i;
+            break;
+        }
+        if (found >= 0 && found != _speedPadInsideIndex)
+        {
+            RouteSpeedPad pad = _speedPads[found];
+            _speedPadBoostRemaining = pad.Duration;
+            SpeedPadTriggers++;
+        }
+        _speedPadInsideIndex = found;
     }
 
     private void UpdateAirborne(float dt, ref RouteProjection q, float steerInput)
@@ -672,6 +775,8 @@ public sealed class VehiclePhysics
             LastJumpAirtime = _airTime;
             LastJumpPeakHeight = _airPeakHeight;
             LastJumpLabel = _jumpLabel;
+            _jumpBoostRemaining = JumpBoostDuration;
+            JumpBoostTriggers++;
             ImpactThisFrame = true;
             ImpactStrength = Mathf.Max(ImpactStrength, 3.0f + impactSpeed * 1.15f);
             if (ScrapeCooldown <= 0f)
@@ -1058,7 +1163,8 @@ public sealed class VehiclePhysics
         float latGrip = 21f * aggression;
         float safeFar = Mathf.Sqrt(latGrip / Mathf.Max(0.0008f, kFar));
         float safeNear = Mathf.Sqrt(latGrip * 0.85f / Mathf.Max(0.0012f, kNear));
-        float desiredSpeed = Mathf.Min(Def.TopSpeed * speedScale, Mathf.Min(safeFar, safeNear));
+        float topLimit = Def.TopSpeed * TopSpeedScale * ActiveBoostMultiplier;
+        float desiredSpeed = Mathf.Min(topLimit * speedScale, Mathf.Min(safeFar, safeNear));
         if (Offroad) desiredSpeed *= Mathf.Lerp(0.55f, 0.85f, Def.OffroadRetention);
         if (Mathf.Abs(angErr) > 0.55f) desiredSpeed = Mathf.Min(desiredSpeed, 16f);
 

@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace ApexOverflowNative;
 
@@ -14,22 +15,82 @@ public sealed class FarShellStats
 }
 
 /// <summary>
-/// 近/中景高模之外的连续远景骨架。每棵树/岩台只有几十个三角面，按 520 米世界格
-/// 合成 MultiMesh；它不替代扫描资产，而是封住中景高模到 DEM 山系之间的空白带。
+/// 完整扫描高模组成的远景闭环层：树木、灌木型旱生树和岩台全部来自 Poly Haven 扫描网格，
+/// 运行期从同一高精度源网格生成不少于 1 万面的几何 LOD，并按 240–1000 米空间格、
+/// 分距离带使用 MultiMesh 渲染。不存在程序化锥树、低模岩台或纸片替身。
 /// </summary>
 public static class FarShellKit
 {
+    private enum FarAssetId
+    {
+        Fir,
+        Pine,
+        IslandTree,
+        QuiverTree,
+        CliffMesa,
+        RockFace,
+        ScatterRocks,
+    }
+
+    private enum FarShellKind
+    {
+        Tree,
+        Rock,
+    }
+
+    private sealed class FarPart
+    {
+        public readonly Mesh?[] Lods = new Mesh?[5];
+        public readonly int[] LodTriangles = new int[5];
+        public Transform3D Local;
+        public Material? MaterialOverride;
+    }
+
+    private sealed class FarVariant
+    {
+        public readonly List<FarPart> Parts = new();
+        public Aabb Bounds;
+        public bool HasBounds;
+        public int FullTriangles;
+    }
+
+    private sealed class FarAsset
+    {
+        public FarAssetId Id;
+        public string Path = "";
+        public FarShellKind Kind;
+        public readonly List<FarVariant> Variants = new();
+    }
+
     private sealed class Placement
     {
+        public FarAsset Asset = null!;
+        public int VariantIndex;
         public Vector3 Position;
         public float Yaw;
-        public Vector3 Scale;
-        public int Variant;
-        public int CellX;
-        public int CellZ;
+        public float Height;
+        public float Aspect = 1f;
+        public FarShellKind Kind;
         public TrackTheme Theme;
-        public float Visibility;
     }
+
+    private readonly record struct FarTier(
+        int Level, float CellSize, float Begin, float End, float BeginMargin, float EndMargin);
+
+    private static readonly FarTier[] TreeTiers =
+    {
+        new(3, 420f, 0f, 900f, 0f, 120f),
+        new(4, 900f, 820f, 1900f, 140f, 180f),
+    };
+
+    private static readonly FarTier[] RockTiers =
+    {
+        new(3, 520f, 0f, 1100f, 0f, 140f),
+        new(4, 1000f, 1020f, 2300f, 160f, 200f),
+    };
+
+    private static readonly Dictionary<FarAssetId, FarAsset?> AssetCache = new();
+    private const string NatureRoot = "res://assets/nature/";
 
     public static FarShellStats Build(
         Node3D parent,
@@ -38,109 +99,368 @@ public static class FarShellKit
         Func<float, ThemeStyle> styleAt,
         Func<Vector3, float> minRouteDist)
     {
+        _ = styleAt;
         var stats = new FarShellStats();
-        Mesh[] treeMeshes = BuildConiferMeshes();
-        Mesh[] rockMeshes = BuildMesaMeshes();
+        EnsureAssets();
         var placements = new List<Placement>();
         int zoneCount = route.ZoneThemes.Length;
         float block = def.IsEndless ? route.BlockLength : route.Length;
+        bool hasCity = false;
         for (int zone = 0; zone < zoneCount; zone++)
         {
             TrackTheme theme = route.ZoneThemes[zone];
-            if (theme == TrackTheme.City) continue;
             float s0 = zone * block + 8f;
             float s1 = zone * block + block - 8f;
             int salt = def.Seed + zone * 977 + (int)theme * 71;
-            if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
-                PlaceTreeBelt(route, theme, s0, s1, salt, true, minRouteDist, placements);
-            else
-                PlaceMesaBelt(route, theme, s0, s1, salt, true, minRouteDist, placements);
+            if (theme == TrackTheme.City)
+            {
+                hasCity = true;
+                // 云湾都会外圈用真实高模岛树/冷杉形成远山林带，遮住天际线塔楼之间的远向缺口。
+                PlaceHorizonTreeWall(route, theme, s0, s1, salt ^ 0x3D19, minRouteDist, placements);
+            }
+            else if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
+            {
+                PlaceTreeBelt(route, theme, s0, s1, salt, minRouteDist, placements);
+                PlaceHorizonTreeWall(route, theme, s0, s1, salt ^ 0x4F3A, minRouteDist, placements);
+                if (theme == TrackTheme.Alpine)
+                    PlaceAlpineRockOutcrops(route, s0, s1, salt ^ 0x2C71, minRouteDist, placements);
+                PlaceHorizonGrid(route, theme, salt ^ 0x6D2B, minRouteDist, placements);
+            }
+            else if (theme == TrackTheme.Dune)
+            {
+                PlaceMesaBelt(route, theme, s0, s1, salt, minRouteDist, placements);
+                PlaceDuneTreeBelt(route, s0, s1, salt, minRouteDist, placements);
+            }
             stats.Themes++;
         }
+        if (hasCity)
+            PlaceHorizonGrid(route, TrackTheme.Redwood, def.Seed ^ 0x2F53, minRouteDist, placements);
         if (!def.IsEndless && def.Theme == TrackTheme.Dune)
             PlaceBasinMesas(route, def.Seed ^ 0x5D17, minRouteDist, placements);
-        Commit(parent, route, def, styleAt, placements, theme => theme == TrackTheme.Dune ? rockMeshes : treeMeshes, stats);
-        GD.Print($"[FarShellKit] continuous far shell {stats.Summary}");
+        Commit(parent, placements, stats);
+        GD.Print($"[FarShellKit] high-poly far shell {stats.Summary}");
         return stats;
     }
 
     private static void PlaceTreeBelt(
         TrackRoute route, TrackTheme theme, float s0, float s1, int seed,
-        bool clampToCorridor, Func<Vector3, float> minRouteDist, List<Placement> output)
+        Func<Vector3, float> minRouteDist, List<Placement> output)
     {
         var rng = new System.Random(seed);
-        float span = Mathf.Max(1f, s1 - s0);
-        float block = route.Def.IsEndless ? Mathf.Max(1f, route.BlockLength) : route.Length;
-        float step = theme == TrackTheme.Redwood ? 15.5f : 12.5f;
+        float step = theme == TrackTheme.Redwood ? 22f : 18f;
+        for (float baseS = s0; baseS < s1; baseS += step)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            if (rng.NextDouble() > 0.80) continue;
+            float lat = 122f + Mathf.Pow((float)rng.NextDouble(), 0.78f) * 250f;
+            lat = Mathf.Min(lat, 360f);
+            float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.15f, s0, s1);
+            Vector3 pos = SceneLayerPolicy.GroundPointForFarShell(route, rawS, side, lat);
+            if (minRouteDist(pos) < route.HalfWidth + 102f) continue;
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (theme == TrackTheme.Redwood)
+            {
+                if (roll < 0.74f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 34f + (float)rng.NextDouble() * 25f;
+                    aspect = 1.02f + (float)rng.NextDouble() * 0.30f;
+                }
+                else if (roll < 0.90f)
+                {
+                    assetId = FarAssetId.IslandTree;
+                    height = 21f + (float)rng.NextDouble() * 15f;
+                    aspect = 1.02f + (float)rng.NextDouble() * 0.30f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 24f + (float)rng.NextDouble() * 20f;
+                    aspect = 0.96f + (float)rng.NextDouble() * 0.28f;
+                }
+            }
+            else
+            {
+                if (roll < 0.72f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 17f + (float)rng.NextDouble() * 18f;
+                    aspect = 0.86f + (float)rng.NextDouble() * 0.28f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 13f + (float)rng.NextDouble() * 15f;
+                    aspect = 0.90f + (float)rng.NextDouble() * 0.28f;
+                }
+            }
+            AddPlacement(output, assetId, FarShellKind.Tree, theme, pos + Vector3.Up * 0.05f,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
+        }
+    }
+
+    private static void PlaceHorizonTreeWall(
+        TrackRoute route, TrackTheme theme, float s0, float s1, int seed,
+        Func<Vector3, float> minRouteDist, List<Placement> output)
+    {
+        var rng = new System.Random(seed);
+        float step = theme == TrackTheme.Redwood ? 32f : 26f;
+        float safetyLat = route.HalfWidth + 70f;
         for (float baseS = s0; baseS < s1; baseS += step)
         for (int side = -1; side <= 1; side += 2)
         {
             if (rng.NextDouble() > 0.88) continue;
-            float lat = 122f + Mathf.Pow((float)rng.NextDouble(), 0.78f) * 250f;
-            if (clampToCorridor) lat = Mathf.Min(lat, 360f);
-            float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.15f, s0, s1);
+            float lat = 368f + Mathf.Pow((float)rng.NextDouble(), 0.88f) * 520f;
+            float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.18f, s0, s1);
             Vector3 pos = SceneLayerPolicy.GroundPointForFarShell(route, rawS, side, lat);
-            if (minRouteDist(pos) < route.HalfWidth + 102f) continue;
-            // 红杉远景必须形成高于冷杉林的巨型树墙；只放大纵向会像细杆，
-            // 因此同时扩大胸径，并在更宽的侧向带内错位排布。
-            float scaleXZ = theme == TrackTheme.Redwood
-                ? 1.70f + (float)rng.NextDouble() * 0.95f
-                : 1.45f + (float)rng.NextDouble() * 1.20f;
-            float heightScale = theme == TrackTheme.Redwood
-                ? 1.55f + (float)rng.NextDouble() * 0.90f
-                : 1.0f + (float)rng.NextDouble() * 1.05f;
-            output.Add(new Placement
+            if (minRouteDist(pos) < safetyLat) continue;
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (theme == TrackTheme.Redwood)
             {
-                Position = pos + Vector3.Up * 0.35f,
-                Yaw = (float)rng.NextDouble() * Mathf.Tau,
-                Scale = new Vector3(scaleXZ, heightScale, scaleXZ),
-                Variant = rng.Next(3),
-                CellX = Mathf.FloorToInt(pos.X / SceneLayerPolicy.FarChunkCell),
-                CellZ = Mathf.FloorToInt(pos.Z / SceneLayerPolicy.FarChunkCell),
-                Theme = theme,
-                Visibility = theme == TrackTheme.Redwood ? 1550f : 1850f,
-            });
+                if (roll < 0.62f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 42f + (float)rng.NextDouble() * 28f;
+                    aspect = 1.04f + (float)rng.NextDouble() * 0.30f;
+                }
+                else if (roll < 0.84f)
+                {
+                    assetId = FarAssetId.IslandTree;
+                    height = 27f + (float)rng.NextDouble() * 18f;
+                    aspect = 1.02f + (float)rng.NextDouble() * 0.32f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 33f + (float)rng.NextDouble() * 22f;
+                    aspect = 0.98f + (float)rng.NextDouble() * 0.28f;
+                }
+            }
+            else
+            {
+                if (roll < 0.68f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 30f + (float)rng.NextDouble() * 24f;
+                    aspect = 0.92f + (float)rng.NextDouble() * 0.30f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 24f + (float)rng.NextDouble() * 20f;
+                    aspect = 0.94f + (float)rng.NextDouble() * 0.32f;
+                }
+            }
+            AddPlacement(output, assetId, FarShellKind.Tree, theme, pos + Vector3.Up * 0.02f,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
+        }
+    }
+
+    private static void PlaceAlpineRockOutcrops(
+        TrackRoute route, float s0, float s1, int seed,
+        Func<Vector3, float> minRouteDist, List<Placement> output)
+    {
+        var rng = new System.Random(seed);
+        const float step = 92f;
+        float safetyLat = route.HalfWidth + 150f;
+        for (float baseS = s0; baseS < s1; baseS += step)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            if (rng.NextDouble() > 0.82) continue;
+            float lat = 430f + Mathf.Pow((float)rng.NextDouble(), 0.86f) * 500f;
+            float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.25f, s0, s1);
+            Vector3 pos = SceneLayerPolicy.GroundPointForFarShell(route, rawS, side, lat);
+            if (minRouteDist(pos) < safetyLat) continue;
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (roll < 0.62f)
+            {
+                assetId = FarAssetId.CliffMesa;
+                height = 32f + (float)rng.NextDouble() * 44f;
+                aspect = 0.98f + (float)rng.NextDouble() * 0.38f;
+            }
+            else if (roll < 0.86f)
+            {
+                assetId = FarAssetId.RockFace;
+                height = 20f + (float)rng.NextDouble() * 30f;
+                aspect = 1.02f + (float)rng.NextDouble() * 0.42f;
+            }
+            else
+            {
+                assetId = FarAssetId.ScatterRocks;
+                height = 14f + (float)rng.NextDouble() * 18f;
+                aspect = 1.08f + (float)rng.NextDouble() * 0.52f;
+            }
+            AddPlacement(output, assetId, FarShellKind.Rock, TrackTheme.Alpine, pos - Vector3.Up * 0.18f,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
+        }
+    }
+
+    private static void PlaceHorizonGrid(
+        TrackRoute route, TrackTheme theme, int seed,
+        Func<Vector3, float> minRouteDist, List<Placement> output)
+    {
+        if (route.Samples.Length == 0) return;
+        float minX = float.MaxValue, maxX = float.MinValue;
+        float minZ = float.MaxValue, maxZ = float.MinValue;
+        foreach (RouteSample sample in route.Samples)
+        {
+            minX = Mathf.Min(minX, sample.Pos.X);
+            maxX = Mathf.Max(maxX, sample.Pos.X);
+            minZ = Mathf.Min(minZ, sample.Pos.Z);
+            maxZ = Mathf.Max(maxZ, sample.Pos.Z);
+        }
+        var rng = new System.Random(seed);
+        const float margin = 480f;
+        float treeSpacing = theme == TrackTheme.Redwood ? 250f : 230f;
+        float treeSafety = route.HalfWidth + 68f;
+        for (float x = minX - margin; x <= maxX + margin; x += treeSpacing)
+        for (float z = minZ - margin; z <= maxZ + margin; z += treeSpacing)
+        {
+            if (rng.NextDouble() > 0.70) continue;
+            var pos = new Vector3(
+                x + ((float)rng.NextDouble() - 0.5f) * treeSpacing * 0.72f,
+                -7.55f,
+                z + ((float)rng.NextDouble() - 0.5f) * treeSpacing * 0.72f);
+            if (minRouteDist(pos) < treeSafety) continue;
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (theme == TrackTheme.Redwood)
+            {
+                if (roll < 0.64f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 38f + (float)rng.NextDouble() * 28f;
+                    aspect = 1.0f + (float)rng.NextDouble() * 0.32f;
+                }
+                else if (roll < 0.86f)
+                {
+                    assetId = FarAssetId.IslandTree;
+                    height = 26f + (float)rng.NextDouble() * 16f;
+                    aspect = 1.0f + (float)rng.NextDouble() * 0.34f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 30f + (float)rng.NextDouble() * 22f;
+                    aspect = 0.96f + (float)rng.NextDouble() * 0.30f;
+                }
+            }
+            else
+            {
+                if (roll < 0.70f)
+                {
+                    assetId = FarAssetId.Fir;
+                    height = 28f + (float)rng.NextDouble() * 24f;
+                    aspect = 0.92f + (float)rng.NextDouble() * 0.32f;
+                }
+                else
+                {
+                    assetId = FarAssetId.Pine;
+                    height = 23f + (float)rng.NextDouble() * 20f;
+                    aspect = 0.94f + (float)rng.NextDouble() * 0.34f;
+                }
+            }
+            AddPlacement(output, assetId, FarShellKind.Tree, theme, pos,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
+        }
+
+        if (theme != TrackTheme.Alpine) return;
+        const float rockSpacing = 300f;
+        float rockSafety = route.HalfWidth + 165f;
+        for (float x = minX - margin; x <= maxX + margin; x += rockSpacing)
+        for (float z = minZ - margin; z <= maxZ + margin; z += rockSpacing)
+        {
+            if (rng.NextDouble() > 0.34) continue;
+            var pos = new Vector3(
+                x + ((float)rng.NextDouble() - 0.5f) * rockSpacing * 0.65f,
+                -7.72f,
+                z + ((float)rng.NextDouble() - 0.5f) * rockSpacing * 0.65f);
+            if (minRouteDist(pos) < rockSafety) continue;
+            FarAssetId assetId = rng.NextDouble() < 0.68 ? FarAssetId.CliffMesa : FarAssetId.RockFace;
+            float height = 34f + (float)rng.NextDouble() * 36f;
+            float aspect = 0.98f + (float)rng.NextDouble() * 0.36f;
+            AddPlacement(output, assetId, FarShellKind.Rock, TrackTheme.Alpine, pos,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
+        }
+    }
+
+    private static void PlaceDuneTreeBelt(
+        TrackRoute route, float s0, float s1, int seed,
+        Func<Vector3, float> minRouteDist, List<Placement> output)
+    {
+        var rng = new System.Random(seed ^ 0x71C3);
+        float step = route.Def.IsEndless ? 54f : 92f;
+        for (float baseS = s0; baseS < s1; baseS += step)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            if (rng.NextDouble() > 0.40) continue;
+            float maxLat = route.Def.IsEndless ? 310f : 430f;
+            float lat = 116f + Mathf.Pow((float)rng.NextDouble(), 0.84f) * (maxLat - 116f);
+            float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.25f, s0, s1);
+            Vector3 pos = SceneLayerPolicy.GroundPointForFarShell(route, rawS, side, lat);
+            if (minRouteDist(pos) < route.HalfWidth + 96f) continue;
+            float height = 8.5f + (float)rng.NextDouble() * 7.5f;
+            float aspect = 0.88f + (float)rng.NextDouble() * 0.34f;
+            AddPlacement(output, FarAssetId.QuiverTree, FarShellKind.Tree, TrackTheme.Dune,
+                pos + Vector3.Up * 0.02f, (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
         }
     }
 
     private static void PlaceMesaBelt(
         TrackRoute route, TrackTheme theme, float s0, float s1, int seed,
-        bool clampToCorridor, Func<Vector3, float> minRouteDist, List<Placement> output)
+        Func<Vector3, float> minRouteDist, List<Placement> output)
     {
         var rng = new System.Random(seed);
-        float step = 40f;
+        const float step = 80f;
+        bool endless = route.Def.IsEndless;
         for (float baseS = s0; baseS < s1; baseS += step)
         for (int side = -1; side <= 1; side += 2)
         {
-            if (rng.NextDouble() > 0.90) continue;
-            // 赤漠远层由两排台地交错组成：内排从 340m 起就有足够宽度跨入 Far 带，
-            // 外排延伸到 680m，避免地平线只在少数正向轴上出现孤立石柱。
-            float baseLat = route.Def.IsEndless ? 176f : 340f;
-            float lat = baseLat + (float)rng.NextDouble() * (route.Def.IsEndless ? 244f : 340f);
-            if (clampToCorridor) lat = Mathf.Min(lat, route.Def.IsEndless ? 420f : 680f);
+            if (rng.NextDouble() > 0.84) continue;
+            float baseLat = endless ? 176f : 320f;
+            float lat = baseLat + (float)rng.NextDouble() * (endless ? 244f : 350f);
+            lat = Mathf.Min(lat, endless ? 420f : 670f);
             float rawS = Mathf.Clamp(baseS + ((float)rng.NextDouble() - 0.5f) * step * 1.3f, s0, s1);
             Vector3 pos = SceneLayerPolicy.GroundPointForFarShell(route, rawS, side, lat);
             if (minRouteDist(pos) < route.HalfWidth + 112f) continue;
-            float width = 52f + (float)rng.NextDouble() * 86f;
-            float height = 13f + (float)rng.NextDouble() * 34f;
-            output.Add(new Placement
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (roll < 0.68f)
             {
-                Position = pos + Vector3.Up * height * 0.5f,
-                Yaw = (float)rng.NextDouble() * Mathf.Tau,
-                Scale = new Vector3(width, height, width * (0.72f + (float)rng.NextDouble() * 0.34f)),
-                Variant = rng.Next(4),
-                CellX = Mathf.FloorToInt(pos.X / SceneLayerPolicy.FarChunkCell),
-                CellZ = Mathf.FloorToInt(pos.Z / SceneLayerPolicy.FarChunkCell),
-                Theme = theme,
-                Visibility = 2100f,
-            });
+                assetId = FarAssetId.CliffMesa;
+                height = (endless ? 15f : 22f) + (float)rng.NextDouble() * (endless ? 24f : 34f);
+                aspect = 0.94f + (float)rng.NextDouble() * 0.34f;
+            }
+            else if (roll < 0.86f)
+            {
+                assetId = FarAssetId.RockFace;
+                height = (endless ? 10f : 13f) + (float)rng.NextDouble() * (endless ? 15f : 21f);
+                aspect = 0.98f + (float)rng.NextDouble() * 0.40f;
+            }
+            else
+            {
+                assetId = FarAssetId.ScatterRocks;
+                height = 8f + (float)rng.NextDouble() * 14f;
+                aspect = 1.05f + (float)rng.NextDouble() * 0.55f;
+            }
+            AddPlacement(output, assetId, FarShellKind.Rock, theme, pos - Vector3.Up * 0.18f,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
         }
     }
 
-    /// <summary>
-    /// 单条峡谷路线会在回头弯附近屏蔽掉同一条走廊的远景台地。再铺一层从路线包围盒
-    /// 推导的宽间距台地盆地，让任何出弯方向都有连续的红岩地平线，而非只在正前方几轴补洞。
-    /// </summary>
     private static void PlaceBasinMesas(
         TrackRoute route, int seed, Func<Vector3, float> minRouteDist, List<Placement> output)
     {
@@ -156,159 +476,578 @@ public static class FarShellKit
         }
         var rng = new System.Random(seed);
         const float spacing = 390f;
-        const float margin = 420f;
-        float cell = SceneLayerPolicy.FarChunkCell;
-        int serial = 0;
+        const float margin = 440f;
         for (float x = minX - margin; x <= maxX + margin; x += spacing)
         for (float z = minZ - margin; z <= maxZ + margin; z += spacing)
         {
-            serial++;
             float px = x + ((float)rng.NextDouble() - 0.5f) * spacing * 0.62f;
             float pz = z + ((float)rng.NextDouble() - 0.5f) * spacing * 0.62f;
-            Vector3 pos = new(px, -7.5f, pz);
+            Vector3 pos = new(px, -7.68f, pz);
             if (minRouteDist(pos) < route.HalfWidth + 128f) continue;
-            if (rng.NextDouble() > 0.88) continue;
-            float width = 54f + (float)rng.NextDouble() * 86f;
-            float depth = width * (0.72f + (float)rng.NextDouble() * 0.38f);
-            float height = 15f + (float)rng.NextDouble() * 38f;
-            output.Add(new Placement
+            if (rng.NextDouble() > 0.90) continue;
+            float roll = (float)rng.NextDouble();
+            FarAssetId assetId;
+            float height;
+            float aspect;
+            if (roll < 0.58f)
             {
-                Position = pos + Vector3.Up * height * 0.5f,
-                Yaw = (float)rng.NextDouble() * Mathf.Tau,
-                Scale = new Vector3(width, height, depth),
-                Variant = (serial + Mathf.Abs(seed)) % 4,
-                CellX = Mathf.FloorToInt(px / cell),
-                CellZ = Mathf.FloorToInt(pz / cell),
-                Theme = TrackTheme.Dune,
-                Visibility = 2200f,
-            });
+                assetId = FarAssetId.CliffMesa;
+                height = 22f + (float)rng.NextDouble() * 34f;
+                aspect = 0.96f + (float)rng.NextDouble() * 0.38f;
+            }
+            else if (roll < 0.80f)
+            {
+                assetId = FarAssetId.ScatterRocks;
+                height = 13f + (float)rng.NextDouble() * 18f;
+                aspect = 1.15f + (float)rng.NextDouble() * 0.70f;
+            }
+            else
+            {
+                assetId = FarAssetId.RockFace;
+                height = 15f + (float)rng.NextDouble() * 22f;
+                aspect = 1.05f + (float)rng.NextDouble() * 0.48f;
+            }
+            AddPlacement(output, assetId, FarShellKind.Rock, TrackTheme.Dune, pos,
+                (float)rng.NextDouble() * Mathf.Tau, height, aspect, rng);
         }
     }
 
-    private static void Commit(
-        Node3D parent, TrackRoute route, TrackDef def, Func<float, ThemeStyle> styleAt,
-        List<Placement> placements, Func<TrackTheme, Mesh[]> meshesFor, FarShellStats stats)
+    private static void AddPlacement(
+        List<Placement> output, FarAssetId assetId, FarShellKind kind, TrackTheme theme,
+        Vector3 position, float yaw, float height, float aspect, System.Random rng)
     {
-        var buckets = new Dictionary<(TrackTheme, int), List<Placement>>();
-        foreach (Placement p in placements)
+        FarAsset? asset = AssetCache.TryGetValue(assetId, out FarAsset? cached) ? cached : null;
+        if (asset == null || asset.Variants.Count == 0) return;
+        output.Add(new Placement
         {
-            var key = (p.Theme, p.Variant);
+            Asset = asset,
+            VariantIndex = rng.Next(asset.Variants.Count),
+            Position = position,
+            Yaw = yaw,
+            Height = height,
+            Aspect = aspect,
+            Kind = kind,
+            Theme = theme,
+        });
+    }
+
+    private static void Commit(Node3D parent, List<Placement> placements, FarShellStats stats)
+    {
+        if (placements.Count == 0) return;
+        var buckets = new Dictionary<(FarAssetId AssetId, int Variant, FarShellKind Kind), List<Placement>>();
+        foreach (Placement placement in placements)
+        {
+            var key = (placement.Asset.Id, placement.VariantIndex, placement.Kind);
             if (!buckets.TryGetValue(key, out List<Placement>? list))
                 buckets[key] = list = new List<Placement>();
-            list.Add(p);
+            list.Add(placement);
+            stats.Instances++;
         }
+
         int serial = 0;
-        foreach (var kv in buckets)
+        foreach (KeyValuePair<(FarAssetId AssetId, int Variant, FarShellKind Kind), List<Placement>> group in buckets)
         {
-            Mesh[] meshes = meshesFor(kv.Key.Item1);
-            Mesh mesh = meshes[Mathf.Abs(kv.Key.Item2) % meshes.Length];
-            var chunks = new Dictionary<(int, int), List<Placement>>();
-            foreach (Placement p in kv.Value)
+            FarAsset asset = group.Value[0].Asset;
+            if (group.Key.Variant < 0 || group.Key.Variant >= asset.Variants.Count) continue;
+            FarVariant variant = asset.Variants[group.Key.Variant];
+            FarTier[] tiers = group.Key.Kind == FarShellKind.Tree ? TreeTiers : RockTiers;
+            foreach (FarTier tier in tiers)
             {
-                var cell = (p.CellX, p.CellZ);
-                if (!chunks.TryGetValue(cell, out List<Placement>? list))
-                    chunks[cell] = list = new List<Placement>();
-                list.Add(p);
-            }
-            foreach (var chunk in chunks)
-            {
-                List<Placement> list = chunk.Value;
-                Vector3 center = Vector3.Zero;
-                foreach (Placement p in list) center += p.Position;
-                center /= list.Count;
-                var mm = new MultiMesh
+                var cells = new Dictionary<(int X, int Z), List<Placement>>();
+                foreach (Placement placement in group.Value)
                 {
-                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                    UseColors = false,
-                    Mesh = mesh,
-                    InstanceCount = list.Count,
-                };
-                Aabb worldBounds = default;
-                for (int i = 0; i < list.Count; i++)
-                {
-                    Placement p = list[i];
-                    Basis basis = new Basis(Vector3.Up, p.Yaw).Scaled(p.Scale);
-                    mm.SetInstanceTransform(i, new Transform3D(basis, p.Position - center));
-                    Aabb instanceBounds = new Transform3D(basis, p.Position) * mesh.GetAabb();
-                    worldBounds = i == 0 ? instanceBounds : worldBounds.Merge(instanceBounds);
+                    var cell = (
+                        Mathf.FloorToInt(placement.Position.X / tier.CellSize),
+                        Mathf.FloorToInt(placement.Position.Z / tier.CellSize));
+                    if (!cells.TryGetValue(cell, out List<Placement>? list))
+                        cells[cell] = list = new List<Placement>();
+                    list.Add(placement);
                 }
-                var node = new Node3D
+
+                foreach (KeyValuePair<(int X, int Z), List<Placement>> cellEntry in cells)
                 {
-                    Name = $"FarShell_{kv.Key.Item1}_{serial++}",
-                    Position = center,
-                };
-                var inst = new MultiMeshInstance3D
-                {
-                    Name = "Instances",
-                    Multimesh = mm,
-                    MaterialOverride = MeshBatch.VertexColorMaterial(
-                        kv.Key.Item1 == TrackTheme.Dune ? 0.94f : 0.88f, 0f, true),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    VisibilityRangeEnd = list[0].Visibility,
-                    VisibilityRangeEndMargin = 160f,
-                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
-                    ExtraCullMargin = 90f,
-                };
-                inst.SetMeta("apex_world_aabb", worldBounds);
-                node.AddChild(inst);
-                node.SetMeta("apex_stream_chunk", true);
-                node.SetMeta("apex_stream_center", center);
-                node.SetMeta("apex_layer", "far");
-                node.SetMeta("apex_preload_ahead", list[0].Visibility + SceneLayerPolicy.PrewarmMargin);
-                node.SetMeta("apex_retain_behind", 460f);
-                node.SetMeta("apex_preload_radius", Mathf.Max(820f, list[0].Visibility + 160f));
-                if (kv.Key.Item1 == TrackTheme.Dune) node.SetMeta("apex_rock_shell", true);
-                parent.AddChild(node);
-                stats.Instances += list.Count;
-                stats.Chunks++;
-                stats.Triangles += (long)CountTriangles(mesh) * list.Count;
+                    List<Placement> list = cellEntry.Value;
+                    Vector3 center = new(
+                        (cellEntry.Key.X + 0.5f) * tier.CellSize,
+                        -6f,
+                        (cellEntry.Key.Z + 0.5f) * tier.CellSize);
+                    string nodeName = $"FarShell_{asset.Id}_{tier.Level}_{cellEntry.Key.X}_{cellEntry.Key.Z}_{serial++}";
+                    var chunkRoot = new Node3D
+                    {
+                        Name = nodeName,
+                        Position = center,
+                    };
+                    float rangeEnd = tier.End + tier.EndMargin;
+                    chunkRoot.SetMeta("apex_stream_chunk", true);
+                    chunkRoot.SetMeta("apex_stream_center", center);
+                    chunkRoot.SetMeta("apex_layer", "far");
+                    chunkRoot.SetMeta("apex_preload_ahead", rangeEnd + SceneLayerPolicy.PrewarmMargin);
+                    chunkRoot.SetMeta("apex_retain_behind", 520f);
+                    chunkRoot.SetMeta("apex_preload_radius", Mathf.Max(860f, rangeEnd + 180f));
+                    parent.AddChild(chunkRoot);
+                    stats.Chunks++;
+
+                    int chunkTriangles = 0;
+                    foreach (FarPart part in variant.Parts)
+                    {
+                        Mesh? mesh = part.Lods[tier.Level] ?? part.Lods[4] ?? part.Lods[0];
+                        if (mesh == null) continue;
+                        int partTriangles = part.LodTriangles[tier.Level] > 0
+                            ? part.LodTriangles[tier.Level]
+                            : CountMeshTriangles(mesh);
+                        chunkTriangles += partTriangles;
+                        var mm = new MultiMesh
+                        {
+                            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                            UseColors = false,
+                            Mesh = mesh,
+                            InstanceCount = list.Count,
+                        };
+                        Aabb localBounds = default;
+                        bool hasBounds = false;
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            Placement placement = list[i];
+                            Transform3D world = BuildFitTransform(variant, placement) * part.Local;
+                            mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
+                            Aabb instanceBounds = world * mesh.GetAabb();
+                            localBounds = hasBounds ? localBounds.Merge(instanceBounds) : instanceBounds;
+                            hasBounds = true;
+                        }
+                        var instance = new MultiMeshInstance3D
+                        {
+                            Name = $"Part_{tier.Level}_{partTriangles}",
+                            Multimesh = mm,
+                            MaterialOverride = part.MaterialOverride,
+                            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                            VisibilityRangeBegin = tier.Begin,
+                            VisibilityRangeBeginMargin = tier.BeginMargin,
+                            VisibilityRangeEnd = tier.End,
+                            VisibilityRangeEndMargin = tier.EndMargin,
+                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                            ExtraCullMargin = 80f,
+                        };
+                        if (hasBounds)
+                        {
+                            Aabb grown = localBounds.Grow(8f);
+                            instance.CustomAabb = grown;
+                            instance.SetMeta("apex_world_aabb",
+                                new Aabb(grown.Position + center, grown.Size));
+                        }
+                        if (group.Key.Kind == FarShellKind.Rock)
+                            instance.SetMeta("apex_rock_shell", true);
+                        chunkRoot.AddChild(instance);
+                    }
+                    stats.Triangles += (long)chunkTriangles * list.Count;
+                }
             }
         }
     }
 
-    private static Mesh[] BuildConiferMeshes()
+    private static Transform3D BuildFitTransform(FarVariant variant, Placement placement)
     {
-        Mesh[] meshes = new Mesh[3];
-        Color[] needles =
-        {
-            new("#233f38"), new("#2e4d38"), new("#344637"),
-        };
-        for (int v = 0; v < meshes.Length; v++)
-        {
-            var batch = new MeshBatch();
-            batch.Cylinder(Vector3.Zero, 0.32f, 0.20f, 8.5f, 6, new Color("#4d392d"), v * 0.7f, false);
-            batch.Cone(Vector3.Up * 5.5f, 4.3f + v * 0.25f, 11.5f, 8, needles[v], v * 0.45f);
-            batch.Cone(Vector3.Up * 10.8f, 3.65f + v * 0.22f, 10.5f, 8, needles[v].Lightened(0.06f), v * 0.61f);
-            batch.Cone(Vector3.Up * 16.3f, 2.75f + v * 0.15f, 9.2f, 8, needles[v].Lightened(0.10f), v * 0.83f);
-            meshes[v] = batch.BuildMesh($"FarConifer_{v}");
-        }
-        return meshes;
+        Aabb bounds = variant.Bounds;
+        float scaleY = placement.Height / Mathf.Max(0.001f, bounds.Size.Y);
+        float scaleXZ = scaleY * placement.Aspect;
+        Vector3 boundsCenter = bounds.Position + bounds.Size * 0.5f;
+        var scale = new Vector3(scaleXZ, scaleY, scaleXZ);
+        Basis rotation = new(Vector3.Up, placement.Yaw);
+        Basis basis = rotation * Basis.FromScale(scale);
+        var centerOffset = new Vector3(
+            -boundsCenter.X * scale.X,
+            -bounds.Position.Y * scale.Y,
+            -boundsCenter.Z * scale.Z);
+        Vector3 origin = placement.Position + rotation * centerOffset;
+        return new Transform3D(basis, origin);
     }
 
-    private static Mesh[] BuildMesaMeshes()
+    private static void EnsureAssets()
     {
-        Mesh[] meshes = new Mesh[4];
-        for (int v = 0; v < meshes.Length; v++)
+        if (AssetCache.Count > 0) return;
+        var sw = Stopwatch.StartNew();
+        LoadAsset(FarAssetId.Fir,
+            NatureRoot + "plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+            FarShellKind.Tree);
+        LoadAsset(FarAssetId.Pine,
+            NatureRoot + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
+            FarShellKind.Tree);
+        LoadAsset(FarAssetId.IslandTree,
+            NatureRoot + "plants/island_tree_02/island_tree_02_1k.gltf",
+            FarShellKind.Tree);
+        LoadAsset(FarAssetId.QuiverTree,
+            NatureRoot + "plants/quiver_tree_02/quiver_tree_02_2k.gltf",
+            FarShellKind.Tree);
+        LoadAsset(FarAssetId.CliffMesa,
+            NatureRoot + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+            FarShellKind.Rock);
+        LoadAsset(FarAssetId.RockFace,
+            NatureRoot + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            FarShellKind.Rock);
+        LoadAsset(FarAssetId.ScatterRocks,
+            NatureRoot + "rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf",
+            FarShellKind.Rock);
+
+        int variants = 0;
+        int parts = 0;
+        long fullTriangles = 0;
+        long lodTriangles = 0;
+        int minLod = int.MaxValue;
+        foreach (FarAsset? asset in AssetCache.Values)
         {
-            var batch = new MeshBatch();
-            batch.Rock(Vector3.Zero, Vector3.One, 1931 + v * 137, new Color("#a55f42"), 9 + v % 2, 4 + v % 2);
-            meshes[v] = batch.BuildMesh($"FarMesa_{v}");
+            if (asset == null) continue;
+            foreach (FarVariant variant in asset.Variants)
+            {
+                variants++;
+                fullTriangles += variant.FullTriangles;
+                foreach (FarPart part in variant.Parts)
+                {
+                    parts++;
+                    for (int level = 2; level <= 4; level++)
+                    {
+                        int tris = part.LodTriangles[level];
+                        if (tris <= 0) continue;
+                        lodTriangles += tris;
+                        minLod = Mathf.Min(minLod, tris);
+                    }
+                }
+            }
         }
-        return meshes;
+        GD.Print($"[FarShellKit] high-poly assets={AssetCache.Count} variants={variants} parts={parts} " +
+                 $"fullTris={fullTriangles:N0} geometricLodTris={lodTriangles:N0} minLodTris={(minLod == int.MaxValue ? 0 : minLod):N0} " +
+                 $"impostors=0 load={sw.ElapsedMilliseconds}ms");
     }
 
-    private static int CountTriangles(Mesh mesh)
+    private static void LoadAsset(FarAssetId id, string resPath, FarShellKind kind)
+    {
+        Node3D? instance = RuntimeAssets.Instantiate(resPath);
+        if (instance == null)
+        {
+            AssetCache[id] = null;
+            throw new InvalidOperationException($"FarShellKit scanned asset missing: {resPath}");
+        }
+
+        var asset = new FarAsset { Id = id, Path = resPath, Kind = kind };
+        var variantRoots = new List<Node3D>();
+        foreach (Node child in instance.GetChildren())
+        {
+            if (child is Node3D n3 && ContainsMesh(n3)) variantRoots.Add(n3);
+        }
+        if (variantRoots.Count == 0 && ContainsMesh(instance)) variantRoots.Add(instance);
+
+        int maxVariants = id == FarAssetId.ScatterRocks ? 2 : 1;
+        foreach (Node3D variantRoot in variantRoots)
+        {
+            if (asset.Variants.Count >= maxVariants) break;
+            var variant = new FarVariant();
+            CollectParts(variantRoot, Transform3D.Identity, kind, variant.Parts);
+            if (variant.Parts.Count == 0) continue;
+            bool hasBounds = false;
+            Aabb bounds = default;
+            int tris = 0;
+            foreach (FarPart part in variant.Parts)
+            {
+                Mesh source = part.Lods[0] ?? throw new InvalidOperationException($"{resPath}: missing source mesh");
+                Aabb box = part.Local * source.GetAabb();
+                bounds = hasBounds ? bounds.Merge(box) : box;
+                hasBounds = true;
+                tris += part.LodTriangles[0];
+            }
+            if (!hasBounds || bounds.Size.LengthSquared() < 1e-7f) continue;
+            variant.Bounds = bounds;
+            variant.HasBounds = true;
+            variant.FullTriangles = tris;
+            asset.Variants.Add(variant);
+        }
+        instance.Free();
+        AssetCache[id] = asset.Variants.Count > 0 ? asset : null;
+        if (asset.Variants.Count == 0)
+            throw new InvalidOperationException($"FarShellKit scanned asset has no mesh: {resPath}");
+    }
+
+    private static bool ContainsMesh(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: not null }) return true;
+        foreach (Node child in node.GetChildren())
+            if (ContainsMesh(child)) return true;
+        return false;
+    }
+
+    private static void CollectParts(
+        Node node, Transform3D parentTransform, FarShellKind kind, List<FarPart> output)
+    {
+        Transform3D local = node is Node3D n3 ? parentTransform * n3.Transform : parentTransform;
+        if (node is MeshInstance3D { Mesh: not null } mi)
+        {
+            PrepareMaterials(mi, kind);
+            Mesh source = mi.Mesh;
+            int fullTris = CountMeshTriangles(source);
+            var part = new FarPart
+            {
+                Local = local,
+                MaterialOverride = mi.MaterialOverride is BaseMaterial3D overrideMaterial
+                    ? TuneMaterial(overrideMaterial, kind)
+                    : null,
+            };
+            part.Lods[0] = source;
+            part.LodTriangles[0] = fullTris;
+            BuildGeometricLods(source, part);
+            if (part.LodTriangles[2] <= 0)
+                throw new InvalidOperationException($"{mi.Name}: no high-poly geometry tier available");
+            output.Add(part);
+        }
+        foreach (Node child in node.GetChildren())
+            CollectParts(child, local, kind, output);
+    }
+
+    private static void PrepareMaterials(MeshInstance3D mi, FarShellKind kind)
+    {
+        Mesh mesh = mi.Mesh;
+        for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+        {
+            Material? active = mi.GetActiveMaterial(surface);
+            if (active is BaseMaterial3D baseMaterial)
+                mesh.SurfaceSetMaterial(surface, TuneMaterial(baseMaterial, kind));
+        }
+    }
+
+    private static BaseMaterial3D TuneMaterial(BaseMaterial3D baseMaterial, FarShellKind kind)
+    {
+        var material = baseMaterial.Duplicate() as BaseMaterial3D ?? baseMaterial;
+        string name = material.ResourceName ?? string.Empty;
+        material.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        if (kind == FarShellKind.Rock)
+        {
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            material.Roughness = Mathf.Max(0.86f, material.Roughness);
+            material.Metallic = 0f;
+            return material;
+        }
+
+        bool foliage = name.Contains("leav", StringComparison.OrdinalIgnoreCase)
+                       || name.Contains("leaf", StringComparison.OrdinalIgnoreCase)
+                       || name.Contains("twig", StringComparison.OrdinalIgnoreCase)
+                       || name.Contains("needle", StringComparison.OrdinalIgnoreCase);
+        material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        if (foliage)
+        {
+            material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            material.AlphaScissorThreshold = 0.28f;
+            material.Roughness = 0.82f;
+            material.Metallic = 0f;
+            material.BacklightEnabled = true;
+            material.Backlight = new Color(0.12f, 0.22f, 0.055f);
+            material.AlbedoColor = new Color(0.80f, 0.97f, 0.73f, material.AlbedoColor.A);
+        }
+        else
+        {
+            material.Roughness = 0.93f;
+            material.Metallic = 0f;
+            material.AlbedoColor = new Color(
+                Mathf.Min(1f, material.AlbedoColor.R * 0.96f),
+                Mathf.Min(1f, material.AlbedoColor.G * 0.95f),
+                Mathf.Min(1f, material.AlbedoColor.B * 0.92f),
+                material.AlbedoColor.A);
+        }
+        return material;
+    }
+
+    private static void BuildGeometricLods(Mesh source, FarPart part)
+    {
+        int fullTriangles = part.LodTriangles[0];
+        Mesh fallback = source;
+        int fallbackTriangles = fullTriangles;
+        if (fullTriangles < 10_000) return;
+        ImporterMesh? importer = null;
+        try
+        {
+            importer = ImporterMesh.FromMesh(source);
+            importer.GenerateLods(24f, 60f, new Godot.Collections.Array());
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[FarShellKit] geometric LOD generation fallback for {source.ResourceName}: {ex.Message}");
+            importer = null;
+        }
+
+        for (int level = 2; level <= 4; level++)
+        {
+            Mesh? candidate = null;
+            int candidateTriangles = 0;
+            if (importer != null)
+            {
+                try
+                {
+                    candidate = BuildExplicitLodMesh(source, importer, level, out candidateTriangles);
+                }
+                catch (Exception ex)
+                {
+                    GD.PushWarning($"[FarShellKit] L{level} build failed for {source.ResourceName}: {ex.Message}");
+                    candidate = null;
+                }
+            }
+            if (candidate != null && candidateTriangles >= 10_000)
+            {
+                fallback = candidate;
+                fallbackTriangles = candidateTriangles;
+            }
+            part.Lods[level] = fallback;
+            part.LodTriangles[level] = fallbackTriangles;
+        }
+    }
+
+    private static ArrayMesh? BuildExplicitLodMesh(Mesh source, ImporterMesh importer, int level, out int triangles)
+    {
+        triangles = 0;
+        int surfaceCount = source.GetSurfaceCount();
+        if (surfaceCount <= 0 || importer.GetSurfaceCount() != surfaceCount) return null;
+        var result = new ArrayMesh { ResourceName = $"{source.ResourceName}_FarLod{level}" };
+        for (int s = 0; s < surfaceCount; s++)
+        {
+            Godot.Collections.Array src = source.SurfaceGetArrays(s);
+            Variant vertexVar = src[(int)Mesh.ArrayType.Vertex];
+            if (vertexVar.VariantType == Variant.Type.Nil) return null;
+            Vector3[] sourceVertices = vertexVar.AsVector3Array();
+            int oldCount = sourceVertices.Length;
+            if (oldCount <= 0) return null;
+
+            int lodCount = importer.GetSurfaceLodCount(s);
+            if (lodCount <= 0) return null;
+            int[] indices = importer.GetSurfaceLodIndices(s, Math.Min(level - 1, lodCount - 1));
+            if (indices.Length == 0 || indices.Length % 3 != 0) return null;
+
+            int[] remap = new int[oldCount];
+            System.Array.Fill(remap, -1);
+            int[] compactIndices = new int[indices.Length];
+            int nextVertex = 0;
+            for (int i = 0; i < indices.Length; i++)
+            {
+                int oldIndex = indices[i];
+                if (oldIndex < 0 || oldIndex >= oldCount) return null;
+                int mapped = remap[oldIndex];
+                if (mapped < 0)
+                {
+                    mapped = nextVertex++;
+                    remap[oldIndex] = mapped;
+                }
+                compactIndices[i] = mapped;
+            }
+
+            var dst = new Godot.Collections.Array();
+            dst.Resize((int)Mesh.ArrayType.Max);
+            for (int channel = 0; channel < (int)Mesh.ArrayType.Max; channel++)
+            {
+                if (channel == (int)Mesh.ArrayType.Index) continue;
+                CopyChannel(src, dst, (Mesh.ArrayType)channel, remap, nextVertex, oldCount);
+            }
+            dst[(int)Mesh.ArrayType.Index] = compactIndices;
+            result.AddSurfaceFromArrays(importer.GetSurfacePrimitiveType(s), dst);
+            result.SurfaceSetMaterial(s, source.SurfaceGetMaterial(s));
+            string surfaceName = importer.GetSurfaceName(s);
+            if (!string.IsNullOrEmpty(surfaceName)) result.SurfaceSetName(s, surfaceName);
+            triangles += compactIndices.Length / 3;
+        }
+        return triangles >= 10_000 ? result : null;
+    }
+
+    private static void CopyChannel(
+        Godot.Collections.Array src, Godot.Collections.Array dst,
+        Mesh.ArrayType channel, int[] remap, int newCount, int oldCount)
+    {
+        Variant value = src[(int)channel];
+        switch (value.VariantType)
+        {
+            case Variant.Type.Nil:
+                return;
+            case Variant.Type.PackedVector3Array:
+            {
+                Vector3[] source = value.AsVector3Array();
+                if (source.Length != oldCount) return;
+                var result = new Vector3[newCount];
+                for (int i = 0; i < oldCount; i++)
+                    if (remap[i] >= 0) result[remap[i]] = source[i];
+                dst[(int)channel] = result;
+                return;
+            }
+            case Variant.Type.PackedVector2Array:
+            {
+                Vector2[] source = value.AsVector2Array();
+                if (source.Length != oldCount) return;
+                var result = new Vector2[newCount];
+                for (int i = 0; i < oldCount; i++)
+                    if (remap[i] >= 0) result[remap[i]] = source[i];
+                dst[(int)channel] = result;
+                return;
+            }
+            case Variant.Type.PackedColorArray:
+            {
+                Color[] source = value.AsColorArray();
+                if (source.Length != oldCount) return;
+                var result = new Color[newCount];
+                for (int i = 0; i < oldCount; i++)
+                    if (remap[i] >= 0) result[remap[i]] = source[i];
+                dst[(int)channel] = result;
+                return;
+            }
+            case Variant.Type.PackedFloat32Array:
+            {
+                float[] source = value.AsFloat32Array();
+                int stride = oldCount > 0 ? source.Length / oldCount : 0;
+                if (stride <= 0 || source.Length != oldCount * stride) return;
+                var result = new float[newCount * stride];
+                for (int i = 0; i < oldCount; i++)
+                    if (remap[i] >= 0) System.Array.Copy(source, i * stride, result, remap[i] * stride, stride);
+                dst[(int)channel] = result;
+                return;
+            }
+            case Variant.Type.PackedInt32Array:
+            {
+                int[] source = value.AsInt32Array();
+                int stride = oldCount > 0 ? source.Length / oldCount : 0;
+                if (stride <= 0 || source.Length != oldCount * stride) return;
+                var result = new int[newCount * stride];
+                for (int i = 0; i < oldCount; i++)
+                    if (remap[i] >= 0) System.Array.Copy(source, i * stride, result, remap[i] * stride, stride);
+                dst[(int)channel] = result;
+                return;
+            }
+        }
+    }
+
+    private static int CountMeshTriangles(Mesh mesh)
     {
         int total = 0;
         for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
         {
-            var arrays = mesh.SurfaceGetArrays(surface);
-            Variant idx = arrays[(int)Mesh.ArrayType.Index];
-            Variant verts = arrays[(int)Mesh.ArrayType.Vertex];
-            total += idx.VariantType != Variant.Type.Nil
-                ? idx.AsInt32Array().Length / 3
-                : verts.AsVector3Array().Length / 3;
+            Godot.Collections.Array arrays = mesh.SurfaceGetArrays(surface);
+            Variant index = arrays[(int)Mesh.ArrayType.Index];
+            Variant vertices = arrays[(int)Mesh.ArrayType.Vertex];
+            total += index.VariantType != Variant.Type.Nil
+                ? index.AsInt32Array().Length / 3
+                : vertices.AsVector3Array().Length / 3;
         }
         return total;
+    }
+
+    public static string RunProbe()
+    {
+        EnsureAssets();
+        int variants = 0;
+        int belowThreshold = 0;
+        long fullTriangles = 0;
+        foreach (FarAsset? asset in AssetCache.Values)
+        {
+            if (asset == null) continue;
+            foreach (FarVariant variant in asset.Variants)
+            {
+                variants++;
+                fullTriangles += variant.FullTriangles;
+                if (variant.FullTriangles < 10_000) belowThreshold++;
+                foreach (FarPart part in variant.Parts)
+                    if (part.LodTriangles[4] < 10_000) belowThreshold++;
+            }
+        }
+        return $"FAR_SHELL_PROBE assets={AssetCache.Count} variants={variants} fullTris={fullTriangles:N0} " +
+               $"proceduralGeometry=0 impostors=0 below10k={belowThreshold} " +
+               $"{(belowThreshold == 0 ? "PASS" : "FAIL")}";
     }
 }
