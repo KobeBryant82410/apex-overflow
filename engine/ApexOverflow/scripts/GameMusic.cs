@@ -9,11 +9,13 @@ public readonly record struct MusicTrackInfo(
 
 /// <summary>
 /// 车库 / 比赛通用背景音乐播放器。内置三首 Scott Buckley CC-BY 4.0 曲目，
-/// 并支持加入用户本地提供的《皇后大道东》音轨。
-/// 与 GameAudio 的引擎合成完全分离，主音量统一缩放，设置页可单独开关和切歌。
+/// 并支持用户本地提供的《皇后大道东》《侏儒之歌》音轨。
+/// 主页固定循环第一首纯音乐，比赛开始后加载并循环设置页选定的曲目。
 /// </summary>
 public sealed partial class GameMusic : Node
 {
+    public const int LobbyTrackIndex = 0;
+
     public static readonly MusicTrackInfo[] Tracks =
     {
         new("Simulacra", "Scott Buckley", "高能混合管弦 · 追逐节奏",
@@ -32,6 +34,10 @@ public sealed partial class GameMusic : Node
             "huanghou_dadao_dong.mp3",
             "",
             "用户本地提供"),
+        new("侏儒之歌", "本地导入", "用户导入 · 本地曲目",
+            "zhuru_zhi_ge.mp3",
+            "",
+            "用户本地提供"),
     };
 
     private const string MusicRoot = "res://assets/audio/music";
@@ -39,18 +45,27 @@ public sealed partial class GameMusic : Node
 
     private AudioStreamPlayer _player = null!;
     private int _index;
+    private int _selectedTrackIndex;
+    private bool _raceMode;
     private bool _enabled = true;
     private bool _muted;
     private float _masterVolume = 0.68f;
 
     public bool Enabled => _enabled;
     public bool IsMuted => _muted;
+    public bool IsRaceMode => _raceMode;
+    public bool IsLobbyMode => !_raceMode;
     public int TrackIndex => _index;
+    public int SelectedTrackIndex => _selectedTrackIndex;
     public MusicTrackInfo CurrentTrack => Tracks[_index];
+    public MusicTrackInfo SelectedTrack => Tracks[_selectedTrackIndex];
     public bool IsLoaded => _player != null && _player.Stream != null;
     public bool IsPlaying => _player != null && _player.Playing && !_player.StreamPaused;
+    public bool IsLooping => _player?.Stream is AudioStreamMP3 stream && stream.Loop;
     public string StatusSummary =>
-        $"[GameMusic] enabled={_enabled} muted={_muted} playing={IsPlaying} loaded={IsLoaded} " +
+        $"[GameMusic] context={(_raceMode ? "race" : "lobby")} enabled={_enabled} muted={_muted} playing={IsPlaying} loaded={IsLoaded} " +
+        $"loop={IsLooping} " +
+        $"selected={_selectedTrackIndex + 1}/{Tracks.Length} \"{SelectedTrack.Title}\" " +
         $"track={_index + 1}/{Tracks.Length} \"{CurrentTrack.Title}\" gain={_masterVolume * MusicMix:0.00}";
 
     public override void _Ready()
@@ -63,13 +78,22 @@ public sealed partial class GameMusic : Node
         };
         _player.Finished += OnTrackFinished;
         AddChild(_player);
-        LoadTrack(0, false);
+        _selectedTrackIndex = NormalizeTrackIndex(_selectedTrackIndex);
+        LoadTrack(LobbyTrackIndex, false);
         ApplyAudibility(playIfNeeded: true);
         GD.Print($"[GameMusic] ready {StatusSummary}");
     }
 
+    public static int NormalizeTrackIndex(int index) =>
+        ((index % Tracks.Length) + Tracks.Length) % Tracks.Length;
+
     public static string TrackPath(int index) =>
-        $"{MusicRoot}/{Tracks[((index % Tracks.Length) + Tracks.Length) % Tracks.Length].FileName}";
+        $"{MusicRoot}/{Tracks[NormalizeTrackIndex(index)].FileName}";
+
+    public void ConfigureSelection(int index)
+    {
+        _selectedTrackIndex = NormalizeTrackIndex(index);
+    }
 
     public void SetEnabled(bool enabled)
     {
@@ -91,47 +115,77 @@ public sealed partial class GameMusic : Node
 
     public void NextTrack()
     {
-        LoadTrack((_index + 1) % Tracks.Length, true);
+        _selectedTrackIndex = NormalizeTrackIndex(_selectedTrackIndex + 1);
+        if (_raceMode && _player != null) LoadTrack(_selectedTrackIndex, true);
         ApplyAudibility(playIfNeeded: true);
+        GD.Print($"[GameMusic] select next {StatusSummary}");
     }
 
     public void PreviousTrack()
     {
-        LoadTrack((_index - 1 + Tracks.Length) % Tracks.Length, true);
+        _selectedTrackIndex = NormalizeTrackIndex(_selectedTrackIndex - 1);
+        if (_raceMode && _player != null) LoadTrack(_selectedTrackIndex, true);
         ApplyAudibility(playIfNeeded: true);
+        GD.Print($"[GameMusic] select previous {StatusSummary}");
     }
 
     public void SelectTrack(int index)
     {
-        LoadTrack(((index % Tracks.Length) + Tracks.Length) % Tracks.Length, true);
+        _selectedTrackIndex = NormalizeTrackIndex(index);
+        if (_raceMode && _player != null) LoadTrack(_selectedTrackIndex, true);
         ApplyAudibility(playIfNeeded: true);
+        GD.Print($"[GameMusic] select track {StatusSummary}");
+    }
+
+    public void EnterLobbyMode()
+    {
+        bool restart = _raceMode || _index != LobbyTrackIndex || _player == null || _player.Stream == null;
+        _raceMode = false;
+        if (restart && _player != null) LoadTrack(LobbyTrackIndex, true);
+        ApplyAudibility(playIfNeeded: true);
+        GD.Print($"[GameMusic] enter lobby {StatusSummary}");
+    }
+
+    public void EnterRaceMode()
+    {
+        _raceMode = true;
+        _selectedTrackIndex = NormalizeTrackIndex(_selectedTrackIndex);
+        if (_player != null) LoadTrack(_selectedTrackIndex, true);
+        ApplyAudibility(playIfNeeded: true);
+        GD.Print($"[GameMusic] enter race {StatusSummary}");
     }
 
     private void OnTrackFinished()
     {
         if (!_enabled) return;
-        LoadTrack((_index + 1) % Tracks.Length, true);
+        LoadTrack(_raceMode ? _selectedTrackIndex : LobbyTrackIndex, true);
         ApplyAudibility(playIfNeeded: true);
     }
 
     private void LoadTrack(int index, bool autoPlay)
     {
         _index = ((index % Tracks.Length) + Tracks.Length) % Tracks.Length;
-        string absolute = ProjectSettings.GlobalizePath(TrackPath(_index));
-        AudioStreamMP3? stream = AudioStreamMP3.LoadFromFile(absolute);
+        AudioStreamMP3? stream = LoadTrackStream(_index);
         if (stream == null)
         {
-            GD.PushWarning($"[GameMusic] failed to load {absolute}");
+            GD.PushWarning($"[GameMusic] failed to load {ProjectSettings.GlobalizePath(TrackPath(_index))}");
             _player.Stream = null;
             return;
         }
-        stream.Loop = false;
         _player.Stream = stream;
         _player.Seek(0f);
         if (autoPlay && _enabled && !_muted)
             _player.Play();
         GD.Print($"[GameMusic] load track={_index + 1}/{Tracks.Length} \"{CurrentTrack.Title}\" — {CurrentTrack.Artist} " +
                  $"enabled={_enabled} muted={_muted} playing={IsPlaying}");
+    }
+
+    public static AudioStreamMP3? LoadTrackStream(int index)
+    {
+        string absolute = ProjectSettings.GlobalizePath(TrackPath(index));
+        AudioStreamMP3? stream = AudioStreamMP3.LoadFromFile(absolute);
+        if (stream != null) stream.Loop = true;
+        return stream;
     }
 
     private void ApplyAudibility(bool playIfNeeded)
@@ -159,21 +213,24 @@ public sealed partial class GameMusic : Node
         long bytes = 0;
         int ccByTracks = 0;
         int userTracks = 0;
+        bool zhuruFound = false;
         var failures = new System.Collections.Generic.List<string>();
         for (int i = 0; i < Tracks.Length; i++)
         {
+            if (Tracks[i].FileName == "zhuru_zhi_ge.mp3") zhuruFound = true;
             string absolute = ProjectSettings.GlobalizePath(TrackPath(i));
             if (!File.Exists(absolute))
             {
                 failures.Add($"{Tracks[i].Title}:missing");
                 continue;
             }
-            AudioStreamMP3? stream = AudioStreamMP3.LoadFromFile(absolute);
+            AudioStreamMP3? stream = LoadTrackStream(i);
             if (stream == null)
             {
                 failures.Add($"{Tracks[i].Title}:decode");
                 continue;
             }
+            if (!stream.Loop) failures.Add($"{Tracks[i].Title}:not-looping");
             double length = stream.GetLength();
             if (length < 30.0)
             {
@@ -185,8 +242,12 @@ public sealed partial class GameMusic : Node
             if (Tracks[i].License == "CC-BY 4.0") ccByTracks++;
             else userTracks++;
         }
+        if (LobbyTrackIndex != 0 || Tracks.Length == 0 || Tracks[LobbyTrackIndex].Title != "Simulacra"
+            || Tracks[LobbyTrackIndex].License != "CC-BY 4.0")
+            failures.Add("lobby-track-not-first-instrumental");
+        if (!zhuruFound) failures.Add("zhuru-zhi-ge:missing-catalog");
         return $"MUSIC_PROBE tracks={loaded}/{Tracks.Length} bytes={bytes} " +
-               $"licenses=CC-BY-4.0x{ccByTracks},user-localx{userTracks} " +
+               $"licenses=CC-BY-4.0x{ccByTracks},user-localx{userTracks} lobby={Tracks[LobbyTrackIndex].Title} " +
                $"{(failures.Count == 0 ? "PASS" : "FAIL " + string.Join(",", failures))}";
     }
 }

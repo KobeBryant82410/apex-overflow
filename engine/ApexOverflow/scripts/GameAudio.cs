@@ -77,7 +77,7 @@ public sealed partial class GameAudio : Node
         SetProcess(true);
         EnsurePlayback();
         string bankInfo = _core.BankDiagnostic;
-        GD.Print($"[GameAudio] initialized sampleRate={MixSampleRate} vehicles=apex-gt,redwood-r5,c7-grand-sport,neon-rs,camaro-ls " +
+        GD.Print($"[GameAudio] initialized sampleRate={MixSampleRate} vehicles=apex-gt,redwood-r5,c7-grand-sport,neon-rs,camaro-ls,mclaren-p1 " +
                  $"master={_masterVolume:0.00} playback={(_playback != null ? "on" : "dummy/deferred")} bank={bankInfo}");
     }
 
@@ -347,7 +347,7 @@ public sealed partial class GameAudio : Node
     /// <summary>离线声学探针：不依赖音频设备渲染四台车与全部提示音，检查有限值/峰值/削波与差异性。</summary>
     public static string RunOfflineProbe()
     {
-        string[] ids = { "apex-gt", "redwood-r5", "c7-grand-sport", "neon-rs", "camaro-ls" };
+        string[] ids = { "apex-gt", "redwood-r5", "c7-grand-sport", "neon-rs", "camaro-ls", "mclaren-p1" };
         var fingerprints = new float[ids.Length][];
         var sb = new StringBuilder();
         sb.Append("[GameAudioProbe] ");
@@ -433,7 +433,7 @@ public sealed partial class GameAudio : Node
               .Append("Hz,hf=").Append(hfProxy.ToString("0.00", CultureInfo.InvariantCulture)).Append(") ");
         }
 
-        // 五车两两相关系数必须显著低于 1，确认不是同一套音色换名字。
+        // 六车两两相关系数必须显著低于 1，确认不是同一套音色换名字。
         float maxCorr = 0f;
         for (int a = 0; a < ids.Length; a++)
         for (int b = a + 1; b < ids.Length; b++)
@@ -1123,6 +1123,28 @@ internal sealed class LegacySynthCore
                 EngineGain = 0.55f,
                 Harmonics = new[] { 1.00f, 0.58f, 0.47f, 0.37f, 0.26f, 0.19f },
                 NoiseColor = 0.42f,
+            },
+            "mclaren-p1" => new SynthVehicleProfile
+            {
+                VehicleId = "mclaren-p1",
+                Label = "3.8L Twin-Turbo V8 Hybrid",
+                Steps = 8,
+                StepDurations = new[] { 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f },
+                StepStrengths = new[] { 1.00f, 0.88f, 0.99f, 0.86f, 0.98f, 0.90f, 1.00f, 0.84f },
+                RedlineRpm = 8500f,
+                IdleRpm = 1020f,
+                BassWeight = 0.76f,
+                Brightness = 0.98f,
+                Rasp = 0.30f,
+                TurboAmount = 0.92f,
+                TurboMinHz = 2000f,
+                TurboMaxHz = 6900f,
+                Subharmonic = 0.14f,
+                Warble = 0.06f,
+                EngineDrive = 1.32f,
+                EngineGain = 0.56f,
+                Harmonics = new[] { 1.00f, 0.68f, 0.54f, 0.41f, 0.28f, 0.19f },
+                NoiseColor = 0.39f,
             },
             _ => new SynthVehicleProfile
             {
@@ -2029,6 +2051,21 @@ internal sealed class SynthCore
                 p.PulseDecay = 1.00f;
                 p.StepDurations = new[] { 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f, 1f / 6f };
                 p.StepStrengths = new[] { 1.00f, 0.97f, 1.00f, 0.96f, 0.99f, 0.95f };
+                break;
+            case "mclaren-p1":
+                p.VehicleId = id;
+                p.Label = "3.8L Twin-Turbo V8 Hybrid";
+                p.ExhaustResHz = 104f;
+                p.ExhaustQ = 1.52f;
+                p.HeaderBrightness = 0.74f;
+                p.IntakeGain = 0.41f;
+                p.PulseDecay = 0.98f;
+                p.IdleRpm = 1020f;
+                p.RedlineRpm = 8500f;
+                p.TurboAmount = 0.92f;
+                p.StepDurations = new[] { 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f };
+                p.StepStrengths = new[] { 1.00f, 0.88f, 0.99f, 0.86f, 0.98f, 0.90f, 1.00f, 0.84f };
+                p.Warble = 0.06f;
                 break;
             default:
                 p.ExhaustResHz = 89f;

@@ -38,14 +38,16 @@ public sealed partial class GameRoot
 
     private void CycleAiMappingVehicle()
     {
-        _settingsAiVehicleIndex = (_settingsAiVehicleIndex + 1 + GameData.Vehicles.Length) % GameData.Vehicles.Length;
+        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        _settingsAiVehicleIndex = (_settingsAiVehicleIndex + 1 + deck.Length) % Math.Max(1, deck.Length);
         RefreshSettingsUi();
         _audio?.PlayUiClick();
     }
 
     private void CycleAiStrategySetting()
     {
-        VehicleDef vehicle = GameData.Vehicles[Mathf.Clamp(_settingsAiVehicleIndex, 0, GameData.Vehicles.Length - 1)];
+        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        VehicleDef vehicle = deck[Mathf.Clamp(_settingsAiVehicleIndex, 0, Math.Max(0, deck.Length - 1))];
         string current = ConfiguredAiStrategy(vehicle);
         int index = Math.Max(0, Array.IndexOf(AiStrategyIds, current));
         PlayerProfile.SetAiStrategy(vehicle.Id, AiStrategyIds[(index + 1) % AiStrategyIds.Length]);
@@ -55,16 +57,34 @@ public sealed partial class GameRoot
 
     private void RefreshAiSettingsUi()
     {
-        if (_btnAiCount == null || _btnAiMappingVehicle == null || _btnAiStrategy == null) return;
         int count = Mathf.Clamp(PlayerProfile.AiCompanionCount, 0, 3);
-        _settingsAiVehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, Math.Max(0, GameData.Vehicles.Length - 1));
-        VehicleDef vehicle = GameData.Vehicles[_settingsAiVehicleIndex];
+        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        if (deck.Length == 0) return;
+        _settingsAiVehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, deck.Length - 1);
+        VehicleDef vehicle = deck[_settingsAiVehicleIndex];
         string strategyId = ConfiguredAiStrategy(vehicle);
         int strategyIndex = Math.Max(0, Array.IndexOf(AiStrategyIds, strategyId));
-        _btnAiCount.Text = count == 0 ? "AI 陪跑  ·  关闭 OFF" : $"AI 陪跑  ·  {count} 名  ·  点击切换";
+
+        if (_aiCountWheel != null && _aiVehicleWheel != null && _aiStrategyWheel != null)
+        {
+            _aiCountWheel.SetItems(new[]
+            {
+                "关闭  ·  纯单人计时",
+                "1 名 AI 陪跑",
+                "2 名 AI 陪跑",
+                "3 名 AI 陪跑",
+            }, count);
+            var vehicleItems = new string[deck.Length];
+            for (int i = 0; i < deck.Length; i++)
+                vehicleItems[i] = deck[i].ShortName;
+            _aiVehicleWheel.SetItems(vehicleItems, _settingsAiVehicleIndex);
+            _aiStrategyWheel.SetItems(AiStrategyNames, strategyIndex);
+        }
+
         _lblAiCountValue.Text = count == 0 ? "关闭 · 纯单人计时" : $"{count} 名 AI 同场";
-        _btnAiMappingVehicle.Text = $"分配车辆  ·  {vehicle.ShortName}";
-        _btnAiStrategy.Text = $"策略  ·  {AiStrategyNames[strategyIndex]}";
+        if (_btnAiCount != null) _btnAiCount.Text = count == 0 ? "AI 陪跑  ·  关闭 OFF" : $"AI 陪跑  ·  {count} 名  ·  点击切换";
+        if (_btnAiMappingVehicle != null) _btnAiMappingVehicle.Text = $"分配车辆  ·  {vehicle.ShortName}";
+        if (_btnAiStrategy != null) _btnAiStrategy.Text = $"策略  ·  {AiStrategyNames[strategyIndex]}";
         _lblAiStrategyValue.Text = $"{AiStrategyIds[strategyIndex]}  ·  {AiStrategyDescriptions[strategyIndex]}";
     }
 }

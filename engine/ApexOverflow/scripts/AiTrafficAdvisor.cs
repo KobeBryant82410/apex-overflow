@@ -32,13 +32,15 @@ public static class AiTrafficAdvisor
         float routeLimit,
         float forwardSpeed,
         IReadOnlyList<AiTrafficNeighbor> neighbors,
-        float dt)
+        float dt,
+        AiTrackTuning? tuning = null)
     {
         if (neighbors.Count == 0 || dt <= 0f)
         {
             return new AiTrafficDecision(0f, 1f, ActionClear);
         }
 
+        AiTrackTuning track = tuning ?? AiTrackTuning.Neutral;
         routeLimit = Mathf.Max(2.4f, routeLimit);
         lane = Mathf.Clamp(lane, -routeLimit, routeLimit);
         forwardSpeed = Mathf.Max(0f, forwardSpeed);
@@ -77,7 +79,7 @@ public static class AiTrafficAdvisor
             paceScale *= Mathf.Lerp(0.98f, 0.84f, proximity);
             action = ActionFollow;
 
-            if (strategy.Id == AiStrategies.Attack && aheadGap < desiredGap * 1.20f)
+            if (strategy.Id == AiStrategies.Attack && aheadGap < desiredGap * 1.20f * track.OvertakeWindowScale)
             {
                 float passSide = other.Lateral <= 0f ? 1f : -1f;
                 float passLane = other.Lateral + passSide * 3.05f;
@@ -90,7 +92,7 @@ public static class AiTrafficAdvisor
                 paceScale = Mathf.Max(paceScale, aheadGap < followGap ? 0.96f : 1.00f);
                 action = ActionOvertake;
             }
-            else if (strategy.Id == AiStrategies.Defend && aheadGap < desiredGap * 0.85f)
+            else if (strategy.Id == AiStrategies.Defend && aheadGap < desiredGap * 0.85f * track.OvertakeWindowScale)
             {
                 float centerSide = other.Lateral <= 0f ? 1f : -1f;
                 targetLane = Mathf.Clamp(other.Lateral + centerSide * 1.35f, -routeLimit, routeLimit);
@@ -124,7 +126,7 @@ public static class AiTrafficAdvisor
             AiStrategies.Rain => 2.25f,
             _ => 2.55f,
         };
-        float maxStep = laneRate * dt;
+        float maxStep = laneRate * track.LaneRateScale * dt;
         float laneDelta = Mathf.Clamp(targetLane - lane, -maxStep, maxStep);
         paceScale = Mathf.Clamp(paceScale, 0.78f, 1.03f);
         return new AiTrafficDecision(laneDelta, paceScale, action);

@@ -14,6 +14,12 @@ public sealed class SceneClosureReport
     public int GeometryNodes { get; internal set; }
     public int RockSurfaces { get; internal set; }
     public int OneSidedRockSurfaces { get; internal set; }
+    public int RockMeshCount { get; internal set; }
+    public int OpenRockMeshes { get; internal set; }
+    public int RockBoundaryEdges { get; internal set; }
+    public int RockNonManifoldEdges { get; internal set; }
+    public int RockInconsistentEdges { get; internal set; }
+    public int RockDegenerateTriangles { get; internal set; }
     public int StreamChunks { get; internal set; }
     public int RangeCulledGeometry { get; internal set; }
     public int UnmanagedRangeGeometry { get; internal set; }
@@ -34,6 +40,8 @@ public sealed class SceneClosureReport
     public float MinFarForward { get; internal set; }
     public bool Closed =>
         NearMisses == 0 && MidMisses == 0 && FarMisses == 0 &&
+        OpenRockMeshes == 0 && RockBoundaryEdges == 0 &&
+        RockNonManifoldEdges == 0 && RockInconsistentEdges == 0 &&
         OneSidedRockSurfaces == 0 && UnmanagedRangeGeometry == 0 &&
         StreamingWindowViolations == 0 && RouteIntrusions == 0 &&
         CityCorridorViolations == 0 &&
@@ -41,7 +49,10 @@ public sealed class SceneClosureReport
     public string Summary =>
         $"samples={Samples} nearMiss={NearMisses} midMiss={MidMisses} farMiss={FarMisses} " +
         $"minForward={MinNearForward:P0}/{MinMidForward:P0}/{MinFarForward:P0} " +
-        $"geometry={GeometryNodes} rockSurfaces={RockSurfaces} oneSidedRock={OneSidedRockSurfaces} " +
+        $"geometry={GeometryNodes} rockSurfaces={RockSurfaces} rockMeshes={RockMeshCount} " +
+        $"openRockShells={OpenRockMeshes} rockBoundary={RockBoundaryEdges} " +
+        $"rockNonManifold={RockNonManifoldEdges} rockInconsistent={RockInconsistentEdges} " +
+        $"rockDegenerate={RockDegenerateTriangles} oneSidedRock={OneSidedRockSurfaces} " +
         $"streamChunks={StreamChunks} rangeGeometry={RangeCulledGeometry} " +
         $"unmanagedRange={UnmanagedRangeGeometry} windowViolations={StreamingWindowViolations} " +
         $"routeAudited={RouteAuditedInstances} routeIntrusions={RouteIntrusions} " +
@@ -103,7 +114,8 @@ public static class SceneClosureAudit
         var report = new SceneClosureReport();
         var stage = Stopwatch.StartNew();
         var boxes = new List<Aabb>(32768);
-        WalkGeometry(world, boxes, report, false);
+        var auditedRockMeshes = new HashSet<ulong>();
+        WalkGeometry(world, boxes, report, false, auditedRockMeshes);
         GD.Print($"[SceneClosureAudit] stage=bounds ms={stage.ElapsedMilliseconds} nodes={boxes.Count}");
         stage.Restart();
         report.GeometryNodes = boxes.Count;
@@ -377,8 +389,14 @@ public static class SceneClosureAudit
                         report.RouteIntrusions++;
                         if (warnings++ < 12)
                         {
+                            float originDistance = clearance.Query(world.Origin, out _, out _);
+                            float meshScale = MathF.Max(
+                                world.Basis.X.Length(),
+                                MathF.Max(world.Basis.Y.Length(), world.Basis.Z.Length()));
                             GD.PushWarning($"[ROUTE_CLEARANCE] {label} intrudes lane at " +
                                            $"({p.X:0.0},{p.Y:0.00},{p.Z:0.0}) dist={d:0.00}m " +
+                                           $"origin=({world.Origin.X:0.0},{world.Origin.Y:0.00},{world.Origin.Z:0.0}) " +
+                                           $"originDist={originDistance:0.00}m meshScale={meshScale:0.000} " +
                                            $"laneHalf={route.HalfWidth:0.00}m surface={surface}");
                         }
                         return true;
@@ -486,7 +504,9 @@ public static class SceneClosureAudit
         return total;
     }
 
-    private static void WalkGeometry(Node node, List<Aabb> boxes, SceneClosureReport report, bool rockAncestor)
+    private static void WalkGeometry(
+        Node node, List<Aabb> boxes, SceneClosureReport report, bool rockAncestor,
+        HashSet<ulong> auditedRockMeshes)
     {
         string name = node.Name.ToString();
         if (node.HasMeta("apex_rock_shell") && node.GetMeta("apex_rock_shell").AsBool())
@@ -503,7 +523,7 @@ public static class SceneClosureAudit
                 _ => null,
             };
             bool rock = rockAncestor || IsRockNode(name);
-            if (mesh != null && rock) AuditRockMaterials(gi, mesh, report);
+            if (mesh != null && rock) AuditRockGeometry(gi, mesh, report, auditedRockMeshes);
             if (!globalBase && mesh != null && gi.IsInsideTree())
             {
                 Aabb worldBox = WorldGeometryAabb(gi, mesh);
@@ -511,7 +531,8 @@ public static class SceneClosureAudit
                 if (worldBox.Size.LengthSquared() > 1e-4f && longest < 1150f) boxes.Add(worldBox);
             }
         }
-        foreach (Node child in node.GetChildren()) WalkGeometry(child, boxes, report, rockAncestor);
+        foreach (Node child in node.GetChildren())
+            WalkGeometry(child, boxes, report, rockAncestor, auditedRockMeshes);
     }
 
     private static Aabb WorldGeometryAabb(GeometryInstance3D gi, Mesh mesh)
@@ -581,13 +602,30 @@ public static class SceneClosureAudit
 
     private static bool IsRockNode(string name)
     {
+        if (name.StartsWith("TunnelRockMass", StringComparison.OrdinalIgnoreCase)) return false;
         return name.Contains("Rock", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("Cliff", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("Mesa", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void AuditRockMaterials(GeometryInstance3D gi, Mesh mesh, SceneClosureReport report)
+    private static void AuditRockGeometry(
+        GeometryInstance3D gi, Mesh mesh, SceneClosureReport report,
+        HashSet<ulong> auditedRockMeshes)
     {
+        RockMeshClosure closure = RockMeshAudit.Analyze(mesh);
+        if (auditedRockMeshes.Add(mesh.GetInstanceId()))
+        {
+            report.RockMeshCount++;
+            report.RockBoundaryEdges += closure.BoundaryEdges;
+            report.RockNonManifoldEdges += closure.NonManifoldEdges;
+            report.RockInconsistentEdges += closure.InconsistentEdges;
+            report.RockDegenerateTriangles += closure.DegenerateTriangles;
+            if (!closure.Closed)
+            {
+                report.OpenRockMeshes++;
+                GD.PushError($"[SceneClosureAudit] OPEN_ROCK_MESH {gi.Name}/{mesh.ResourceName}: {closure.Summary}");
+            }
+        }
         for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
         {
             report.RockSurfaces++;
@@ -597,11 +635,14 @@ public static class SceneClosureAudit
                 MultiMeshInstance3D mmi => mmi.MaterialOverride ?? mesh.SurfaceGetMaterial(surface),
                 _ => null,
             };
-            if (material is BaseMaterial3D basic && basic.CullMode == BaseMaterial3D.CullModeEnum.Back)
+            if (!closure.Closed &&
+                material is BaseMaterial3D basic &&
+                basic.CullMode == BaseMaterial3D.CullModeEnum.Back)
             {
                 report.OneSidedRockSurfaces++;
             }
-            else if (material is ShaderMaterial shader && shader.Shader != null)
+            else if (!closure.Closed &&
+                     material is ShaderMaterial shader && shader.Shader != null)
             {
                 string code = shader.Shader.Code;
                 if (code.Contains("cull_back", StringComparison.Ordinal) ||

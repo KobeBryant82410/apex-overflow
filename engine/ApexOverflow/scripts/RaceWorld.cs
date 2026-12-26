@@ -1075,7 +1075,7 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 180 : 1350, new Vector3(0.78f, 0.55f, 0.78f), zone, 3.4f, 0f, false, 300f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
             Def.IsEndless ? 300 : 3300, new Vector3(1.4f, 0.62f, 1.4f), zone, 3.4f, 0f, false, 310f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             Def.IsEndless ? 8 : 16, new Vector3(4.2f, 3f, 4.2f), zone, 24f, 6f, false, 520f, false);
     }
 
@@ -1084,11 +1084,11 @@ public sealed partial class RaceWorld : Node3D
         // 赛道两侧 96m 外的高低沙丘脊带：与路侧地形材质共用，远景不再是平地 + 孤山。
         BuildDuneHills(s0, s1, zone);
         // 真实扫描箭袋树、纳米夸兰悬崖、多肉与灌木，全线均匀铺设并延长可见距离。
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             Def.IsEndless ? 8 : 24, new Vector3(26f, 18f, 26f), zone, 34f, 12f, false, 1100f, false);
         if (!Def.IsEndless)
         {
-            PlacePolyHavenNearStations(18f, Mathf.Min(168f, s1), "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            PlacePolyHavenNearStations(18f, Mathf.Min(168f, s1), "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
                 6, new Vector3(25f, 17f, 25f), zone, 29f, 11f, false, 900f, false, false);
         }
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/quiver_tree_02/quiver_tree_02_2k.gltf",
@@ -1101,7 +1101,7 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 380 : 2300, new Vector3(2.25f, 1.25f, 2.25f), zone, 3.5f, 0.1f, false, 340f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
             Def.IsEndless ? 340 : 2100, new Vector3(2f, 1.05f, 2f), zone, 3.5f, 0f, false, 320f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             Def.IsEndless ? 10 : 28, new Vector3(5f, 3.2f, 5f), zone, 24f, 5f, false, 560f, false);
     }
 
@@ -1806,8 +1806,8 @@ public sealed partial class RaceWorld : Node3D
             {
                 float range = SceneLayerPolicy.ActorVisibility(visibilityEnd);
                 gi.VisibilityRangeEnd = range;
-                gi.VisibilityRangeEndMargin = SceneLayerPolicy.ActorFade(range);
-                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                gi.VisibilityRangeEndMargin = 0f;
+                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
                 gi.ExtraCullMargin = 24f;
             }
         }

@@ -118,6 +118,15 @@ public sealed partial class GameRoot : Node3D
     private Label _lblMusicInfo = null!;
     private Button _btnMusicToggle = null!;
     private Button _btnItemMode = null!;
+    private SettingsToggleButton _btnHiddenVehicleUnlock = null!;
+    private SettingsSliderPaint _volumeRail = null!;
+    private SettingsSliderPaint _sensitivityRail = null!;
+    private SettingsSliderPaint _aiSpeedRail = null!;
+    private SettingsWheelSelector _musicWheel = null!;
+    private SettingsWheelSelector _weatherWheel = null!;
+    private SettingsWheelSelector _aiCountWheel = null!;
+    private SettingsWheelSelector _aiVehicleWheel = null!;
+    private SettingsWheelSelector _aiStrategyWheel = null!;
     private Button _btnAiCount = null!;
     private Button _btnAiMappingVehicle = null!;
     private Button _btnAiStrategy = null!;
@@ -143,6 +152,8 @@ public sealed partial class GameRoot : Node3D
     private Button _startBtn = null!;
     private Label _hudTime = null!, _hudMode = null!;
     private Label _hudPosition = null!, _hudRivalName = null!, _hudRivalGap = null!, _hudCarCount = null!;
+    private Panel _hudPosPanel = null!;
+    private HudStandingsWidget _hudStandings = null!;
     private int _hudCarCountValue = -1;
     private Label _hudSpeed = null!, _hudGear = null!, _hudRpm = null!, _hudFuel = null!, _hudProgress = null!;
     private Label _nitroBrand = null!, _nitroMsg = null!, _nitroKey = null!;
@@ -202,12 +213,14 @@ public sealed partial class GameRoot : Node3D
         _audio.MasterVolume = PlayerProfile.MasterVolume;
         _audio.SetVehicle(_selectedVehicle.Id);
         _gameMusic = new GameMusic { Name = "GameMusic" };
+        _gameMusic.ConfigureSelection(PlayerProfile.SelectedMusicTrack);
         _gameMusic.SetMasterVolume(PlayerProfile.MasterVolume);
         _gameMusic.SetEnabled(PlayerProfile.MusicEnabled);
         AddChild(_gameMusic);
         InitializeNetwork();
         BuildUi();
         BuildNetworkUi();
+        EnsureOverlayLayerOrder();
         BuildEnvironmentAndCamera();
         if (_raceArgs) StartRaceImmediate(true);
         else
@@ -282,6 +295,16 @@ public sealed partial class GameRoot : Node3D
         };
         _fadeRect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _uiRoot.AddChild(_fadeRect);
+    }
+
+    private void EnsureOverlayLayerOrder()
+    {
+        // 联机 UI 在基础 UI 之后创建；将暂停 / 结算 / 设置 / 转场统一提到最上层，避免倒计时浮层压住设置面板。
+        foreach (Control overlay in new Control[] { _pausePanel, _resultsPanel, _settingsScrim, _fadeRect })
+        {
+            if (overlay != null && overlay.GetParent() == _uiRoot)
+                _uiRoot.MoveChild(overlay, _uiRoot.GetChildCount() - 1);
+        }
     }
 
     private Label MakeLabel(Node parent, string text, int fontSize, Color color, Vector2 pos, Vector2 size,
@@ -419,6 +442,7 @@ public sealed partial class GameRoot : Node3D
         "c7-grand-sport" => "开源高模 / Corvette C7 Grand Sport\nMartin Trafas (TinoD2) · CC-BY-4.0",
         "neon-rs" => "开源高模 / Toyota GR Supra A90\nSketchfab 社区高模 · CC-BY-4.0",
         "camaro-ls" => "开源高模 / Camaro LS-DC\nSDC PERFORMANCE · CC-BY-4.0",
+        "mclaren-p1" => "隐藏旗舰 / McLaren P1 900HP\nhartwelkisaka · CC-BY-4.0 · 231,449 面",
         _ => def.SourceNote,
     };
 
@@ -641,6 +665,7 @@ public sealed partial class GameRoot : Node3D
 
         // 左上：实时名次与对手差距。
         var posPanel = MakeHudPanel(_hud, new Vector2(24, 20), new Vector2(286, 112), WithAlpha(_accentA, 0.34f), 12);
+        _hudPosPanel = posPanel;
         posPanel.AddChild(new ColorRect { Position = new Vector2(0, 16), Size = new Vector2(3, 28), Color = _accentA, MouseFilter = Control.MouseFilterEnum.Ignore });
         _hudCarCount = MakeLabel(posPanel, "LIVE POSITION  ·  1 CAR", 9, muted, new Vector2(16, 8), new Vector2(250, 14), true, HorizontalAlignment.Left);
         _hudPosition = UseFont(MakeLabel(posPanel, "P1", 44, Colors.White, new Vector2(16, 23), new Vector2(92, 56), true, HorizontalAlignment.Left), _fontNumeric);
@@ -648,6 +673,15 @@ public sealed partial class GameRoot : Node3D
         _hudRivalName = MakeLabel(posPanel, "P2 · APEX-01", 13, new Color("#7fe4ff"), new Vector2(124, 29), new Vector2(146, 22), true, HorizontalAlignment.Left);
         _hudRivalGap = UseFont(MakeLabel(posPanel, "并排起步", 12, new Color("#d7e3f5"), new Vector2(124, 54), new Vector2(146, 20), true, HorizontalAlignment.Left), _fontNumeric);
         MakeLabel(posPanel, "YOU  ·  HUMAN DRIVER", 9, muted, new Vector2(16, 87), new Vector2(250, 14), true, HorizontalAlignment.Left);
+        _hudStandings = new HudStandingsWidget
+        {
+            Name = "MultiCarStandings",
+            Position = new Vector2(24, 20),
+            Size = new Vector2(HudStandingsWidget.DefaultWidth, 224f),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        _hud.AddChild(_hudStandings);
 
         // 右上：实时赛道地图。
         _minimap = new TrackMinimap
@@ -816,7 +850,7 @@ public sealed partial class GameRoot : Node3D
         var scrim = new ColorRect
         {
             Name = "SettingsScrim",
-            Color = new Color(0.005f, 0.010f, 0.020f, 0.68f),
+            Color = new Color(0.003f, 0.008f, 0.016f, 0.78f),
             MouseFilter = Control.MouseFilterEnum.Stop,
             Visible = false,
         };
@@ -824,105 +858,368 @@ public sealed partial class GameRoot : Node3D
         _uiRoot.AddChild(scrim);
         _settingsScrim = scrim;
 
-        var panel = MakePanel(scrim, new Vector2(470, 8), new Vector2(660, 884),
-            new Color(0.025f, 0.040f, 0.075f, 0.985f), new Color(0.38f, 0.64f, 0.90f, 0.88f), 18);
-        _settingsPanel = panel;
-        panel.AddChild(new ColorRect
+        // 1600×900 虚拟画布下的双栏设置中心：头部 / 左侧声音与环境 / 右侧 AI 与解锁 / 底部操作区。
+        var panel = new Panel
         {
-            Position = new Vector2(40f, 0f),
-            Size = new Vector2(86f, 3f),
-            Color = _accentA,
+            Name = "SettingsPanel",
+            Position = new Vector2(240f, 8f),
+            Size = new Vector2(1120f, 884f),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.027f, 0.056f, 0.105f, 0.992f),
+            BorderColor = new Color(0.46f, 0.71f, 0.98f, 0.50f),
+            BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 22, CornerRadiusTopRight = 22, CornerRadiusBottomLeft = 22, CornerRadiusBottomRight = 22,
+            ShadowColor = new Color(0f, 0f, 0f, 0.58f),
+            ShadowSize = 28,
+            ShadowOffset = new Vector2(0f, 10f),
+        });
+        scrim.AddChild(panel);
+        _settingsPanel = panel;
+
+        panel.AddChild(new SettingsAmbientPaint
+        {
+            Name = "SettingsAmbient",
+            Position = Vector2.Zero,
+            Size = panel.Size,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         });
-        UseFont(MakeLabel(panel, "设置", 44, Colors.White, new Vector2(42, 22), new Vector2(180, 54), true), _fontDisplay);
-        MakeLabel(panel, "SETTINGS  ·  所有调节即时生效并自动保存", 12, new Color("#8da9c9"),
-            new Vector2(186, 45), new Vector2(432, 20), true);
-
-        // 1. 主音量
-        MakeLabel(panel, "主音量  /  MASTER VOLUME", 12, new Color("#b9cde5"), new Vector2(44, 96), new Vector2(340, 18), true);
-        _lblVolumeValue = UseFont(MakeLabel(panel, "68%", 16, _accentA, new Vector2(488, 93), new Vector2(128, 22), true, HorizontalAlignment.Right), _fontNumeric, 16);
-        _volumeSlider = new HSlider
+        UseFont(MakeSettingsLabel(panel, "CONTROL ROOM  /  PIT SETUP", 9, SettingsPalette.Cyan,
+            new Vector2(24f, 14f), new Vector2(420f, 14f)), LobbyFonts.Caps, 9);
+        UseFont(MakeSettingsLabel(panel, "设置中心", 32, Colors.White, new Vector2(24f, 28f), new Vector2(220f, 44f), true),
+            _fontDisplay, 32);
+        MakeSettingsLabel(panel, "调校音频、天气、AI 阵容与隐藏车库 · 滚轮 / 拖拽切换 · 改动即时生效并自动保存", 11,
+            new Color("#9BB3D0"), new Vector2(198f, 45f), new Vector2(670f, 20f));
+        panel.AddChild(new SettingsSyncBadge
         {
-            Position = new Vector2(44, 119),
-            Size = new Vector2(572, 26),
-            MinValue = 0,
-            MaxValue = 100,
-            Step = 1,
-            Value = Mathf.Round(PlayerProfile.MasterVolume * 100f),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-        };
-        panel.AddChild(_volumeSlider);
-        _volumeSlider.ValueChanged += OnVolumeChanged;
+            Name = "SettingsSaveBadge",
+            Position = new Vector2(906f, 23f),
+            Size = new Vector2(188f, 36f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
 
-        // 2. 天气
-        MakeLabel(panel, "天气  /  WEATHER", 12, new Color("#b9cde5"), new Vector2(44, 160), new Vector2(180, 18), true);
-        Button weatherBtn = MakeButton(panel, "切换天气  ·  Q", new Vector2(44, 183), new Vector2(274, 44), CycleWeatherSetting, 15);
-        weatherBtn.Name = "WeatherPresetButton";
-        _lblWeatherValue = MakeLabel(panel, "", 11, new Color("#8fb0d2"), new Vector2(120, 160), new Vector2(200, 18), true, HorizontalAlignment.Right);
-        MakeLabel(panel, "道具模式  /  ITEM MODE", 12, new Color("#b9cde5"), new Vector2(338, 160), new Vector2(278, 18), true);
-        _btnItemMode = MakeButton(panel, "道具模式 · 关 OFF", new Vector2(338, 183), new Vector2(278, 44), ToggleItemModeSetting, 15);
-        _btnItemMode.Name = "ItemModeButton";
+        // ---------- 左栏 01：声音与音乐 ----------
+        Panel audioCard = MakeSettingsCard(panel, new Vector2(24f, 94f), new Vector2(528f, 356f),
+            "01", "声音与音乐", "AUDIO & MUSIC");
+        MakeSettingsLabel(audioCard, "主音量  ·  引擎与配乐", 11, new Color("#C8D9ED"),
+            new Vector2(18f, 44f), new Vector2(300f, 18f), true);
+        _lblVolumeValue = UseFont(MakeSettingsLabel(audioCard, "68%", 15, SettingsPalette.CyanBright,
+            new Vector2(410f, 41f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _volumeSlider = MakeSettingsSlider(audioCard, new Vector2(18f, 70f), new Vector2(492f, 26f),
+            0, 100, 1, Mathf.Round(PlayerProfile.MasterVolume * 100f), "MasterVolumeSlider", OnVolumeChanged, out _volumeRail);
+        MakeSettingsLabel(audioCard, "静音", 9, SettingsPalette.Dim, new Vector2(18f, 98f), new Vector2(100f, 14f));
+        MakeSettingsLabel(audioCard, "50%", 9, SettingsPalette.Dim, new Vector2(214f, 98f), new Vector2(100f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(audioCard, "100%", 9, SettingsPalette.Dim, new Vector2(392f, 98f), new Vector2(100f, 14f), false, HorizontalAlignment.Right);
+        audioCard.AddChild(SettingsRule(new Vector2(18f, 120f), new Vector2(492f, 1f)));
 
-        // 3. 背景音乐：开关 + 切歌 + 当前曲目/作者/许可信息
-        MakeLabel(panel, "背景音乐  /  BACKGROUND MUSIC", 12, new Color("#b9cde5"), new Vector2(44, 242), new Vector2(360, 18), true);
-        _btnMusicToggle = MakeButton(panel, "背景音乐  ·  开", new Vector2(44, 266), new Vector2(270, 44), ToggleMusicSetting, 15);
-        _btnMusicToggle.Name = "MusicToggleButton";
-        MakeButton(panel, "切换曲目  ·  N", new Vector2(326, 266), new Vector2(290, 44), NextMusicSetting, 15);
-        _lblMusicInfo = MakeLabel(panel, "", 12, new Color("#9bb8d8"), new Vector2(44, 318), new Vector2(572, 42), false, HorizontalAlignment.Left, true);
-        _lblMusicInfo.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
-        _lblMusicInfo.AddThemeConstantOverride("line_spacing", 3);
+        MakeSettingsLabel(audioCard, "背景音乐", 12, new Color("#DCE9F8"),
+            new Vector2(18f, 132f), new Vector2(290f, 20f), true);
+        MakeSettingsLabel(audioCard, "主页固定纯音乐  ·  关卡内循环播放所选曲目", 9, SettingsPalette.Dim,
+            new Vector2(18f, 153f), new Vector2(340f, 16f));
+        _btnMusicToggle = MakeSettingsToggle(audioCard, "MusicToggleButton", "开 ON",
+            new Vector2(372f, 136f), new Vector2(138f, 36f), true, SettingsPalette.Cyan, ToggleMusicSetting);
+        _musicWheel = MakeSettingsWheel(audioCard, new Vector2(18f, 184f), new Vector2(492f, 112f), "");
+        _musicWheel.SelectionChanged += SelectMusicSetting;
+        _lblMusicInfo = MakeSettingsLabel(audioCard, "", 10, new Color("#AFC9E5"),
+            new Vector2(18f, 303f), new Vector2(492f, 42f), false, HorizontalAlignment.Left, true);
 
-        // 4. 转向灵敏度
-        MakeLabel(panel, "转向灵敏度  /  STEERING SENSITIVITY", 12, new Color("#b9cde5"), new Vector2(44, 376), new Vector2(360, 18), true);
-        _lblSensitivityValue = UseFont(MakeLabel(panel, "100%", 16, _accentA, new Vector2(488, 373), new Vector2(128, 22), true, HorizontalAlignment.Right), _fontNumeric, 16);
-        _sensitivitySlider = new HSlider
+        // ---------- 左栏 02：天气与氛围 ----------
+        Panel weatherCard = MakeSettingsCard(panel, new Vector2(24f, 462f), new Vector2(528f, 164f),
+            "02", "天气与氛围", "WEATHER");
+        _lblWeatherValue = MakeSettingsLabel(weatherCard, "", 10, SettingsPalette.CyanBright,
+            new Vector2(268f, 31f), new Vector2(242f, 17f), true, HorizontalAlignment.Right);
+        _weatherWheel = MakeSettingsWheel(weatherCard, new Vector2(18f, 52f), new Vector2(492f, 98f), "");
+        _weatherWheel.SelectionChanged += SelectWeatherSetting;
+
+        // ---------- 左栏 03：驾驶手感 ----------
+        Panel handlingCard = MakeSettingsCard(panel, new Vector2(24f, 638f), new Vector2(528f, 158f),
+            "03", "驾驶手感", "STEERING");
+        MakeSettingsLabel(handlingCard, "转向灵敏度  ·  前轮响应", 11, new Color("#C8D9ED"),
+            new Vector2(18f, 44f), new Vector2(320f, 18f), true);
+        _lblSensitivityValue = UseFont(MakeSettingsLabel(handlingCard, "100%", 15, SettingsPalette.CyanBright,
+            new Vector2(410f, 41f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _sensitivitySlider = MakeSettingsSlider(handlingCard, new Vector2(18f, 68f), new Vector2(492f, 26f),
+            50, 150, 5, Mathf.Round(PlayerProfile.SteerSensitivity * 100f), "SteeringSensitivitySlider",
+            OnSensitivityChanged, out _sensitivityRail);
+        MakeSettingsLabel(handlingCard, "稳健 50%", 9, SettingsPalette.Dim, new Vector2(18f, 96f), new Vector2(120f, 14f));
+        MakeSettingsLabel(handlingCard, "标准 100%", 9, SettingsPalette.Dim, new Vector2(204f, 96f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(handlingCard, "灵敏 150%", 9, SettingsPalette.Dim, new Vector2(372f, 96f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
+        MakeSettingsLabel(handlingCard, "数值越高，A / D 转向输入响应越快；默认 100%。", 10,
+            SettingsPalette.Dim, new Vector2(18f, 122f), new Vector2(492f, 26f));
+
+        // ---------- 右栏 04：AI 陪跑 ----------
+        Panel aiCard = MakeSettingsCard(panel, new Vector2(568f, 94f), new Vector2(528f, 486f),
+            "04", "AI 陪跑阵容", "");
+        _lblAiCountValue = MakeSettingsLabel(aiCard, "", 10, SettingsPalette.CyanBright,
+            new Vector2(268f, 14f), new Vector2(242f, 18f), true, HorizontalAlignment.Right);
+        MakeSettingsLabel(aiCard, "陪跑数量  /  GRID SIZE", 10, new Color("#9DB5D1"),
+            new Vector2(18f, 44f), new Vector2(300f, 16f), true);
+        _aiCountWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 66f), new Vector2(492f, 94f), "");
+        _aiCountWheel.SelectionChanged += index =>
         {
-            Position = new Vector2(44, 400),
-            Size = new Vector2(572, 26),
-            MinValue = 50,
-            MaxValue = 150,
-            Step = 5,
-            Value = Mathf.Round(PlayerProfile.SteerSensitivity * 100f),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            PlayerProfile.SetAiCompanionCount(Mathf.Clamp(index, 0, 3));
+            _audio?.PlayUiClick();
+            RefreshSettingsUi();
         };
-        panel.AddChild(_sensitivitySlider);
-        _sensitivitySlider.ValueChanged += OnSensitivityChanged;
-
-        panel.AddChild(new ColorRect { Position = new Vector2(44, 442), Size = new Vector2(572, 1), Color = new Color(1f, 1f, 1f, 0.12f), MouseFilter = Control.MouseFilterEnum.Ignore });
-        MakeLabel(panel, "AI 陪跑阵容  /  AI GRID", 12, new Color("#b9cde5"), new Vector2(44, 454), new Vector2(300, 18), true);
-        _lblAiCountValue = MakeLabel(panel, "", 12, new Color("#8fb0d2"), new Vector2(328, 454), new Vector2(288, 18), true, HorizontalAlignment.Right);
-        _btnAiCount = MakeButton(panel, "", new Vector2(44, 480), new Vector2(572, 44), CycleAiCountSetting, 15);
-        _btnAiCount.Name = "AiCompanionCountButton";
-        MakeLabel(panel, "按车辆分配陪跑策略", 12, new Color("#8fb0d2"), new Vector2(44, 538), new Vector2(300, 18), true);
-        _btnAiMappingVehicle = MakeButton(panel, "", new Vector2(44, 562), new Vector2(278, 44), CycleAiMappingVehicle, 15);
-        _btnAiMappingVehicle.Name = "AiMappingVehicleButton";
-        _btnAiStrategy = MakeButton(panel, "", new Vector2(338, 562), new Vector2(278, 44), CycleAiStrategySetting, 15);
-        _btnAiStrategy.Name = "AiStrategyButton";
-        _lblAiStrategyValue = MakeLabel(panel, "", 11, new Color("#8fb0d2"), new Vector2(44, 612), new Vector2(572, 22), false, HorizontalAlignment.Left);
-        MakeLabel(panel, "AI 极速增幅  /  AI SPEED BOOST", 12, new Color("#b9cde5"), new Vector2(44, 642), new Vector2(360, 18), true);
-        _lblAiSpeedValue = UseFont(MakeLabel(panel, "+10%", 16, _accentA, new Vector2(488, 639), new Vector2(128, 22), true, HorizontalAlignment.Right), _fontNumeric, 16);
-        _aiSpeedSlider = new HSlider
+        aiCard.AddChild(SettingsRule(new Vector2(18f, 172f), new Vector2(492f, 1f)));
+        MakeSettingsLabel(aiCard, "车辆与策略映射  /  STRATEGY MATRIX", 10, new Color("#9DB5D1"),
+            new Vector2(18f, 183f), new Vector2(360f, 16f), true);
+        _aiVehicleWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 204f), new Vector2(240f, 94f), "分配车辆 / VEHICLE");
+        _aiVehicleWheel.SelectionChanged += index =>
         {
-            Position = new Vector2(44, 666),
-            Size = new Vector2(572, 26),
-            MinValue = 5,
-            MaxValue = 10,
-            Step = 1,
-            Value = Mathf.Round(PlayerProfile.AiSpeedBoost * 100f),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-            Name = "AiSpeedBoostSlider",
+            VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+            _settingsAiVehicleIndex = Mathf.Clamp(index, 0, Mathf.Max(0, deck.Length - 1));
+            _audio?.PlayUiClick();
+            RefreshSettingsUi();
         };
-        panel.AddChild(_aiSpeedSlider);
-        _aiSpeedSlider.ValueChanged += OnAiSpeedBoostChanged;
-        MakeLabel(panel, "关闭陪跑不生成 AI；1–3 名陪跑分别套用各车策略；AI 极速增幅可拖动调整 5%–10%。主音量同时控制引擎声与背景音乐；曲库含 Scott Buckley CC-BY 4.0 与用户本地导入曲目。", 10, new Color("#7892b0"),
-            new Vector2(44, 700), new Vector2(572, 28), false, HorizontalAlignment.Left, true);
+        _aiStrategyWheel = MakeSettingsWheel(aiCard, new Vector2(270f, 204f), new Vector2(240f, 94f), "驾驶策略 / STRATEGY");
+        _aiStrategyWheel.SelectionChanged += index =>
+        {
+            VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+            if (deck.Length == 0) return;
+            int vehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, deck.Length - 1);
+            VehicleDef vehicle = deck[vehicleIndex];
+            int strategyIndex = ((index % AiStrategyIds.Length) + AiStrategyIds.Length) % AiStrategyIds.Length;
+            PlayerProfile.SetAiStrategy(vehicle.Id, AiStrategyIds[strategyIndex]);
+            _audio?.PlayUiClick();
+            RefreshSettingsUi();
+        };
+        _lblAiStrategyValue = MakeSettingsLabel(aiCard, "", 10, new Color("#90A9C6"),
+            new Vector2(18f, 303f), new Vector2(492f, 34f), false, HorizontalAlignment.Left, true);
+        aiCard.AddChild(SettingsRule(new Vector2(18f, 346f), new Vector2(492f, 1f)));
+        MakeSettingsLabel(aiCard, "AI 极速增幅  /  AI SPEED BOOST", 11, new Color("#C8D9ED"),
+            new Vector2(18f, 358f), new Vector2(350f, 18f), true);
+        _lblAiSpeedValue = UseFont(MakeSettingsLabel(aiCard, "+10%", 15, SettingsPalette.CyanBright,
+            new Vector2(410f, 354f), new Vector2(100f, 22f), true, HorizontalAlignment.Right), _fontNumeric, 15);
+        _aiSpeedSlider = MakeSettingsSlider(aiCard, new Vector2(18f, 384f), new Vector2(492f, 26f),
+            0, 10, 1, Mathf.Round(PlayerProfile.AiSpeedBoost * 100f), "AiSpeedBoostSlider",
+            OnAiSpeedBoostChanged, out _aiSpeedRail);
+        MakeSettingsLabel(aiCard, "+0% 原始", 9, SettingsPalette.Dim, new Vector2(18f, 412f), new Vector2(120f, 14f));
+        MakeSettingsLabel(aiCard, "+5% 均衡", 9, SettingsPalette.Dim, new Vector2(204f, 412f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(aiCard, "+10% 激进", 9, SettingsPalette.Dim, new Vector2(372f, 412f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
+        MakeSettingsLabel(aiCard, "关闭陪跑时不生成 AI；0% 保留原始极速，最高 +10%；增幅影响全部 AI 的极速上限。", 10,
+            new Color("#8299B6"), new Vector2(18f, 438f), new Vector2(492f, 32f), false, HorizontalAlignment.Left, true);
 
-        _btnSettingsReturnLobby = MakeButton(panel, "返回大厅", new Vector2(44, 740), new Vector2(280, 48), SettingsReturnToLobby, 17);
-        MakeButton(panel, "退出游戏", new Vector2(336, 740), new Vector2(280, 48), QuitGame, 17);
-        MakeButton(panel, "关闭并继续  ESC", new Vector2(44, 798), new Vector2(572, 50), CloseSettings, 18);
-        MakeLabel(panel, "快捷键：O 设置  ·  Q 天气  ·  B 背景音乐  ·  N 切歌  ·  ESC 返回", 11, new Color("#6f89a8"),
-            new Vector2(0, 856), new Vector2(660, 18), false, HorizontalAlignment.Center);
+        // ---------- 右栏 05：进阶玩法与隐藏车库 ----------
+        Panel extrasCard = MakeSettingsCard(panel, new Vector2(568f, 592f), new Vector2(528f, 204f),
+            "05", "进阶玩法与隐藏车库", "EXTRAS");
+        MakeSettingsLabel(extrasCard, "道具模式  ·  加速路块 +10% / 6 秒", 12, new Color("#DCE9F8"),
+            new Vector2(18f, 46f), new Vector2(338f, 20f), true);
+        MakeSettingsLabel(extrasCard, "开启后路面生成少量加速路块，踩中触发 6 秒氮气加速。", 10, new Color("#8299B6"),
+            new Vector2(18f, 69f), new Vector2(332f, 32f), false, HorizontalAlignment.Left, true);
+        _btnItemMode = MakeSettingsToggle(extrasCard, "ItemModeButton", "关 OFF",
+            new Vector2(368f, 54f), new Vector2(142f, 38f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 112f), new Vector2(492f, 1f)));
+        MakeSettingsLabel(extrasCard, "隐藏车辆解锁  ·  900 HP", 12, SettingsPalette.Gold,
+            new Vector2(18f, 124f), new Vector2(338f, 20f), true);
+        MakeSettingsLabel(extrasCard, "解锁隐藏超跑 McLaren P1；解锁后展示在主页车库。", 10, new Color("#8299B6"),
+            new Vector2(18f, 147f), new Vector2(332f, 32f), false, HorizontalAlignment.Left, true);
+        _btnHiddenVehicleUnlock = MakeSettingsToggle(extrasCard, "HiddenVehicleUnlockButton", "未解锁",
+            new Vector2(368f, 132f), new Vector2(142f, 38f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
+
+        // ---------- 底部操作区 ----------
+        _btnSettingsReturnLobby = MakeSettingsFooterButton(panel, "返回大厅", new Vector2(24f, 810f),
+            new Vector2(196f, 46f), SettingsReturnToLobby, false);
+        MakeSettingsFooterButton(panel, "退出游戏", new Vector2(230f, 810f), new Vector2(132f, 46f), QuitGame, false, true);
+        MakeSettingsFooterButton(panel, "关闭并继续  ESC", new Vector2(858f, 810f), new Vector2(238f, 46f), CloseSettings, true);
+        MakeSettingsLabel(panel, "O 设置  ·  Q 天气  ·  B 音乐  ·  N 切歌  ·  ESC 返回", 10, SettingsPalette.Muted,
+            new Vector2(386f, 824f), new Vector2(446f, 18f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(panel, "主音量同步控制引擎与配乐  ·  AI 增幅作用于全部陪跑对手  ·  全部设置自动保存", 9,
+            SettingsPalette.Dim, new Vector2(24f, 862f), new Vector2(1072f, 14f), false, HorizontalAlignment.Center);
         RefreshSettingsUi();
+    }
+
+    private Label MakeSettingsLabel(Node parent, string text, int fontSize, Color color, Vector2 pos, Vector2 size,
+        bool bold = false, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false)
+    {
+        Label label = MakeLabel(parent, text, fontSize, color, pos, size, bold, align, wrap);
+        label.ClipText = !wrap;
+        if (wrap)
+        {
+            label.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
+            label.AddThemeConstantOverride("line_spacing", 1);
+        }
+        label.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.28f));
+        label.AddThemeConstantOverride("shadow_offset_y", 1);
+        return label;
+    }
+
+    private Panel MakeSettingsCard(Control parent, Vector2 pos, Vector2 size, string index, string title, string cap)
+    {
+        var card = new Panel
+        {
+            Name = "SettingsCard" + index,
+            Position = pos,
+            Size = size,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        card.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.043f, 0.086f, 0.151f, 0.91f),
+            BorderColor = new Color(0.62f, 0.78f, 1f, 0.13f),
+            BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 14, CornerRadiusTopRight = 14, CornerRadiusBottomLeft = 14, CornerRadiusBottomRight = 14,
+            ShadowColor = new Color(0f, 0f, 0f, 0.24f),
+            ShadowSize = 8,
+            ShadowOffset = new Vector2(0f, 3f),
+        });
+        parent.AddChild(card);
+        UseFont(MakeSettingsLabel(card, index, 9, SettingsPalette.CyanBright, new Vector2(18f, 16f),
+            new Vector2(24f, 14f), true), _fontNumeric, 9);
+        card.AddChild(new ColorRect
+        {
+            Position = new Vector2(42f, 15f),
+            Size = new Vector2(1f, 18f),
+            Color = SettingsPalette.Line,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        MakeSettingsLabel(card, title, 14, SettingsPalette.Text, new Vector2(54f, 9f),
+            new Vector2(250f, 24f), true);
+        if (!string.IsNullOrWhiteSpace(cap))
+        {
+            UseFont(MakeSettingsLabel(card, cap, 9, SettingsPalette.Dim, new Vector2(size.X - 260f, 16f),
+                new Vector2(242f, 14f), false, HorizontalAlignment.Right), LobbyFonts.Caps, 9);
+        }
+        return card;
+    }
+
+    private static ColorRect SettingsRule(Vector2 pos, Vector2 size) => new()
+    {
+        Position = pos,
+        Size = size,
+        Color = SettingsPalette.Line,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+
+    private SettingsWheelSelector MakeSettingsWheel(Control parent, Vector2 pos, Vector2 size, string caption)
+    {
+        var wheel = new SettingsWheelSelector
+        {
+            Name = "SettingsWheel",
+            Position = pos,
+            Size = size,
+        };
+        wheel.SetCaption(caption);
+        parent.AddChild(wheel);
+        return wheel;
+    }
+
+    private SettingsToggleButton MakeSettingsToggle(Control parent, string name, string text, Vector2 pos, Vector2 size,
+        bool initialOn, Color accent, Action onPressed)
+    {
+        var btn = new SettingsToggleButton
+        {
+            Name = name,
+            Text = text,
+            Position = pos,
+            Size = size,
+            FocusMode = Control.FocusModeEnum.None,
+            Alignment = HorizontalAlignment.Left,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        btn.AddThemeFontOverride("font", LobbyFonts.CjkMedium);
+        btn.AddThemeFontSizeOverride("font_size", 11);
+        btn.Pressed += onPressed;
+        parent.AddChild(btn);
+        btn.SetOn(initialOn, accent);
+        return btn;
+    }
+
+    private HSlider MakeSettingsSlider(Control parent, Vector2 pos, Vector2 size, double min, double max, double step,
+        double value, string name, Action<double> onChanged, out SettingsSliderPaint rail)
+    {
+        var railPaint = new SettingsSliderPaint
+        {
+            Name = name + "Rail",
+            Position = pos,
+            Size = size,
+        };
+        railPaint.Configure(min, max, SettingsPalette.Cyan);
+        railPaint.SetValue(value);
+        parent.AddChild(railPaint);
+        rail = railPaint;
+
+        var slider = new HSlider
+        {
+            Name = name,
+            Position = pos,
+            Size = size,
+            MinValue = min,
+            MaxValue = max,
+            Step = step,
+            Value = value,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        var empty = new StyleBoxEmpty();
+        slider.AddThemeStyleboxOverride("slider", empty);
+        slider.AddThemeStyleboxOverride("grabber_area", empty);
+        slider.AddThemeStyleboxOverride("grabber_area_highlight", empty);
+        Texture2D grabber = SettingsVisualFactory.CreateGrabber(SettingsPalette.Cyan, false);
+        Texture2D grabberHover = SettingsVisualFactory.CreateGrabber(SettingsPalette.Cyan, true);
+        slider.AddThemeIconOverride("grabber", grabber);
+        slider.AddThemeIconOverride("grabber_highlight", grabberHover);
+        slider.AddThemeIconOverride("grabber_disabled", grabber);
+        parent.AddChild(slider);
+        slider.ValueChanged += value => onChanged(value);
+        return slider;
+    }
+
+    private Button MakeSettingsFooterButton(Control parent, string text, Vector2 pos, Vector2 size, Action onPressed,
+        bool primary, bool danger = false)
+    {
+        Color accent = danger ? new Color("#FF7A7A") : SettingsPalette.Cyan;
+        var btn = new Button
+        {
+            Name = "SettingsFooter" + text,
+            Text = text,
+            Position = pos,
+            Size = size,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        btn.AddThemeFontOverride("font", LobbyFonts.CjkMedium);
+        btn.AddThemeFontSizeOverride("font_size", primary ? 14 : 12);
+        btn.AddThemeColorOverride("font_color", primary ? new Color("#04151A") : (danger ? new Color("#FFC1C1") : new Color("#DCE9F8")));
+        btn.AddThemeColorOverride("font_hover_color", primary ? new Color("#021013") : Colors.White);
+        btn.AddThemeColorOverride("font_pressed_color", primary ? new Color("#021013") : Colors.White);
+        btn.AddThemeColorOverride("font_focus_color", primary ? new Color("#021013") : Colors.White);
+        btn.AddThemeColorOverride("font_disabled_color", new Color(0.56f, 0.66f, 0.79f, 0.50f));
+
+        StyleBoxFlat FooterStyle(Color bg, Color border, Color shadow)
+        {
+            return new StyleBoxFlat
+            {
+                BgColor = bg,
+                BorderColor = border,
+                BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
+                CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12,
+                ShadowColor = shadow,
+                ShadowSize = primary ? 12 : 0,
+                ShadowOffset = new Vector2(0f, 4f),
+            };
+        }
+
+        if (primary)
+        {
+            btn.AddThemeStyleboxOverride("normal", FooterStyle(new Color(0.18f, 0.90f, 0.84f, 0.96f), new Color(0.70f, 1f, 0.96f, 0.66f), new Color(0.08f, 0.74f, 0.70f, 0.20f)));
+            btn.AddThemeStyleboxOverride("hover", FooterStyle(new Color(0.46f, 0.98f, 0.92f, 1f), Colors.White, new Color(0.18f, 0.88f, 0.82f, 0.28f)));
+            btn.AddThemeStyleboxOverride("pressed", FooterStyle(new Color(0.12f, 0.72f, 0.68f, 1f), new Color(0.62f, 0.96f, 0.92f, 0.82f), new Color(0f, 0f, 0f, 0f)));
+            btn.AddThemeStyleboxOverride("disabled", FooterStyle(new Color(0.12f, 0.22f, 0.29f, 0.72f), new Color(0.48f, 0.68f, 0.78f, 0.24f), new Color(0f, 0f, 0f, 0f)));
+        }
+        else
+        {
+            btn.AddThemeStyleboxOverride("normal", FooterStyle(new Color(0.060f, 0.108f, 0.178f, 0.92f), new Color(0.62f, 0.78f, 1f, 0.18f), new Color(0f, 0f, 0f, 0f)));
+            btn.AddThemeStyleboxOverride("hover", FooterStyle(new Color(0.085f, 0.148f, 0.238f, 0.98f), SettingsPalette.A(accent, 0.58f), new Color(0f, 0f, 0f, 0f)));
+            btn.AddThemeStyleboxOverride("pressed", FooterStyle(new Color(0.045f, 0.082f, 0.138f, 1f), SettingsPalette.A(accent, 0.44f), new Color(0f, 0f, 0f, 0f)));
+            btn.AddThemeStyleboxOverride("disabled", FooterStyle(new Color(0.042f, 0.068f, 0.108f, 0.68f), new Color(0.55f, 0.68f, 0.84f, 0.10f), new Color(0f, 0f, 0f, 0f)));
+        }
+        btn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        btn.Pressed += onPressed;
+        parent.AddChild(btn);
+        return btn;
     }
 
     /* ------------------------------------------------------------------ */
@@ -1128,6 +1425,11 @@ public sealed partial class GameRoot : Node3D
 
     private void ShowLobby()
     {
+        if (_selectedVehicle.Id == GameData.HiddenVehicle.Id && !PlayerProfile.HiddenVehicleUnlocked)
+        {
+            _selectedVehicle = GameData.Vehicles[0];
+            RebuildLobbyUi();
+        }
         if (_selectedTrack.Id == "workshop")
         {
             // 首次进入或从比赛返回大厅：生成一张全新随机赛道并展示；
@@ -1139,6 +1441,7 @@ public sealed partial class GameRoot : Node3D
         _audio?.SetVehicle(_selectedVehicle.Id);
         _audio?.SetRaceActive(false);
         _audio?.SetLobbyActive(true);
+        _gameMusic?.EnterLobbyMode();
         _screen = RootScreen.Lobby;
         _settingsOpen = false;
         _settingsFromPause = false;
@@ -1266,9 +1569,10 @@ public sealed partial class GameRoot : Node3D
     private void SelectVehicle(int index)
     {
         if (_screen != RootScreen.Lobby || _fadePhase != 0) return;
-        index = (index % GameData.Vehicles.Length + GameData.Vehicles.Length) % GameData.Vehicles.Length;
-        if (_selectedVehicle.Id == GameData.Vehicles[index].Id) return;
-        _selectedVehicle = GameData.Vehicles[index];
+        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        index = (index % deck.Length + deck.Length) % deck.Length;
+        if (_selectedVehicle.Id == deck[index].Id) return;
+        _selectedVehicle = deck[index];
         if (_network.Active && !_network.IsHost) _network.UpdateVehicle(_selectedVehicle.Id);
         _audio?.PlayUiClick();
         _audio?.SetVehicle(_selectedVehicle.Id);
@@ -1380,6 +1684,7 @@ public sealed partial class GameRoot : Node3D
         _audio?.SetVehicle(_selectedVehicle.Id);
         _audio?.SetLobbyActive(false);
         _audio?.SetRaceActive(true);
+        _gameMusic?.EnterRaceMode();
         _lastNitroTriggers = 0;
         _lastJumpLandings = 0;
         _lastSpeedPadTriggers = 0;
@@ -2060,23 +2365,15 @@ public sealed partial class GameRoot : Node3D
         _fuelFill.Size = new Vector2(142f * fr, 7f);
         _fuelFill.Color = fr > 0.35f ? new Color("#4fe5b5") : fr > 0.15f ? new Color("#ffc857") : new Color("#ff4d68");
         UpdateNitroGauge(dt);
-        if (_opponent != null)
+        bool multiCarField = fieldCars > 1;
+        if (_hudStandings != null && _hudStandings.Visible != multiCarField)
         {
-            int position = PlayerPosition();
-            _hudPosition.Text = $"P{position}";
-            _hudPosition.AddThemeColorOverride("font_color", position == 1 ? new Color("#fff3c4") : new Color("#ffb3c0"));
-            _hudRivalName.Text = NetworkRacing
-                ? $"P{3 - position} · {OpponentDisplayName}"
-                : $"AI {SoloOpponentCount} · {OpponentDisplayName}";
-            if (_opponent.Finished)
-            {
-                _hudRivalGap.Text = "已完赛 " + FormatTime(_opponent.FinishTime);
-            }
-            else
-            {
-                float gap = _playerRaceS - _opponent.RaceS;
-                _hudRivalGap.Text = Mathf.Abs(gap) < 1f ? "并排" : gap > 0f ? $"领先 {gap:0} m" : $"落后 {-gap:0} m";
-            }
+            _hudStandings.Visible = multiCarField;
+            if (_hudPosPanel != null) _hudPosPanel.Visible = !multiCarField;
+        }
+        if (multiCarField)
+        {
+            UpdateLiveStandingsUi(_world.Route.Length);
         }
         else
         {
@@ -2274,7 +2571,8 @@ public sealed partial class GameRoot : Node3D
         if (_settingsOpen || _fadePhase != 0) return;
         _settingsOpen = true;
         _settingsFromPause = fromPause && _screen == RootScreen.Racing && !NetworkRacing;
-        _settingsAiVehicleIndex = Math.Max(0, Array.IndexOf(GameData.Vehicles, _selectedVehicle));
+        VehicleDef[] aiDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        _settingsAiVehicleIndex = Math.Max(0, Array.IndexOf(aiDeck, _selectedVehicle));
         if (_settingsFromPause)
         {
             _paused = true;
@@ -2309,37 +2607,67 @@ public sealed partial class GameRoot : Node3D
         _sensitivitySlider.Value = Mathf.Round(PlayerProfile.SteerSensitivity * 100f);
         _aiSpeedSlider.Value = Mathf.Round(PlayerProfile.AiSpeedBoost * 100f);
         _updatingSettings = false;
+        _volumeRail?.SetValue(_volumeSlider.Value);
+        _sensitivityRail?.SetValue(_sensitivitySlider.Value);
+        _aiSpeedRail?.SetValue(_aiSpeedSlider.Value);
         _lblVolumeValue.Text = $"{Mathf.RoundToInt(PlayerProfile.MasterVolume * 100f)}%";
         _lblSensitivityValue.Text = $"{Mathf.RoundToInt(PlayerProfile.SteerSensitivity * 100f)}%";
         _lblAiSpeedValue.Text = $"+{Mathf.RoundToInt(PlayerProfile.AiSpeedBoost * 100f)}%";
+
         TrackTheme theme = _selectedTrack.IsEndless ? TrackTheme.Alpine : _selectedTrack.Theme;
-        WeatherPreset preset = WeatherSystem.PresetAt(theme, _weatherVariant);
         string[] labels = { "晴朗", "多云", "雨雾" };
-        _lblWeatherValue.Text = $"{labels[Mathf.Clamp(_weatherVariant, 0, 2)]}  ·  {preset.Name}";
+        int weatherIndex = Mathf.Clamp(_weatherVariant, 0, 2);
+        var weatherItems = new string[3];
+        for (int i = 0; i < 3; i++)
+            weatherItems[i] = $"{labels[i]}  ·  {WeatherSystem.PresetAt(theme, i).Name}";
+        _weatherWheel?.SetItems(weatherItems, weatherIndex);
+        WeatherPreset preset = WeatherSystem.PresetAt(theme, weatherIndex);
+        _lblWeatherValue.Text = $"{labels[weatherIndex]}  ·  {preset.Name}";
+
         if (_btnItemMode != null)
         {
             bool itemOn = PlayerProfile.ItemModeEnabled;
-            _btnItemMode.Text = itemOn ? "道具模式 · 开 ON" : "道具模式 · 关 OFF";
-            _btnItemMode.AddThemeColorOverride("font_color", itemOn ? new Color("#6ff1ff") : new Color("#8fa3bf"));
+            _btnItemMode.Text = itemOn ? "开 ON" : "关 OFF";
+            if (_btnItemMode is SettingsToggleButton itemToggle)
+                itemToggle.SetOn(itemOn, SettingsPalette.Cyan);
         }
-        if (_gameMusic != null)
+
+        bool hiddenUnlocked = PlayerProfile.HiddenVehicleUnlocked;
+        if (_btnHiddenVehicleUnlock != null)
         {
-            bool musicOn = _gameMusic.Enabled;
-            if (_btnMusicToggle != null)
-            {
-                _btnMusicToggle.Text = musicOn ? "背景音乐  ·  开  ON" : "背景音乐  ·  关  OFF";
-                _btnMusicToggle.AddThemeColorOverride("font_color", musicOn ? _accentA : new Color("#8fa3bf"));
-            }
-            if (_lblMusicInfo != null)
-            {
-                MusicTrackInfo track = _gameMusic.CurrentTrack;
-                string musicState = musicOn ? "正在播放" : "背景音乐已关闭";
-                string source = string.IsNullOrWhiteSpace(track.SourceUrl) ? "" : $"  ·  {track.SourceUrl}";
-                _lblMusicInfo.Text = $"{musicState}  {_gameMusic.TrackIndex + 1}/{GameMusic.Tracks.Length}  ·  {track.Title} — {track.Artist}\n" +
-                                     $"{track.Mood}  ·  {track.License}{source}";
-                _lblMusicInfo.AddThemeColorOverride("font_color", musicOn ? new Color("#b6d9ee") : new Color("#6f829b"));
-            }
+            _btnHiddenVehicleUnlock.Text = hiddenUnlocked ? "已解锁" : "未解锁";
+            _btnHiddenVehicleUnlock.SetOn(hiddenUnlocked, SettingsPalette.Gold);
         }
+
+        bool musicOn = _gameMusic?.Enabled ?? PlayerProfile.MusicEnabled;
+        int selectedMusicIndex = _gameMusic?.SelectedTrackIndex ?? PlayerProfile.SelectedMusicTrack;
+        selectedMusicIndex = GameMusic.NormalizeTrackIndex(selectedMusicIndex);
+        var musicItems = new string[GameMusic.Tracks.Length];
+        for (int i = 0; i < GameMusic.Tracks.Length; i++)
+        {
+            MusicTrackInfo info = GameMusic.Tracks[i];
+            musicItems[i] = $"{i + 1:00}  {info.Title}  ·  {info.Artist}";
+        }
+        _musicWheel?.SetItems(musicItems, selectedMusicIndex);
+        if (_btnMusicToggle != null)
+        {
+            _btnMusicToggle.Text = musicOn ? "开 ON" : "关 OFF";
+            if (_btnMusicToggle is SettingsToggleButton musicToggle)
+                musicToggle.SetOn(musicOn, SettingsPalette.Cyan);
+        }
+        if (_lblMusicInfo != null)
+        {
+            MusicTrackInfo lobbyTrack = GameMusic.Tracks[GameMusic.LobbyTrackIndex];
+            MusicTrackInfo selectedTrack = GameMusic.Tracks[selectedMusicIndex];
+            bool raceMode = _gameMusic?.IsRaceMode == true;
+            string musicState = musicOn ? (raceMode ? "比赛中循环播放" : "主页固定循环") : "背景音乐已关闭";
+            string selectedState = !musicOn ? "比赛选定" : (raceMode ? "比赛中正在播放" : "发车时加载播放");
+            _lblMusicInfo.Text =
+                $"{musicState} · 主页 01 {lobbyTrack.Title}（纯音乐）\n" +
+                $"{selectedState} · {selectedMusicIndex + 1:00}/{GameMusic.Tracks.Length:00} {selectedTrack.Title} — {selectedTrack.Artist} · {selectedTrack.License}";
+            _lblMusicInfo.AddThemeColorOverride("font_color", musicOn ? new Color("#AFC9E5") : new Color("#6F829B"));
+        }
+
         if (_btnSettingsReturnLobby != null)
         {
             bool inLobby = _screen == RootScreen.Lobby;
@@ -2356,6 +2684,7 @@ public sealed partial class GameRoot : Node3D
         if (_audio != null) _audio.MasterVolume = volume;
         if (_gameMusic != null) _gameMusic.SetMasterVolume(volume);
         PlayerProfile.SetMasterVolume(volume);
+        _volumeRail?.SetValue(value);
         if (_lblVolumeValue != null) _lblVolumeValue.Text = $"{Mathf.RoundToInt(volume * 100f)}%";
     }
 
@@ -2371,8 +2700,14 @@ public sealed partial class GameRoot : Node3D
 
     private void NextMusicSetting()
     {
+        SelectMusicSetting((_gameMusic?.SelectedTrackIndex ?? PlayerProfile.SelectedMusicTrack) + 1);
+    }
+
+    private void SelectMusicSetting(int index)
+    {
         if (_gameMusic == null) return;
-        _gameMusic.NextTrack();
+        _gameMusic.SelectTrack(GameMusic.NormalizeTrackIndex(index));
+        PlayerProfile.SetSelectedMusicTrack(_gameMusic.SelectedTrackIndex);
         RefreshSettingsUi();
         _audio?.PlayUiClick();
     }
@@ -2382,6 +2717,7 @@ public sealed partial class GameRoot : Node3D
         if (_updatingSettings) return;
         _steerSensitivity = Mathf.Clamp((float)value / 100f, 0.5f, 1.5f);
         PlayerProfile.SetSteerSensitivity(_steerSensitivity);
+        _sensitivityRail?.SetValue(value);
         if (_lblSensitivityValue != null) _lblSensitivityValue.Text = $"{Mathf.RoundToInt(_steerSensitivity * 100f)}%";
     }
 
@@ -2390,6 +2726,7 @@ public sealed partial class GameRoot : Node3D
         if (_updatingSettings) return;
         float bonus = Mathf.Clamp((float)value / 100f, PlayerProfile.AiSpeedBoostMin, PlayerProfile.AiSpeedBoostMax);
         PlayerProfile.SetAiSpeedBoost(bonus);
+        _aiSpeedRail?.SetValue(value);
         if (_lblAiSpeedValue != null) _lblAiSpeedValue.Text = $"+{Mathf.RoundToInt(bonus * 100f)}%";
         if (_screen == RootScreen.Racing && !NetworkRacing)
         {
@@ -2400,10 +2737,30 @@ public sealed partial class GameRoot : Node3D
 
     private void CycleWeatherSetting()
     {
-        _weatherVariant = (_weatherVariant + 1) % 3;
+        SelectWeatherSetting(_weatherVariant + 1);
+    }
+
+    private void SelectWeatherSetting(int index)
+    {
+        int next = ((index % 3) + 3) % 3;
+        if (next == _weatherVariant)
+        {
+            RefreshSettingsUi();
+            return;
+        }
+        _weatherVariant = next;
         PlayerProfile.SetWeatherVariant(_weatherVariant);
         if (_world != null && _screen != RootScreen.Lobby)
             _world.SetWeatherVariant(_weatherVariant);
+        RefreshSettingsUi();
+        _audio?.PlayUiClick();
+    }
+
+    private void ToggleHiddenVehicleSetting()
+    {
+        bool enabled = !PlayerProfile.HiddenVehicleUnlocked;
+        PlayerProfile.SetHiddenVehicleUnlocked(enabled);
+        OnHiddenVehicleUnlockChanged(enabled);
         RefreshSettingsUi();
         _audio?.PlayUiClick();
     }
@@ -2611,11 +2968,12 @@ public sealed partial class GameRoot : Node3D
         }
         if (_screen == RootScreen.Lobby && _fadePhase == 0)
         {
+            VehicleDef[] lobbyDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
             if (code == Key.O) OpenSettings(false);
             else if (code is Key.Left or Key.A) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) - 1);
             else if (code is Key.Right or Key.D) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) + 1);
-            else if (code is Key.Up or Key.W) SelectVehicle(Array.IndexOf(GameData.Vehicles, _selectedVehicle) - 1);
-            else if (code is Key.Down or Key.S or Key.Tab) SelectVehicle(Array.IndexOf(GameData.Vehicles, _selectedVehicle) + 1);
+            else if (code is Key.Up or Key.W) SelectVehicle(Array.IndexOf(lobbyDeck, _selectedVehicle) - 1);
+            else if (code is Key.Down or Key.S or Key.Tab) SelectVehicle(Array.IndexOf(lobbyDeck, _selectedVehicle) + 1);
             else if (code is Key.Enter or Key.KpEnter or Key.Space) BeginFadeToRace();
             else if (code == Key.R) RerollWorkshopInLobby();
             else if (code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 or Key.Key5 or Key.Key6)

@@ -105,17 +105,25 @@ public static class RuntimeAssets
                 Material? source = mi.GetActiveMaterial(surface) ?? safeMesh.SurfaceGetMaterial(surface);
                 if (source is not BaseMaterial3D baseSource) continue;
                 BaseMaterial3D safe = baseSource;
-                if (baseSource.CullMode != BaseMaterial3D.CullModeEnum.Disabled)
+                if (baseSource.CullMode != BaseMaterial3D.CullModeEnum.Back)
                 {
                     if (baseSource.Duplicate() is not BaseMaterial3D duplicate) continue;
                     safe = duplicate;
-                    safe.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                    safe.CullMode = BaseMaterial3D.CullModeEnum.Back;
                 }
-                // 写回网格表面材质，MultiMesh 合批后仍保持完整双面壳，不会因丢失实例覆盖而变单面。
                 safeMesh.SurfaceSetMaterial(surface, safe);
                 mi.SetSurfaceOverrideMaterial(surface, safe);
             }
             mi.Mesh = safeMesh;
+            RockMeshClosure closure = RockMeshAudit.Analyze(safeMesh);
+            if (!closure.Closed)
+            {
+                GD.PushError($"[RuntimeAssets] unclosed rock mesh {mi.Name}: {closure.Summary}");
+            }
+            else
+            {
+                GD.Print($"[RuntimeAssets] solid rock {mi.Name}: {closure.Summary}");
+            }
         }
         foreach (Node child in root.GetChildren()) ConfigureRockBackfacePolicy(child);
     }
@@ -304,8 +312,8 @@ public static class RuntimeAssets
             if (visibilityEnd > 0f)
             {
                 mi.VisibilityRangeEnd = visibilityEnd;
-                mi.VisibilityRangeEndMargin = visibilityEnd * 0.16f;
-                mi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                mi.VisibilityRangeEndMargin = 0f;
+                mi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
             }
         }
         foreach (Node child in node.GetChildren()) ConfigureFittedVisuals(child, visibilityEnd, castShadow);

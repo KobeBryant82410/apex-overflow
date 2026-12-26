@@ -57,6 +57,8 @@ public sealed class MidgroundBuildStats
     public int LoadedAssets { get; internal set; }
     public int MinVariantTriangles { get; internal set; } = int.MaxValue;
     public int LowPolyVariantsRejected { get; internal set; }
+    public int RouteRejected { get; internal set; }
+    public int RouteFiltered { get; internal set; }
     public Dictionary<TrackTheme, int> ThemeInstances { get; } = new();
 
     public string Summary
@@ -69,7 +71,8 @@ public sealed class MidgroundBuildStats
             int minTris = MinVariantTriangles == int.MaxValue ? 0 : MinVariantTriangles;
             return $"instances={Instances:N0} clusters={ClusterInstances:N0} tris={Triangles:N0} " +
                    $"chunks={Chunks:N0} terrainMeshes={TerrainMeshes:N0} terrainTris={TerrainTriangles:N0} " +
-                   $"assets={LoadedAssets} minVariantTris={minTris} lowVariantsRejected={LowPolyVariantsRejected} {counts}";
+                   $"assets={LoadedAssets} minVariantTris={minTris} lowVariantsRejected={LowPolyVariantsRejected} " +
+                   $"routeRejected={RouteRejected} routeFiltered={RouteFiltered} {counts}";
         }
     }
 }
@@ -82,6 +85,7 @@ public static class MidgroundKit
 {
     private const string Roots = "res://assets/nature/";
     private static readonly ConditionalWeakTable<TrackRoute, RouteProximity> ProximityCache = new();
+    private static readonly Dictionary<string, KitAsset?> SharedAssets = new(StringComparer.Ordinal);
 
     private static RouteProximity ProximityFor(TrackRoute route)
     {
@@ -151,9 +155,9 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_sand_rocks_near",
-            AssetPath = Roots + "rocks/sand_rocks_small_01/sand_rocks_small_01_2k.gltf",
-            TargetSize = new Vector3(4.8f, 2.6f, 4.2f),
-            FixedHeight = true,
+            AssetPath = Roots + "rocks/sand_rocks_small_01/sand_rocks_small_01_solid_2k.gltf",
+            TargetSize = new Vector3(5.8f, 1.8f, 5.2f),
+            FixedHeight = false,
             LatMin = 17f, LatMax = 70f, Spacing = 110f, Density = 0.62f, Visibility = 310f,
             ScaleMin = 0.62f, ScaleMax = 1.12f, LateralPower = 1.35f,
         },
@@ -197,7 +201,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_rock_face_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             TargetSize = new Vector3(8.8f, 6.4f, 8.8f),
             FixedHeight = true,
             LatMin = 24f, LatMax = 120f, Spacing = 62f, Density = 0.66f, Visibility = 720f,
@@ -207,7 +211,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_cliff_01_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             TargetSize = new Vector3(19f, 11.5f, 15f),
             FixedHeight = true,
             LatMin = 34f, LatMax = 150f, Spacing = 95f, Density = 0.76f, Visibility = 800f,
@@ -217,7 +221,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_cliff_02_mesa",
-            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
             TargetSize = new Vector3(28f, 17f, 20f),
             FixedHeight = true,
             LatMin = 42f, LatMax = 172f, Spacing = 200f, Density = 0.72f, Visibility = 950f,
@@ -269,7 +273,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_mesa_cluster",
-            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
             TargetSize = new Vector3(26f, 15f, 19f),
             FixedHeight = true,
             LatMin = 56f, LatMax = 168f, ClusterSpacing = 500f, ClusterDensity = 0.72f,
@@ -347,7 +351,7 @@ public static class MidgroundKit
         new()
         {
             Id = "alpine_rock_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             TargetSize = new Vector3(9.5f, 6.6f, 9.5f),
             FixedHeight = true,
             LatMin = 24f, LatMax = 122f, Spacing = 56f, Density = 0.66f, Visibility = 700f,
@@ -433,7 +437,7 @@ public static class MidgroundKit
         new()
         {
             Id = "redwood_rock_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             TargetSize = new Vector3(10f, 7f, 10f),
             FixedHeight = true,
             LatMin = 22f, LatMax = 122f, Spacing = 58f, Density = 0.66f, Visibility = 680f,
@@ -686,6 +690,7 @@ public static class MidgroundKit
         public Vector3 TargetSize;
         public bool FixedHeight;
         public float MaxFootprintRadius;
+        public int MinVariantTriangles = int.MaxValue;
         public readonly List<KitVariant> Variants = new();
     }
 
@@ -770,6 +775,8 @@ public static class MidgroundKit
         private readonly bool _terrainRiseIncludesDuneBand;
         private readonly MidgroundBuildStats _stats;
         private readonly RouteProximity _proximity;
+        private readonly RoutePolylineClearance _clearance;
+        private readonly bool _debugRoute;
         private readonly Dictionary<string, KitAsset?> _assetCache = new();
         private ShaderMaterial? _ownedDuneMaterial;
         private int _serial;
@@ -793,6 +800,8 @@ public static class MidgroundKit
             _terrainRiseIncludesDuneBand = terrainRiseIncludesDuneBand;
             _stats = stats;
             _proximity = ProximityFor(route);
+            _clearance = new RoutePolylineClearance(route);
+            _debugRoute = System.Environment.GetEnvironmentVariable("APEX_MID_DEBUG") == "1";
         }
 
         public void Build()
@@ -1296,7 +1305,19 @@ public static class MidgroundKit
             pos.Y = smp.Pos.Y;
 
             float clearance = ClearanceFor(asset, scaleMax);
-            if (_proximity.Distance(pos) < _route.HalfWidth + clearance) return false;
+            float required = _route.HalfWidth + clearance;
+            // 净空必须同时通过两种查询：快速采样网格用于剔除明显过近的候选，
+            // 精确折线距离（RoutePolylineClearance）消除采样点间距造成的漏判。
+            float fastDistance = _proximity.Distance(pos);
+            float exactDistance = _clearance.Query(pos, out _, out _);
+            if (fastDistance < required || exactDistance < required)
+            {
+                if (_debugRoute && MathF.Abs(fastDistance - exactDistance) > 1.5f)
+                    GD.Print($"[MidgroundKit] proximityMismatch asset={System.IO.Path.GetFileName(asset.Path)} " +
+                             $"fast={fastDistance:0.00} exact={exactDistance:0.00} required={required:0.00} lat={lat:0.0}");
+                _stats.RouteRejected++;
+                return false;
+            }
             if (!_def.IsEndless && theme == TrackTheme.Dune && lat > 96f &&
                 _proximity.Distance(pos) < _route.HalfWidth + 38f) return false;
             if (!_def.IsEndless)
@@ -1378,10 +1399,21 @@ public static class MidgroundKit
         {
             string cacheKey = $"{path}|{targetSize.X:0.##}x{targetSize.Y:0.##}x{targetSize.Z:0.##}|{(fixedHeight ? 1 : 0)}|lod{minLodTriangles}";
             if (_assetCache.TryGetValue(cacheKey, out KitAsset? cached)) return cached;
+            if (SharedAssets.TryGetValue(cacheKey, out KitAsset? shared))
+            {
+                _assetCache[cacheKey] = shared;
+                if (shared != null)
+                {
+                    _stats.LoadedAssets++;
+                    _stats.MinVariantTriangles = Mathf.Min(_stats.MinVariantTriangles, shared.MinVariantTriangles);
+                }
+                return shared;
+            }
             Node3D? instance = RuntimeAssets.Instantiate(path);
             if (instance == null)
             {
                 _assetCache[cacheKey] = null;
+                SharedAssets[cacheKey] = null;
                 return null;
             }
 
@@ -1408,10 +1440,11 @@ public static class MidgroundKit
                     foreach (KitMeshPart part in variant.Parts) rawVariantTris += part.Triangles;
                     if (rawVariantTris > minLodTriangles)
                     {
+                        bool requireClosed = path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase);
                         int reducedTotal = 0;
                         foreach (KitMeshPart part in variant.Parts)
                         {
-                            Mesh? reduced = MidgroundLod.BuildReduced(part.Mesh, minLodTriangles, out int reducedTris);
+                            Mesh? reduced = MidgroundLod.BuildReduced(part.Mesh, minLodTriangles, out int reducedTris, requireClosed);
                             if (reduced == null || reducedTris < 10_000 || reducedTris >= part.Triangles) continue;
                             part.Mesh = reduced;
                             part.Triangles = reducedTris;
@@ -1443,29 +1476,26 @@ public static class MidgroundKit
                 variant.Bounds = acc.Value;
                 variant.Triangles = tris;
                 asset.Variants.Add(variant);
-                float uniform = fixedHeight
-                    ? targetSize.Y / Mathf.Max(0.001f, variant.Bounds.Size.Y)
-                    : Mathf.Min(
-                        targetSize.X / Mathf.Max(0.001f, variant.Bounds.Size.X),
-                        Mathf.Min(
-                            targetSize.Y / Mathf.Max(0.001f, variant.Bounds.Size.Y),
-                            targetSize.Z / Mathf.Max(0.001f, variant.Bounds.Size.Z)));
+                float uniform = FitUniform(asset, variant.Bounds);
                 float halfX = variant.Bounds.Size.X * uniform * 0.5f;
                 float halfZ = variant.Bounds.Size.Z * uniform * 0.5f;
                 asset.MaxFootprintRadius = Mathf.Max(
                     asset.MaxFootprintRadius, MathF.Sqrt(halfX * halfX + halfZ * halfZ));
                 if (tris > 0)
-                    _stats.MinVariantTriangles = Mathf.Min(_stats.MinVariantTriangles, tris);
+                    asset.MinVariantTriangles = Mathf.Min(asset.MinVariantTriangles, tris);
             }
             instance.Free();
 
             if (asset.Variants.Count == 0)
             {
                 _assetCache[cacheKey] = null;
+                SharedAssets[cacheKey] = null;
                 return null;
             }
             _stats.LoadedAssets++;
+            _stats.MinVariantTriangles = Mathf.Min(_stats.MinVariantTriangles, asset.MinVariantTriangles);
             _assetCache[cacheKey] = asset;
+            SharedAssets[cacheKey] = asset;
             return asset;
         }
 
@@ -1521,6 +1551,28 @@ public static class MidgroundKit
         private void CommitTheme(
             Node3D themeRoot, TrackTheme theme, Dictionary<string, PlacementBatch> batches)
         {
+            // 合批前的最终净空硬过滤：用每个实例真实选中的变体包围盒（含缩放与居中偏移）
+            // 计算水平包络半径，再与精确折线距离比较；任何可能伸入路面的实例在此被剔除。
+            foreach (var kv in batches)
+            {
+                PlacementBatch batch = kv.Value;
+                int kept = 0;
+                for (int i = 0; i < batch.Placements.Count; i++)
+                {
+                    KitPlacement candidate = batch.Placements[i];
+                    if (PlacementClearsRoute(batch.Asset, candidate))
+                        batch.Placements[kept++] = candidate;
+                }
+                int dropped = batch.Placements.Count - kept;
+                if (dropped > 0)
+                {
+                    _stats.RouteFiltered += dropped;
+                    GD.Print($"[MidgroundKit] routeClearanceFilter asset={System.IO.Path.GetFileName(batch.Asset.Path)} " +
+                             $"dropped={dropped} kept={kept}");
+                    batch.Placements.RemoveRange(kept, dropped);
+                }
+            }
+
             var buckets = new Dictionary<string, ChunkBucket>(StringComparer.Ordinal);
             foreach (var kv in batches)
             {
@@ -1581,13 +1633,7 @@ public static class MidgroundKit
                     if (vp.Count == 0) continue;
                     KitVariant variant = bucket.Asset.Variants[vi];
                     Aabb bounds = variant.Bounds;
-                    float uniform = bucket.Asset.FixedHeight
-                        ? bucket.Asset.TargetSize.Y / Mathf.Max(0.001f, bounds.Size.Y)
-                        : Mathf.Min(
-                            bucket.Asset.TargetSize.X / Mathf.Max(0.001f, bounds.Size.X),
-                            Mathf.Min(
-                                bucket.Asset.TargetSize.Y / Mathf.Max(0.001f, bounds.Size.Y),
-                                bucket.Asset.TargetSize.Z / Mathf.Max(0.001f, bounds.Size.Z)));
+                    float uniform = FitUniform(bucket.Asset, bounds);
                     Vector3 bc = bounds.Position + bounds.Size * 0.5f;
                     var fit = new Transform3D(
                         Basis.Identity.Scaled(Vector3.One * uniform),
@@ -1624,8 +1670,8 @@ public static class MidgroundKit
                                 ? GeometryInstance3D.ShadowCastingSetting.On
                                 : GeometryInstance3D.ShadowCastingSetting.Off,
                             VisibilityRangeEnd = appliedVisibility,
-                            VisibilityRangeEndMargin = SceneLayerPolicy.MidgroundFade(appliedVisibility),
-                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                            VisibilityRangeEndMargin = 0f,
+                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                             ExtraCullMargin = 72f,
                         };
                         partNode.SetMeta("apex_world_aabb", worldBounds);
@@ -1645,6 +1691,38 @@ public static class MidgroundKit
             _stats.Chunks += themeChunks;
             _stats.ThemeInstances[theme] =
                 _stats.ThemeInstances.TryGetValue(theme, out int existing) ? existing + themeInstances : themeInstances;
+        }
+
+        private static float FitUniform(KitAsset asset, Aabb bounds)
+        {
+            return asset.FixedHeight
+                ? asset.TargetSize.Y / Mathf.Max(0.001f, bounds.Size.Y)
+                : Mathf.Min(
+                    asset.TargetSize.X / Mathf.Max(0.001f, bounds.Size.X),
+                    Mathf.Min(
+                        asset.TargetSize.Y / Mathf.Max(0.001f, bounds.Size.Y),
+                        asset.TargetSize.Z / Mathf.Max(0.001f, bounds.Size.Z)));
+        }
+
+        private bool PlacementClearsRoute(KitAsset asset, KitPlacement p)
+        {
+            int variantCount = asset.Variants.Count;
+            if (variantCount == 0) return false;
+            KitVariant variant = asset.Variants[Mathf.Abs(p.VariantIndex) % variantCount];
+            Aabb bounds = variant.Bounds;
+            float uniform = FitUniform(asset, bounds);
+            float halfX = bounds.Size.X * uniform * 0.5f * p.Scale;
+            float halfZ = bounds.Size.Z * uniform * 0.5f * p.Scale;
+            float radius = MathF.Sqrt(halfX * halfX + halfZ * halfZ);
+            float centerDistance = _clearance.Query(p.Position, out _, out _);
+            float required = _route.HalfWidth + 1.5f + radius;
+            if (centerDistance >= required) return true;
+            if (_debugRoute)
+                GD.Print($"[MidgroundKit] routeReject asset={System.IO.Path.GetFileName(asset.Path)} " +
+                         $"pos=({p.Position.X:0.0},{p.Position.Z:0.0}) centerDist={centerDistance:0.00} " +
+                         $"radius={radius:0.00} required={required:0.00} scale={p.Scale:0.00} " +
+                         $"fastDist={_proximity.Distance(p.Position):0.00}");
+            return false;
         }
 
         private static bool IsStreetTreeAsset(string path)

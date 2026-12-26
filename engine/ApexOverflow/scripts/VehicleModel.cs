@@ -170,6 +170,7 @@ public sealed partial class VehicleVisual : Node3D
             "neon-rs" => new ModelFit(5.236f, -0.002f, 0.000f, 0.1720f, new Vector3(0.944f, 1.000f, 1.000f), 0.004f),
             "c7-grand-sport" => new ModelFit(893.5063f, -1.772483f, 0.000f, 2.6142f, new Vector3(0.940f, 0.970f, 1.000f), 0.004f),
             "camaro-ls" => new ModelFit(5.39139f, -0.651463f, 0.000f, 0.0099f, new Vector3(0.880f, 1.080f, 1.000f), 0.004f),
+            "mclaren-p1" => new ModelFit(5.183599f, 0.000229f, 0.000f, 0.0000f, new Vector3(0.908f, 1.008f, 1.000f), 0.004f),
             _ => UncalibratedFit(def, inst, out calibrated),
         };
     }
@@ -300,6 +301,107 @@ public sealed partial class VehicleVisual : Node3D
             case "camaro-ls":
                 ApplyCamaroMaterial(bm, mat, node, def, showroom);
                 break;
+            case "mclaren-p1":
+                ApplyMcLarenMaterial(bm, mat, node, def, showroom);
+                break;
+        }
+    }
+
+    private static void ApplyMcLarenMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def, bool showroom)
+    {
+        if (mat == "material_13" || mat == "material" || mat == "a_0013a790__spec_010")
+        {
+            Color paint = showroom ? ShowroomPaintBoost(def.Primary) : def.Primary;
+            SetPaint(bm, paint, 0.44f, showroom ? 0.11f : 0.24f, 0.98f, showroom ? 0.022f : 0.050f, 0.16f);
+            if (showroom)
+            {
+                bm.MetallicSpecular = 0.68f;
+                bm.RimTint = 0.78f;
+            }
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat.StartsWith("carbon") || mat == "a_000f01")
+        {
+            SetPaint(bm, mat == "carbon" ? new Color("#111419") : new Color("#0b0d11"),
+                0.42f, showroom ? 0.20f : 0.29f, 0.88f, 0.050f, 0.10f);
+            bm.MetallicSpecular = 0.56f;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat is "Glass" or "lightglass")
+        {
+            SetGlass(bm, new Color(0.025f, 0.042f, 0.058f), mat == "Glass" ? 0.22f : 0.16f,
+                0.34f, 0.028f);
+            if (bm.AlbedoTexture != null) bm.AlbedoTexture = null;
+        }
+        else if (mat is "GRILL" or "doohole" or "LOLO" or "speaker")
+        {
+            SetMatte(bm, new Color("#111419"), 0.66f, 0.08f);
+            if (mat == "GRILL")
+            {
+                bm.Transparency = BaseMaterial3D.TransparencyEnum.Disabled;
+                bm.AlbedoColor = new Color("#0c0f12");
+                bm.Metallic = 0.24f;
+                bm.Roughness = 0.38f;
+            }
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat == "BKLIGHTS" || mat == "vehiclelights__spec_RR_010")
+        {
+            SetEmission(bm, new Color("#9d0b13"), new Color(1.0f, 0.025f, 0.04f), 1.9f, 0.09f);
+            bm.AlbedoColor = new Color(0.68f, 0.025f, 0.035f, 0.92f);
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        }
+        else if (mat is "LIGHTS" or "vehiclelights__spec_RR_011" or "Light_reflect" or "Material__1926" or "Material__1927" or "material_0")
+        {
+            SetEmission(bm, new Color(0.82f, 0.90f, 1.0f), new Color(0.78f, 0.90f, 1.0f), showroom ? 0.55f : 1.05f, 0.06f);
+            bm.AlbedoColor = new Color(0.72f, 0.83f, 0.96f, 0.42f);
+            bm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        }
+        else if (mat is "wheel" or "rubber")
+        {
+            SetMatte(bm, new Color("#090b0e"), 0.90f, 0f);
+            bm.MetallicSpecular = 0.22f;
+        }
+        else if (mat.StartsWith("wheel") || mat.StartsWith("a_003702b") || mat.StartsWith("a_0053000") ||
+                 mat == "material_38")
+        {
+            if (mat == "material_38" || mat.StartsWith("wheel") || mat.StartsWith("a_003702b"))
+                SetMetal(bm, new Color("#262b33"), 0.92f, 0.19f, 0.42f, 0.08f);
+            else
+                SetMetal(bm, new Color("#aeb7c3"), 0.94f, 0.16f, 0.45f, 0.08f);
+        }
+        else if (mat.StartsWith("a_001dd8e0"))
+        {
+            SetPaint(bm, def.Accent, 0.34f, 0.20f, 0.86f, 0.055f, 0.10f);
+            if (mat == "a_001dd8e00") bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat is "DISK" or "susp_metal")
+        {
+            SetMetal(bm, new Color("#6f7782"), 0.88f, 0.28f, 0.12f, 0.12f);
+        }
+        else if (mat is "metal" or "MIRROR" or "inner_mirror" or "cengine" or "siny")
+        {
+            if (mat is "inner_mirror" or "siny" or "MIRROR")
+                SetMetal(bm, new Color("#b9c2ce"), 0.72f, 0.28f, 0.08f, 0.12f);
+            else
+                SetMetal(bm, new Color("#8c96a4"), 0.82f, 0.26f, 0.2f, 0.10f);
+        }
+        else if (mat is "STEE" or "moket2_grey30" or "moket2_grey31" or "INTOR" or "roro")
+        {
+            SetMatte(bm, mat == "STEE" ? new Color("#171a1e") : new Color("#20242a"),
+                mat == "moket2_grey31" ? 0.82f : 0.62f, mat == "STEE" ? 0.03f : 0.08f);
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else if (mat == "yellow")
+        {
+            SetPaint(bm, def.Accent, 0.36f, 0.19f, 0.88f, 0.055f, 0.10f);
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        }
+        else
+        {
+            bm.CullMode = BaseMaterial3D.CullModeEnum.Back;
         }
     }
 

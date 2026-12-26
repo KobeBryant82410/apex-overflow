@@ -388,6 +388,59 @@ public static class GameData
         },
     };
 
+    public static readonly VehicleDef HiddenVehicle = new()
+    {
+        Id = "mclaren-p1",
+        Name = "McLaren P1 900HP",
+        ShortName = "McLaren P1",
+        En = "MCLAREN P1",
+        ClassName = "终极混动旗舰超跑",
+        Badge = "隐藏车辆 · 900 HP · 231,449 面",
+        Tagline = "3.8L 双涡轮 V8 混动 · 900 HP · 云湾性能天花板",
+        Description = "解锁隐藏车辆后登场的 McLaren P1 高模旗舰：中置双涡轮 V8 与电机协同输出 900 HP，全时四驱、主动空气动力与顶级制动让它在云湾都会高速弯和长直道上都拥有超模级表现。",
+        EngineLabel = "3.8L V8 双涡轮混动",
+        Drive = "AWD",
+        LiveryName = "火山红 VOLCANO RED",
+        Primary = new Color("#880914"),
+        Secondary = new Color("#111419"),
+        Accent = new Color("#ffd15c"),
+        ModelPath = "res://assets/models/mclaren_p1.glb",
+        SourceNote = "McLaren P1 · hartwelkisaka (Sketchfab / Objaverse) · CC-BY 4.0 · 231,449 三角面",
+        Mass = 1395f,
+        TankLiters = 100f,
+        PowerHp = 900f,
+        Accel = 14.8f,
+        TopSpeed = 92f,
+        BrakeDecel = 36f,
+        SteerMaxDeg = 38f,
+        Grip = 10.5f,
+        HandbrakeGrip = 2.55f,
+        HandbrakeYawBoost = 1.24f,
+        OffroadRetention = 0.40f,
+        BurnBase = 0.194f,
+        WheelBase = 2.67f,
+        CarLength = 4.588f,
+        CarWidth = 1.946f,
+        CarHeight = 1.188f,
+        WheelRadius = 0.35f,
+        ModelYawRad = Mathf.Pi,
+        ModelPitchRad = 0f,
+        ModelScale = new Vector3(0.908f, 1.008f, 1.0f),
+        ModelLiftY = 0.004f,
+        VisualWheelRadius = 0.35f,
+        TriCount = 231449,
+        SpeedRating = 5.0f,
+        AccelRating = 5.0f,
+        HandlingRating = 4.9f,
+        OffroadRating = 1.8f,
+        DriftRating = 4.2f,
+    };
+
+    public static readonly VehicleDef[] AllVehicles = Vehicles.Append(HiddenVehicle).ToArray();
+
+    public static VehicleDef[] SelectableVehicles(bool hiddenUnlocked) =>
+        hiddenUnlocked ? AllVehicles : Vehicles;
+
     public static readonly TrackDef[] Tracks =
     {
         new TrackDef
@@ -565,7 +618,8 @@ public static class GameData
         return list;
     }
 
-    public static VehicleDef Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id) ?? Vehicles[0];
+    public static VehicleDef Vehicle(string id) =>
+        AllVehicles.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.OrdinalIgnoreCase)) ?? Vehicles[0];
     public static TrackDef Track(string id) => Tracks.FirstOrDefault(t => t.Id == id) ?? Tracks[0];
 
     private static readonly string[] WorkshopPatterns =

@@ -678,19 +678,22 @@ public sealed partial class LobbyVehicleRowPaint : Control
         Color muted = LobbyPalette.Muted;
         Color cyan = LobbyPalette.Cyan;
 
-        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 12f, 12,
+        bool hiddenFlagship = def.Id == GameData.HiddenVehicle.Id;
+        Color accent = hiddenFlagship ? LobbyPalette.Orange : cyan;
+        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 10f, 11,
             _selected ? cyan : LobbyPalette.A(muted, 0.72f));
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, def.ShortName, 38f, 6f, 14, _selected ? Colors.White : text);
+        string rowName = LobbyDraw.Fit(LobbyFonts.CjkHeavy, def.ShortName, 13, Size.X - 38f - 86f);
+        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, rowName, 38f, 4f, 13, _selected ? Colors.White : text);
         string sub = def.ClassName;
-        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 10, Size.X - 38f - 82f);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 38f, 23f, 10, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
-        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 74f, 14f, 11,
-            _selected ? LobbyPalette.A(text, 0.92f) : LobbyPalette.A(muted, 0.78f), 60f, HorizontalAlignment.Right);
+        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 9, Size.X - 38f - 80f);
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 38f, 20f, 9, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
+        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 74f, 11f, 10,
+            _selected ? accent : LobbyPalette.A(muted, 0.78f), 60f, HorizontalAlignment.Right);
 
         if (_selected)
         {
             // 选中标记：下方细青线，与弹窗描边共同强调当前车辆。
-            DrawLine(new Vector2(14f, Size.Y - 0.5f), new Vector2(Size.X - 14f, Size.Y - 0.5f), LobbyPalette.A(cyan, 0.55f), 1f);
+            DrawLine(new Vector2(14f, Size.Y - 0.5f), new Vector2(Size.X - 14f, Size.Y - 0.5f), LobbyPalette.A(accent, 0.65f), 1f);
         }
         else
         {

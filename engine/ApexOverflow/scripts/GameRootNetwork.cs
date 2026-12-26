@@ -91,16 +91,7 @@ public sealed partial class GameRoot : Node3D
 
     private void BuildNetworkUi()
     {
-        _networkEntryButton = new Button
-        {
-            Name = "NetworkEntryButton",
-            Position = new Vector2(1272f, 24f),
-            Size = new Vector2(144f, 38f),
-            Text = "联机对战",
-        };
-        StyleQuietLobbyButton(_networkEntryButton, 12);
-        _networkEntryButton.Pressed += OpenNetworkPanel;
-        _lobbyUi.AddChild(_networkEntryButton);
+        BuildNetworkEntryButton();
 
         _networkScrim = new ColorRect
         {
@@ -112,6 +103,25 @@ public sealed partial class GameRoot : Node3D
         _networkScrim.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, Control.LayoutPresetMode.Minsize);
         _uiRoot.AddChild(_networkScrim);
 
+        BuildNetworkLobbyPanelUi();
+    }
+
+    private void BuildNetworkEntryButton()
+    {
+        _networkEntryButton = new Button
+        {
+            Name = "NetworkEntryButton",
+            Position = new Vector2(1272f, 24f),
+            Size = new Vector2(144f, 38f),
+            Text = "联机对战",
+        };
+        StyleQuietLobbyButton(_networkEntryButton, 12);
+        _networkEntryButton.Pressed += OpenNetworkPanel;
+        _lobbyUi.AddChild(_networkEntryButton);
+    }
+
+    private void BuildNetworkLobbyPanelUi()
+    {
         _networkPanel = MakePanel(_networkScrim, new Vector2(500f, 96f), new Vector2(600f, 700f),
             new Color(0.025f, 0.04f, 0.075f, 0.99f), new Color(0.3f, 0.76f, 0.88f, 0.9f), 18);
         UseFont(MakeLabel(_networkPanel, "ONLINE DUEL", 42, Colors.White,
@@ -478,7 +488,7 @@ public sealed partial class GameRoot : Node3D
     private void CycleNetworkRoomHostCar()
     {
         if (!_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
-        int index = Array.IndexOf(GameData.Vehicles, _selectedVehicle);
+        int index = Array.IndexOf(GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked), _selectedVehicle);
         SelectVehicle(index + 1);
         SyncHostLobbySelection();
     }
@@ -486,7 +496,7 @@ public sealed partial class GameRoot : Node3D
     private void CycleNetworkRoomGuestCar()
     {
         if (_network.IsHost || _network.RemotePeerId == 0 || _screen != RootScreen.Lobby) return;
-        int index = Array.IndexOf(GameData.Vehicles, _selectedVehicle);
+        int index = Array.IndexOf(GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked), _selectedVehicle);
         SelectVehicle(index + 1);
         RefreshNetworkPanel();
     }

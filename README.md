@@ -5,7 +5,7 @@
 **踩下油门，把地平线甩在身后。**
 
 一款完全离线运行的 Windows 原生高模竞速游戏  
-5 台高模赛车 · 云湾九章无尽远征 · AI 陪跑 · 联机对战 · 随机创意工坊
+6 台高模赛车（默认 5 台 + 隐藏 McLaren P1 900HP）· 云湾九章无尽远征 · AI 陪跑 · 联机对战 · 随机创意工坊
 
 ![Version](https://img.shields.io/badge/version-v23-0ea5a4)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4)
@@ -22,14 +22,14 @@
 
 ## 关于 APEX OVERFLOW
 
-**APEX OVERFLOW** 是一款可离线运行、支持局域网联机的 Windows 桌面高模竞速游戏：驾驶 5 台高精度跑车，穿越雪峰高原、红木雨林、赤漠峡谷与日光都会；在「无尽地平线」的云湾九章写实都会中一路向前，或按 `R` 重掷随机创意工坊赛道。单机可配置 0–3 名 AI 陪跑与五种驾驶策略，联机在双方载入完成后同步倒计时发车。
+**APEX OVERFLOW** 是一款可离线运行、支持局域网联机的 Windows 桌面高模竞速游戏：默认车库有 5 台高精度跑车，在设置中解锁隐藏车辆后追加 900 HP 的 McLaren P1 旗舰超跑；穿越雪峰高原、红木雨林、赤漠峡谷与日光都会，在「无尽地平线」的云湾九章写实都会中一路向前，或按 `R` 重掷随机创意工坊赛道。单机可配置 0–3 名 AI 陪跑与五种驾驶策略，联机在双方载入完成后同步倒计时发车。
 
 游戏基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+** 原生构建，不加载浏览器、WebView2 或 Node.js，没有联网请求与遥测。完整包自带 Windows 导出版、.NET 10 运行时、全部建模/天空/音频资产与源码，**解压即玩**。
 
 <details>
 <summary><b>English Overview</b></summary>
 
-**APEX OVERFLOW** is a high-poly arcade racing game for Windows x64, built with **Godot 4.8 Mono**, **C# 12 (.NET 10)** and **Vulkan Forward+**. It features five high-poly cars (about 3.7 million triangles in total), five official routes — including the realistic nine-district 42 km *Endless Horizon* run with doubled fuel — deterministic track generation, 0–3 configurable AI companions, synchronized online races, and a streamed full-map render loop. The game UI is currently Simplified Chinese only.
+**APEX OVERFLOW** is a high-poly arcade racing game for Windows x64, built with **Godot 4.8 Mono**, **C# 12 (.NET 10)** and **Vulkan Forward+**. It features five default high-poly cars plus a hidden 900 HP McLaren P1 (about 3.93 million triangles in total), five official routes — including the realistic nine-district 42 km *Endless Horizon* run with doubled fuel — deterministic track generation, 0–3 configurable AI companions, synchronized online races, and a streamed full-map render loop. The game UI is currently Simplified Chinese only.
 
 </details>
 
@@ -64,12 +64,12 @@
 
 ## 核心亮点
 
-- **五台高模赛车，合计 3,699,693 三角面。** Ferrari 458、Audi 90 GTO、Corvette C7 Grand Sport、GR Supra 与 Camaro LS-DC 均运行期加载全精度 GLB，不降面；全部通过 A 左转 / D 右转与车头朝向自检。
+- **六台高模赛车，合计 3,931,142 三角面。** 默认车库为 Ferrari 458、Audi 90 GTO、Corvette C7 Grand Sport、GR Supra 与 Camaro LS-DC；设置页打开“隐藏车辆解锁”后追加 900 HP 的 McLaren P1（231,449 面）。全部运行期加载全精度 GLB、不降面，并通过 A 左转 / D 右转与车头朝向自检；P1 已按车头朝前校正，不会倒置或倒开。
 - **云湾九章写实无尽 + 随机创意工坊。** 无尽模式采用 9 个概念各异的写实云湾片区，双倍油箱确保 42 km 全程可完成；创意工坊每次重掷生成 10.0–25.9 km 全新闭环。
-- **AI 陪跑与联机对战。** 单机可选 0–3 名 AI 和 pace / attack / defend / drift / rain 五种策略，并在设置中按车辆映射策略；AI 极速增幅可在设置页用滑杆拖动调整 `5%–10%`，并以更晚刹车、更积极切弯、更高氮气频率和更强追近节奏提高竞争力；联机由房主选地图/天气/房主车、客人调校自己的车辆，双端载入完成后同步 3 秒倒计时。
+- **AI 陪跑与联机对战。** 单机可选 0–3 名 AI 和 pace / attack / defend / drift / rain 五种策略，并在设置中按车辆映射策略；AI 极速增幅可在设置页用滑杆/热键在 `0%–10%` 间调整（默认 10%，可拉低至 0% 避免失衡），并以更晚刹车、更积极切弯、更高氮气频率和更强追近节奏提高竞争力；联机由房主选地图/天气/房主车、客人调校自己的车辆，双端载入完成后同步 3 秒倒计时。
 - **结构化景观与渲染闭环。** 近/中/远景分层重建、按 240 m 流式分块，1350 m 预载进入目视范围；岩石覆盖全图表面审计，单面岩石为 0。
 - **会呼吸的动态世界。** 每个主题 3 套天气预设、4 张 Pure Sky 4K HDR 全景天空；三层 GPU 雨幕、湿膜、积水涟漪与 SSR 联动，雨夜与晚霞都是真实的光照变化，而不是静态滤镜。
-- **独立引擎音色与四曲歌单。** Ferrari、Audi、GR Supra 使用由 CC0 Freesound 实录重建的 APAB 采样库，C7 与 Camaro 使用各自独立调校的合成 profile；C# 44.1 kHz 浮点混音，曲库含三首 Scott Buckley CC-BY 4.0 配乐与用户本地导入的《皇后大道东》，可开关与切歌。
+- **独立引擎音色与五曲歌单。** Ferrari、Audi、GR Supra 使用由 CC0 Freesound 实录重建的 APAB 采样库，C7、Camaro 与 McLaren P1 使用各自独立调校的合成 profile；C# 44.1 kHz 浮点混音，曲库含三首 Scott Buckley CC-BY 4.0 配乐与用户本地导入的《皇后大道东》《侏儒之歌》。主页固定循环第一首纯音乐 `Simulacra`，发车后加载并循环设置页选定的曲目。
 - **街机爽感与半模拟细节并存。** 油门/刹车/倒车、速度敏感转向、手刹漂移、氮气增压、燃油消耗、坡度重力、越野抓地与滚阻、护栏约束、飞坡腾空与落地一应俱全；自动驾驶只用于演示、截图与回归测试。
 - **氮气联动。** 飞坡落地后获得 `5s` 氮气喷射，道具模式加速路块提供 `6s` 氮气喷射；两者复用完整氮气推力、尾焰、灯光、镜头和音频反馈，同时触发只保留单通道不叠加。
 - **完整的单机循环。** 赛事转播级 3D 展厅首页、设置面板、暂停、完赛结算与个人最佳自动存档；创意工坊按 `seed + 主题 + 长度` 独立记录；点击关闭按钮最小化到系统托盘，比赛中隐藏会自动暂停并存档。
@@ -89,7 +89,7 @@
 
 **路线自检：** 官方路线在自检中验证闭环/终点、长度与自动驾驶完赛；创意工坊 `RunProbe(120)` 对 120 组种子验证全部闭环、无自交、长度误差 ≤ 0.02 m，实测最小曲率半径约 62.1 m（探针门槛 55 m）。
 
-## 五台高模赛车
+## 六台高模赛车（5 台默认 + 1 台隐藏）
 
 | 载具 | 定位 | 游戏内动力设定 | 三角面 |
 | --- | --- | --- | ---: |
@@ -98,9 +98,10 @@
 | **Corvette C7 Grand Sport** | 宽体赛道 GT | 6.2L V8 自然吸气 · 650 HP · RWD · 100 L 油箱 | 1,070,389 |
 | **GR Supra A90**（Toyota GR Supra 模型） | 后驱宽体街道跑车 | 3.0L 双涡轮直列六缸 · 640 HP · RWD · 95 L 油箱 | 1,443,726 |
 | **Camaro LS-DC** | 机械增压肌肉 GT | 6.2L V8 机械增压 · 690 HP · RWD · 105 L 油箱 | 627,042 |
-| **合计** | | | **3,699,693** |
+| **McLaren P1 900HP**（隐藏车辆） | 终极混动旗舰超跑 | 3.8L V8 双涡轮混动 · 900 HP · AWD · 100 L 油箱 · 标定极速 331 km/h | 231,449 |
+| **合计** | | | **3,931,142** |
 
-> 动力、驱动形式、油箱与评分均为游戏内街机化设定，不等同于现实车辆参数。车辆视觉模型来自 Sketchfab / three.js 社区，遵循 CC-BY 4.0；各作者署名、来源与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> P1 默认锁定；在设置页“进阶玩法与隐藏车库”中打开“隐藏车辆解锁”后，首页车库会从 5 行扩展为 6 行并出现 `McLaren P1 900HP`。动力、驱动形式、油箱与评分均为游戏内街机化设定，不等同于现实车辆参数。车辆视觉模型来自 Sketchfab / three.js 社区，遵循 CC-BY 4.0；各作者署名、来源与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 操作方式
 
@@ -109,7 +110,7 @@
 | 场景 | 按键 | 作用 |
 | --- | --- | --- |
 | 大厅 | `←` / `→` 或 `A` / `D` | 切换 6 项赛道（含创意工坊） |
-| 大厅 | `↑` / `↓` 或 `W` / `S` / `Tab` | 切换 5 台载具 |
+| 大厅 | `↑` / `↓` 或 `W` / `S` / `Tab` | 切换默认 5 台载具（解锁隐藏车后为 6 台） |
 | 大厅 | `1–6` | 直选赛道 / 模式卡 |
 | 大厅 | `Enter` / `Space` | 发车 |
 | 大厅 | `O` / `R` | 打开设置 / 重掷创意工坊 |
@@ -120,7 +121,7 @@
 
 ## 设置、存档与桌面体验
 
-- **设置项：** 主音量、天气预设、转向灵敏度、背景音乐开关与切歌、AI 陪跑数量（0–3）、按车辆选择 AI 策略、返回大厅与退出游戏；全部即时生效并持久化。
+- **设置项：** 主音量、天气预设、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑数量（0–3）、按车辆选择 AI 策略、AI 极速增幅（0%–10%）、道具模式、隐藏车辆解锁、返回大厅与退出游戏；全部即时生效并持久化。
 - **联机与陪跑：** 局域网/邀请码双人房间，房主选地图、天气与房主车，客人可调整自己的车；单机 AI 陪跑与联机均在全部赛车就位后执行 3 秒倒计时，归零前冻结物理与比赛计时。
 - **个人记录：** 完赛后自动写入 `user://apex_profile.cfg`。官方路线按赛道记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；创意工坊按 `seed + 主题 + 长度` 独立分桶；无尽模式记录最远里程与最高分；非无尽模式未完赛不落盘。
 - **系统托盘：** 点击窗口关闭按钮隐藏到系统托盘；比赛中隐藏会先自动暂停并保存存档。左键托盘图标恢复窗口，右键原生菜单可选择“显示主窗口”或“退出游戏”。
@@ -135,7 +136,7 @@
 | 车辆物理 | 自研确定性“路线空间”车辆动力学（非第三方刚体库）：纵向动力/阻力/燃油、横向抓地与手刹漂移、坡度重力、越野滚阻、护栏约束、扫掠障碍、飞坡腾空与落地 |
 | 天空与天气 | 4 张 Poly Haven CC0 Pure Sky 4K HDR；Alpine / Redwood / Dune / City 各 3 套天气预设；天空/雾/曝光联动，三层 GPU 雨幕（约 2,340 粒子）、湿膜/积水/涟漪与 SSR |
 | 道路与地形 | 共享 PBR 道路/地形/山体/建筑着色器；路面细节、磨损标线；4 座 DEM 高度场山体，每座 327,680 三角面、164,673 顶点 |
-| 音频 | APAB v1 引擎采样库 + C# 44.1 kHz 浮点合成混音；进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音；四首 MP3 配乐独立控制 |
+| 音频 | APAB v1 引擎采样库 + C# 44.1 kHz 浮点合成混音；进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音；六车独立引擎音色；五首 MP3 配乐独立控制、主页固定首曲与关卡内循环 |
 | 场景规模 | 云湾都会：8,439 栋建筑体块、1,727 街区、17,244 棵树、703 座塔体、6,201 段沿街立面；四项净空审计 `violations=0` |
 | 数据持久化 | Godot `ConfigFile` → `user://apex_profile.cfg`（可用 `APEX_PROFILE_PATH` 重定向做冷启动 QA） |
 | 离线能力 | 全部资源本地化；不加载浏览器、WebView2、Node.js，无网络请求与遥测 |
@@ -180,7 +181,7 @@ python "$Repo\tools\package_native_zip.py"
 ```
 
 - 导出后需确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 已更新，且 `assets/` 已完整镜像；否则 4K 天空、城市高模与音频会缺失。
-- `tools/package_native_zip.py` 会生成 `release/APEX-OVERFLOW-v1.0-win64.zip`，并自动执行 ZIP CRC 全量校验与必含/禁止项检查。
+- `tools/package_native_zip.py` 会生成 `release/APEX-OVERFLOW-v1.0-win64.zip`，并自动执行 ZIP CRC 全量校验与必含/禁止项检查；压缩包随带 `APEX OVERFLOW.lnk` 与 `创建桌面快捷方式.bat`（`tools/create_desktop_shortcut.ps1`），解压后即可重建桌面快捷方式。
 - 修改扫描树或 LOD 参数后重新烘焙 LOD / 树冠替身的命令、作者本机的离线构建参数与 CLI 探针用法，见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/ApexOverflow/README.md](engine/ApexOverflow/README.md)。
 
 ## 自检与验证基线
@@ -190,12 +191,12 @@ python "$Repo\tools\package_native_zip.py"
 | 验证项 | 结果 |
 | --- | --- |
 | 源码构建 | `dotnet build -c Release --no-restore`：**0 warning / 0 error**；Godot Windows Desktop 导出成功 |
-| 导出版自检 | 退出码 0；`RESULT PASS failures=0`；五车 GLB、`STEER_MAP cars=5 PASS`、`AI_TRAFFIC_PROBE PASS` |
+| 导出版自检 | 退出码 0；`RESULT PASS failures=0`；六车 GLB、`STEER_MAP cars=6 PASS`、`AI_TRAFFIC_PROBE PASS`；P1 默认锁定/解锁往返、车头朝前 |
 | 无尽与闭环 | Camaro 无尽自动驾驶完赛 752.7 s，余油 133.53 L；6 条路线 36 点闭环审计通过，`oneSidedRock=0`、`unmanagedRange=0` |
-| 音频探针 | `GameAudioProbe PASS`：`hardClip=0`、`worstPeak=0.318`、五车互相关 `maxPairCorr=0.099` |
+| 音频探针 | `GameAudioProbe PASS`：`hardClip=0`、`worstPeak` 低于 0.4、六车互相关 `maxPairCorr` 低于 0.2 |
 | 联机双进程 | 主机与客户端均 `NetworkQa RESULT PASS`；双端同步 `3.00s` 倒计时并同时释放，日志 `ERROR=0` |
 | 存档与工坊 | `PROFILE_PROBE PASS`；`WORKSHOP_ROUTE_PROBE PASS seeds=120`（全部闭环、无自交、最小半径约 62.1 m） |
-| 首页验收 | 五车逐辆截图确认；458、C7、GR Supra、Audi 车漆增艳，Camaro 保留暗夜碳纤质感；无列表/详情重叠与 3D 文字重影 |
+| 首页验收 | 默认五车逐辆截图确认，解锁后第六行 McLaren P1 不重影、不压开始按钮；多车 HUD 直接显示排名并高亮玩家行 |
 
 本地自检命令（需先完成导出）：
 
@@ -230,10 +231,11 @@ APEX OVERFLOW 使用了大量优秀的开源与社区资产，完整清单、作
 | **Chevrolet Corvette C7 Grand Sport** | 宽体赛道 GT 视觉模型 | CC-BY 4.0 · Martin Trafas (TinoD2) |
 | **Chevrolet Camaro LS-DC** | 机械增压肌肉 GT 视觉模型 | CC-BY 4.0 · SDC PERFORMANCE |
 | **Toyota GR Supra** | 宽体街道跑车视觉模型 | CC-BY 4.0 · thelightning（Sketchfab / Objaverse 镜像） |
+| **McLaren P1**（`mclaren_p1.glb`） | 隐藏旗舰 `McLaren P1 900HP` 视觉模型 | CC-BY 4.0 · hartwelkisaka（Sketchfab / Objaverse） |
 | **Poly Haven** 植物、岩石与 Pure Sky HDR | 扫描植被、岩石与 4K 全景天空 | CC0 1.0（无需署名，仍保留来源） |
 | **Microsoft Rocketbox / rocketbox-threejs** | 写实观众模型与烘焙姿态 | MIT · Microsoft；转换代码 © bassem chagra |
 | **Mapzen / AWS Open Data Terrain Tiles** | 4 座 DEM 高度场山体 | 需保留 Mapzen、Copernicus、USGS 等上游署名，全文见许可文件 |
-| **Freesound** 引擎实录 | 五车 `.gab.gz` 引擎采样库 | CC0 1.0 · 详见 `THIRD_PARTY_NOTICES.md` |
+| **Freesound** 引擎实录 | 三车 `.gab.gz` 引擎采样库 | CC0 1.0 · 详见 `THIRD_PARTY_NOTICES.md` |
 | **Scott Buckley** | `Simulacra`、`Race The Sun`、`Terminus` 三首配乐 | CC-BY 4.0 · [scottbuckley.com.au](https://www.scottbuckley.com.au) |
 | **Barlow Condensed / Noto Sans SC / ZCOOL QingKe HuangYou** | 界面字体 | SIL Open Font License 1.1（OFL 文本随字体一同存放） |
 

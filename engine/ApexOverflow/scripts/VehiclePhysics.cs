@@ -96,6 +96,7 @@ public sealed class VehiclePhysics
         "c7-grand-sport" => 820f,
         "redwood-r5" => 1000f,
         "neon-rs" => 860f,
+        "mclaren-p1" => 1020f,
         _ => 940f,
     };
     public float RedlineRpm => Def.Id switch
@@ -104,6 +105,7 @@ public sealed class VehiclePhysics
         "c7-grand-sport" => 6800f,
         "redwood-r5" => 7900f,
         "neon-rs" => 8300f,
+        "mclaren-p1" => 8500f,
         _ => 8700f,
     };
     public int Gear

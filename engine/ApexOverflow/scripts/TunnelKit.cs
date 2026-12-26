@@ -561,8 +561,8 @@ public static class TunnelKit
 
         bool dune = theme == TrackTheme.Dune;
         string asset = dune
-            ? "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf"
-            : "res://assets/nature/rocks/mountainside/mountainside_2k.gltf";
+            ? "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf"
+            : "res://assets/nature/rocks/mountainside/mountainside_solid_2k.gltf";
         // Poly Haven 资产原始包围盒的 宽:高:深，保持原比例避免峭壁被横向压扁。
         float ratioW = dune ? 8.279043f / 4.961063f : 10.209299f / 10.522144f;
         float ratioD = dune ? 4.390134f / 4.961063f : 5.246895f / 10.522144f;
@@ -649,8 +649,8 @@ public static class TunnelKit
         {
             gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
             gi.VisibilityRangeEnd = 1800f;
-            gi.VisibilityRangeEndMargin = 120f;
-            gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            gi.VisibilityRangeEndMargin = 0f;
+            gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
             gi.ExtraCullMargin = 96f;
         }
         foreach (Node child in node.GetChildren()) ApplyPortalRockRange(child);

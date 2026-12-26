@@ -150,13 +150,17 @@ public static class CityShellKit
                     InstanceCount = items.Count,
                 };
                 Aabb worldBounds = default;
+                Aabb localBounds = default;
                 for (int i = 0; i < items.Count; i++)
                 {
                     Placement p = items[i];
                     Basis basis = new Basis(Vector3.Up, p.Yaw).Scaled(p.Scale);
-                    mm.SetInstanceTransform(i, new Transform3D(basis, p.Position - center));
+                    var local = new Transform3D(basis, p.Position - center);
+                    mm.SetInstanceTransform(i, local);
                     Aabb instanceBounds = new Transform3D(basis, p.Position) * mesh.GetAabb();
                     worldBounds = i == 0 ? instanceBounds : worldBounds.Merge(instanceBounds);
+                    Aabb localPart = local * mesh.GetAabb();
+                    localBounds = i == 0 ? localPart : localBounds.Merge(localPart);
                 }
                 var instance = new MultiMeshInstance3D
                 {
@@ -164,10 +168,12 @@ public static class CityShellKit
                     Multimesh = mm,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                     VisibilityRangeEnd = items[0].Visibility,
-                    VisibilityRangeEndMargin = Mathf.Clamp(items[0].Visibility * 0.18f, 42f, 240f),
-                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    VisibilityRangeEndMargin = 0f,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                     ExtraCullMargin = 80f,
                 };
+                // 远近两档共用同一包围盒，切换距离完全一致，避免重叠或空窗闪烁。
+                if (items.Count > 0) instance.CustomAabb = localBounds.Grow(2f);
                 instance.SetMeta("apex_world_aabb", worldBounds);
                 chunk.AddChild(instance);
 
@@ -192,13 +198,14 @@ public static class CityShellKit
                     Multimesh = nearMm,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                     VisibilityRangeEnd = NearDetailRange,
-                    VisibilityRangeEndMargin = 24f,
-                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    VisibilityRangeEndMargin = 0f,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                     ExtraCullMargin = 80f,
                 };
+                if (items.Count > 0) nearInstance.CustomAabb = localBounds.Grow(2f);
                 nearInstance.SetMeta("apex_world_aabb", worldBounds);
                 chunk.AddChild(nearInstance);
-                instance.VisibilityRangeBegin = NearDetailRange - 24f;
+                instance.VisibilityRangeBegin = NearDetailRange;
                 instance.VisibilityRangeBeginMargin = 0f;
                 stats.Triangles += (long)nearTriangles[variant] * Math.Min(items.Count, 6);
                 stats.Instances += items.Count;

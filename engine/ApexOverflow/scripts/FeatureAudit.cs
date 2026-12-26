@@ -156,11 +156,11 @@ public static class FeatureAudit
             }
         }
 
-        // ── 5. AI 陪跑极速 +5%～+10% 可调且更激进，联机玩家对手保持 1.0 ──
+        // ── 5. AI 陪跑极速 +0%～+10% 可调且更激进，联机玩家对手保持 1.0 ──
         {
-            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.05f) - 1.05f) < 1e-5f, "ai-min-1.05");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.00f) - 1.00f) < 1e-5f, "ai-min-1.00");
             Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.10f) - 1.10f) < 1e-5f, "ai-max-1.10");
-            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.01f) - 1.05f) < 1e-5f, "ai-clamp-min");
+            Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(-0.05f) - 1.00f) < 1e-5f, "ai-clamp-min");
             Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.20f) - 1.10f) < 1e-5f, "ai-clamp-max");
             float configuredBonus = PlayerProfile.AiSpeedBoost;
             Check(configuredBonus >= PlayerProfile.AiSpeedBoostMin - 1e-5f
@@ -189,6 +189,53 @@ public static class FeatureAudit
             Check(trafficProbe.Action == AiTrafficAdvisor.ActionOvertake, "attack-early-overtake");
             Check(Mathf.Abs(trafficProbe.LaneDelta) > 0.075f && trafficProbe.PaceScale >= 0.99f,
                 "attack-faster-lane-change");
+            var duneTraffic = AiTrafficAdvisor.Evaluate(attack, -2.8f, 9f, 42f,
+                new[] { new AiTrafficNeighbor(12f, -2.8f, 25f, 0) }, 0.016f,
+                AiTrackTuning.ForTrack("dune-canyon"));
+            Check(duneTraffic.Action == AiTrafficAdvisor.ActionOvertake
+                  && duneTraffic.LaneDelta > trafficProbe.LaneDelta,
+                "track-tuned-traffic-lane-rate");
+
+            var tunedTrackIds = new HashSet<string>(StringComparer.Ordinal);
+            bool allTrackTuningsImprove = true;
+            foreach (string trackId in AiTrackTuning.OfficialTrackIds)
+            {
+                AiTrackTuning trackTune = AiTrackTuning.ForTrack(trackId);
+                tunedTrackIds.Add(trackTune.TrackId);
+                allTrackTuningsImprove &= trackTune.TrackId == trackId
+                    && trackTune.CornerAggressionScale >= 1.03f
+                    && trackTune.RubberBandScale >= 1.08f
+                    && trackTune.OvertakeWindowScale >= 1.10f
+                    && trackTune.LaneRateScale >= 1.06f;
+            }
+            Check(tunedTrackIds.Count == AiTrackTuning.OfficialTrackIds.Length, "official-track-tunings-distinct");
+            Check(allTrackTuningsImprove, "official-track-tunings-competitive");
+            AiTrackTuning redwoodTune = AiTrackTuning.ForTrack("redwood-rally");
+            AiTrackTuning duneTune = AiTrackTuning.ForTrack("dune-canyon");
+            AiTrackTuning cityTune = AiTrackTuning.ForTrack("neon-metropolis");
+            AiTrackTuning endlessTune = AiTrackTuning.ForTrack("endless-horizon");
+            Check(redwoodTune.LaneWeaveScale < 0.88f && redwoodTune.LookAheadScale < 1f
+                  && redwoodTune.StraightLimitScale < 0.95f, "redwood-precision-braking");
+            Check(duneTune.SpeedScaleDelta >= 0.02f && duneTune.StraightLimitScale > 1.18f,
+                "dune-high-speed-nitro-window");
+            Check(cityTune.LaneRateScale > 1.12f && cityTune.OvertakeWindowScale > 1.12f,
+                "city-fast-overtake");
+            Check(endlessTune.RubberBandScale >= 1.10f && endlessTune.StraightLimitScale >= 1.06f,
+                "endless-endurance-pursuit");
+            var workshopProbeDef = new TrackDef
+            {
+                Id = "workshop", Theme = TrackTheme.City, LengthMeters = 23000f, HalfWidth = 10.25f,
+            };
+            AiTrackTuning workshopTune = AiTrackTuning.ForDef(workshopProbeDef);
+            Check(workshopTune.TrackId == "workshop-city"
+                  && workshopTune.LaneWeaveScale < cityTune.LaneWeaveScale
+                  && workshopTune.RubberBandScale > cityTune.RubberBandScale,
+                "workshop-dynamic-adaptation");
+            AiStrategy adaptedAttack = attack.AdaptTo(AiTrackTuning.ForTrack("apex-grand"));
+            Check(adaptedAttack.Id == attack.Id && adaptedAttack.CornerAggression > attack.CornerAggression
+                  && adaptedAttack.NitroAggression >= attack.NitroAggression
+                  && adaptedAttack.RubberBandStrength > attack.RubberBandStrength,
+                "track-tune-preserves-strategy");
 
             RaceOpponent? companion = null;
             RaceOpponent? onlineOpponent = null;
@@ -202,9 +249,14 @@ public static class FeatureAudit
                     Array.Empty<RouteObstacle>(), Array.Empty<RouteJumpRamp>(), straightS,
                     "PLAYER 2", -2.8f, null, Array.Empty<RouteSpeedPad>());
                 Check(Mathf.Abs(companion.Physics.TopSpeedScale - configuredMultiplier) < 1e-5f, "companion-scale-configured");
+                Check(companion.TrackTuning.TrackId == route.Def.Id
+                      && companion.EffectiveStrategy != null
+                      && companion.EffectiveStrategy.CornerAggression > attack.CornerAggression,
+                    "companion-track-tuning-applied");
                 Check(Mathf.Abs(onlineOpponent.Physics.TopSpeedScale - 1f) < 1e-5f, "online-opponent-scale-1.0");
-                GD.Print($"[FeatureAudit] aiBoost=+{configuredBonus * 100f:0}% range=+5..+10% aiScale={companion.Physics.TopSpeedScale:0.000} onlineScale={onlineOpponent.Physics.TopSpeedScale:0.000} autopilotBase={baseSpeed * 3.6f:0.0}kph autopilotAI={aiSpeed * 3.6f:0.0}kph ratio={speedRatio:0.000}");
+                GD.Print($"[FeatureAudit] aiBoost=+{configuredBonus * 100f:0}% range=+0..+10% aiScale={companion.Physics.TopSpeedScale:0.000} onlineScale={onlineOpponent.Physics.TopSpeedScale:0.000} autopilotBase={baseSpeed * 3.6f:0.0}kph autopilotAI={aiSpeed * 3.6f:0.0}kph ratio={speedRatio:0.000}");
                 GD.Print($"[FeatureAudit] aggression attack corner={attack.CornerAggression:0.00} nitro={attack.NitroAggression:0.00} pace={attack.SpeedScale:0.000} overtakeGap=12m laneStep={trafficProbe.LaneDelta:0.000}");
+                GD.Print($"[FeatureAudit] aiTrackTuning official={tunedTrackIds.Count} workshop=dynamic apexCorner={adaptedAttack.CornerAggression:0.000} redwoodStraight={redwoodTune.StraightLimitScale:0.00} duneStraight={duneTune.StraightLimitScale:0.00} cityLaneRate={cityTune.LaneRateScale:0.00} endlessRubber={endlessTune.RubberBandScale:0.00}");
             }
             finally
             {
@@ -214,7 +266,7 @@ public static class FeatureAudit
         }
 
         if (failures.Count == 0)
-            return "[FeatureAudit] PASS jump=5s-nitro pad=6s-nitro no-stack itemPlan AI=+5..10% slider aggressive tuning verified";
+            return "[FeatureAudit] PASS jump=5s-nitro pad=6s-nitro no-stack itemPlan AI=+0..10% slider aggressive per-track adaptive tuning verified";
         return $"[FeatureAudit] FAIL {string.Join(",", failures)}";
     }
 

@@ -491,25 +491,25 @@ public static class CityTreeKit
     private readonly record struct LodTier(int Level, float CellSize, float Begin, float End, bool CastShadow,
         float BeginMargin, float EndMargin);
 
-    // 同一树种的各档共享同一空间格中心，切换时不会因各档节点中心不同而一侧先消失；
-    // 相邻档位保留交叉渐隐带，并把距离硬切改为逐实例淡入淡出，避免高速行驶时树冠闪烁。
+    // 同一树种的各档共享同一空间格中心，并在同一距离精确交接；
+    // 关闭逐实例抖动淡出，避免多层树冠叠绘和透明抖动造成闪烁。
     private static readonly LodTier[] HeroTiers =
     {
-        new(2, 96f, 0f, 68f, true, 0f, 16f),
-        new(3, 96f, 68f, 190f, false, 16f, 20f),
-        new(4, 96f, 190f, 440f, false, 20f, 0f),
+        new(2, 96f, 0f, 68f, true, 0f, 0f),
+        new(3, 96f, 68f, 190f, false, 0f, 0f),
+        new(4, 96f, 190f, 440f, false, 0f, 0f),
     };
 
     private static readonly LodTier[] StreetTiers =
     {
-        new(3, 96f, 0f, 52f, true, 0f, 12f),
-        new(4, 96f, 52f, 340f, false, 12f, 0f),
+        new(3, 96f, 0f, 52f, true, 0f, 0f),
+        new(4, 96f, 52f, 340f, false, 0f, 0f),
     };
 
     private static readonly LodTier[] FarTiers =
     {
-        new(3, 192f, 0f, 175f, false, 0f, 24f),
-        new(4, 192f, 175f, 420f, false, 24f, 0f),
+        new(3, 192f, 0f, 175f, false, 0f, 0f),
+        new(4, 192f, 175f, 420f, false, 0f, 0f),
     };
 
     private static int BuildTier(
@@ -566,7 +566,7 @@ public static class CityTreeKit
                 VisibilityRangeBeginMargin = tier.BeginMargin,
                 VisibilityRangeEnd = tier.End,
                 VisibilityRangeEndMargin = tier.EndMargin,
-                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                 ExtraCullMargin = 32f,
             };
             if (hasBounds) node.CustomAabb = localBounds.Grow(4f);

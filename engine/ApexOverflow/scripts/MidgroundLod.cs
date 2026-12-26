@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace ApexOverflowNative;
@@ -10,10 +11,25 @@ namespace ApexOverflowNative;
 /// </summary>
 public static class MidgroundLod
 {
-    public static Mesh? BuildReduced(Mesh source, int minTriangles, out int triangles)
+    private readonly record struct ReducedKey(ulong MeshId, int MinTriangles, bool RequireClosed);
+    private static readonly Dictionary<ReducedKey, (Mesh Mesh, int Triangles)> ReducedCache = new();
+
+    public static Mesh? BuildReduced(Mesh source, int minTriangles, out int triangles, bool requireClosed = false)
     {
+        var cacheKey = new ReducedKey(source.GetInstanceId(), minTriangles, requireClosed);
+        if (ReducedCache.TryGetValue(cacheKey, out (Mesh Mesh, int Triangles) cached))
+        {
+            triangles = cached.Triangles;
+            return cached.Mesh;
+        }
         triangles = CountTriangles(source);
         if (minTriangles <= 0 || triangles <= minTriangles || source.GetSurfaceCount() <= 0) return source;
+        if (requireClosed && !RockMeshAudit.Analyze(source).Closed)
+        {
+            GD.PushError($"[MidgroundLod] source rock is not closed: {source.ResourceName}");
+            ReducedCache[cacheKey] = (source, triangles);
+            return source;
+        }
         try
         {
             ImporterMesh importer = ImporterMesh.FromMesh(source);
@@ -46,14 +62,34 @@ public static class MidgroundLod
             ArrayMesh? reduced = BuildExplicitLodMesh(source, importer, chosenLevel, out int builtTriangles);
             if (reduced != null && builtTriangles >= minTriangles)
             {
-                triangles = builtTriangles;
-                return reduced;
+                if (requireClosed)
+                {
+                    RockMeshClosure closure = RockMeshAudit.Analyze(reduced);
+                    if (!closure.Closed)
+                    {
+                        GD.Print($"[MidgroundLod] rejected non-solid LOD {reduced.ResourceName} tris={builtTriangles:N0} " +
+                                 $"boundary={closure.BoundaryEdges} nonManifold={closure.NonManifoldEdges} " +
+                                 $"inconsistent={closure.InconsistentEdges}; keeping closed full mesh {triangles:N0}");
+                        reduced = null;
+                    }
+                    else
+                    {
+                        GD.Print($"[MidgroundLod] solid LOD {reduced.ResourceName} tris={builtTriangles:N0} boundary=0 nonManifold=0");
+                    }
+                }
+                if (reduced != null)
+                {
+                    triangles = builtTriangles;
+                    ReducedCache[cacheKey] = (reduced, builtTriangles);
+                    return reduced;
+                }
             }
         }
         catch (Exception ex)
         {
             GD.PushWarning($"[MidgroundLod] runtime LOD failed for {source.ResourceName}: {ex.Message}");
         }
+        ReducedCache[cacheKey] = (source, triangles);
         return source;
     }
 

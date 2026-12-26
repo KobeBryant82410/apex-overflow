@@ -79,6 +79,7 @@ void fragment() {
     private Label? _dVehicleMeta;
     private Label? _dVehicleTagline;
     private Label? _dSource;
+    private Label? _dGarageCount;
 
     private LobbyDifficultyDots? _dDifficultyDots;
     private LobbyTagsStrip? _dTags;
@@ -404,21 +405,22 @@ void fragment() {
             _dTrackPaints.Add(paint);
         }
 
-        // 右侧：车库（五车完整分区，列表与详情之间保留独立留白）。
+        // 右侧：车库（默认五车；隐藏开关解锁后动态追加第六台旗舰）。
+        VehicleDef[] vehicleDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
         _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 16f);
         LobbyText(_dGarageGlass, "选择载具", new Vector2(16f, 12f), new Vector2(90f, 18f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
-        LobbyText(_dGarageGlass, $"GARAGE  /  {GameData.Vehicles.Length:00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
+        _dGarageCount = LobbyText(_dGarageGlass, $"GARAGE  /  {vehicleDeck.Length:00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
-        for (int i = 0; i < GameData.Vehicles.Length; i++)
+        for (int i = 0; i < vehicleDeck.Length; i++)
         {
             int index = i;
             var button = new Button
             {
                 Name = $"DesignVehicleRow{index + 1}",
-                Position = new Vector2(12f, 38f + i * 44f),
-                Size = new Vector2(336f, 41f),
+                Position = new Vector2(12f, 38f + i * 36f),
+                Size = new Vector2(336f, 34f),
                 Text = "",
                 FocusMode = Control.FocusModeEnum.None,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand,
@@ -428,7 +430,7 @@ void fragment() {
             var paint = new LobbyVehicleRowPaint
             {
                 Position = Vector2.Zero,
-                Size = new Vector2(336f, 41f),
+                Size = new Vector2(336f, 34f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
             button.AddChild(paint);
@@ -820,7 +822,7 @@ void fragment() {
         _turntable.AddChild(_lobbyVehicle);
         _lobbyVehicle.Build(_selectedVehicle);
 
-        _camera.Position = new Vector3(0.80f, 2.42f, 8.25f);
+        _camera.Position = new Vector3(0.73f, 2.30f, 7.55f);
         _camera.Fov = 43.5f;
         _camera.LookAt(new Vector3(0f, 1.06f, 0f), Vector3.Up);
     }
@@ -888,9 +890,11 @@ void fragment() {
         _dStats?.SetVehicle(vd, LobbyPalette.Cyan, LobbyPalette.Cyan);
         _dSpecs?.SetVehicle(vd);
 
-        for (int i = 0; i < _dVehiclePaints.Count && i < GameData.Vehicles.Length; i++)
+        VehicleDef[] vehicleDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
+        if (_dGarageCount != null) _dGarageCount.Text = $"GARAGE  /  {vehicleDeck.Length:00}";
+        for (int i = 0; i < _dVehiclePaints.Count && i < vehicleDeck.Length; i++)
         {
-            VehicleDef def = GameData.Vehicles[i];
+            VehicleDef def = vehicleDeck[i];
             bool selected = def.Id == vd.Id;
             ApplyDesignVehicleButtonStyle(_dVehicleButtons[i], selected);
             _dVehiclePaints[i].SetVehicle(i, def, selected);
@@ -899,6 +903,38 @@ void fragment() {
         UpdateLobbyStageScreen(td);
         ApplyLobbyTheme();
         if (_settingsOpen) RefreshSettingsUi();
+    }
+
+    private void RebuildLobbyUi()
+    {
+        if (_lobbyUi == null) return;
+        foreach (Node child in _lobbyUi.GetChildren())
+        {
+            _lobbyUi.RemoveChild(child);
+            child.QueueFree();
+        }
+        _dVehicleButtons.Clear();
+        _dVehiclePaints.Clear();
+        _dTrackButtons.Clear();
+        _dTrackPaints.Clear();
+        BuildLobbyUi();
+        if (_network != null) BuildNetworkEntryButton();
+        UpdateLobbyUi();
+    }
+
+    private void OnHiddenVehicleUnlockChanged(bool unlocked)
+    {
+        if (PlayerProfile.HiddenVehicleUnlocked != unlocked)
+            PlayerProfile.SetHiddenVehicleUnlocked(unlocked);
+        if (!unlocked && _selectedVehicle.Id == GameData.HiddenVehicle.Id)
+        {
+            _selectedVehicle = GameData.Vehicles[0];
+            _audio?.SetVehicle(_selectedVehicle.Id);
+            RebuildLobbyVehicle();
+        }
+        RebuildLobbyUi();
+        if (_screen == RootScreen.Lobby)
+            _audio?.PlayUiConfirm();
     }
 
     private void ApplyLobbyTheme()

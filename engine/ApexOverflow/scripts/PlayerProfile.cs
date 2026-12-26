@@ -47,8 +47,10 @@ public static class PlayerProfile
     public static int WeatherVariant { get; private set; }
     public static float SteerSensitivity { get; private set; } = 1.0f;
     public static bool MusicEnabled { get; private set; } = true;
+    public static int SelectedMusicTrack { get; private set; }
     public static bool ItemModeEnabled { get; private set; }
-    public const float AiSpeedBoostMin = 0.05f;
+    public static bool HiddenVehicleUnlocked { get; private set; }
+    public const float AiSpeedBoostMin = 0.00f;
     public const float AiSpeedBoostMax = 0.10f;
     public static float AiSpeedBoost { get; private set; } = AiSpeedBoostMax;
     public static int AiCompanionCount { get; private set; } = 1;
@@ -69,7 +71,10 @@ public static class PlayerProfile
         WeatherVariant = Mathf.Clamp(ReadInt(cfg, SettingsSection, "weather_variant", 0), 0, 2);
         SteerSensitivity = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "steer_sensitivity", 1.0f), 0.5f, 1.5f);
         MusicEnabled = ReadBool(cfg, SettingsSection, "music_enabled", true);
+        SelectedMusicTrack = Mathf.Clamp(ReadInt(cfg, SettingsSection, "music_track_index", 0),
+            0, Math.Max(0, GameMusic.Tracks.Length - 1));
         ItemModeEnabled = ReadBool(cfg, SettingsSection, "item_mode_enabled", false);
+        HiddenVehicleUnlocked = ReadBool(cfg, SettingsSection, "hidden_vehicle_unlocked", false);
         AiSpeedBoost = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "ai_speed_boost", AiSpeedBoostMax),
             AiSpeedBoostMin, AiSpeedBoostMax);
         AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
@@ -131,10 +136,24 @@ public static class PlayerProfile
         Save();
     }
 
+    public static void SetSelectedMusicTrack(int index)
+    {
+        EnsureLoaded();
+        SelectedMusicTrack = Mathf.Clamp(index, 0, Math.Max(0, GameMusic.Tracks.Length - 1));
+        Save();
+    }
+
     public static void SetItemModeEnabled(bool enabled)
     {
         EnsureLoaded();
         ItemModeEnabled = enabled;
+        Save();
+    }
+
+    public static void SetHiddenVehicleUnlocked(bool unlocked)
+    {
+        EnsureLoaded();
+        HiddenVehicleUnlocked = unlocked;
         Save();
     }
 
@@ -274,7 +293,9 @@ public static class PlayerProfile
         int previousWeather = WeatherVariant;
         float previousSensitivity = SteerSensitivity;
         bool previousMusic = MusicEnabled;
+        int previousMusicTrack = SelectedMusicTrack;
         bool previousItemMode = ItemModeEnabled;
+        bool previousHiddenUnlocked = HiddenVehicleUnlocked;
         float previousAiSpeedBoost = AiSpeedBoost;
         int previousAiCount = AiCompanionCount;
         var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
@@ -295,14 +316,22 @@ public static class PlayerProfile
             Check(WeatherVariant == 0, "default-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.0f) < 1e-4f, "default-sensitivity");
             Check(MusicEnabled, "default-music");
+            Check(SelectedMusicTrack == GameMusic.LobbyTrackIndex, "default-music-track");
             Check(Mathf.Abs(AiSpeedBoost - 0.10f) < 1e-4f, "default-ai-speed-boost");
+            SetAiSpeedBoost(0.25f);
+            Check(Mathf.Abs(AiSpeedBoost - 0.10f) < 1e-4f, "clamp-ai-speed-boost-max");
+            SetAiSpeedBoost(-0.05f);
+            Check(Mathf.Abs(AiSpeedBoost - 0.00f) < 1e-4f, "clamp-ai-speed-boost-min");
+            Check(!HiddenVehicleUnlocked, "default-hidden-vehicle-locked");
             Check(CompletedTrackCount == 0, "default-records-empty");
 
             SetMasterVolume(0.42f);
             SetWeatherVariant(2);
             SetSteerSensitivity(1.25f);
             SetMusicEnabled(false);
+            SetSelectedMusicTrack(GameMusic.Tracks.Length - 1);
             SetAiSpeedBoost(0.07f);
+            SetHiddenVehicleUnlocked(true);
 
             var lap = new TrackDef { Id = "probe-lap", Mode = "lap", Layout = "harmonics" };
             RunRecordResult r1 = RecordRun(lap, 100.5f, false, 5000, 5.0f, 200f, "apex-gt", "Apex GT");
@@ -363,7 +392,9 @@ public static class PlayerProfile
             Check(WeatherVariant == 2, "reload-weather");
             Check(Mathf.Abs(SteerSensitivity - 1.25f) < 1e-3f, "reload-sensitivity");
             Check(!MusicEnabled, "reload-music");
+            Check(SelectedMusicTrack == GameMusic.Tracks.Length - 1, "reload-music-track");
             Check(Mathf.Abs(AiSpeedBoost - 0.07f) < 1e-3f, "reload-ai-speed-boost");
+            Check(HiddenVehicleUnlocked, "reload-hidden-vehicle-unlocked");
             TrackRecord? lapRec = GetRecord("probe-lap");
             Check(lapRec != null && lapRec.CompletedRuns == 3 && Mathf.Abs(lapRec.BestTimeSeconds - 98.25f) < 1e-3f
                   && lapRec.BestScore == 5200 && Mathf.Abs(lapRec.TopSpeedKph - 220f) < 1e-3f
@@ -394,7 +425,9 @@ public static class PlayerProfile
             WeatherVariant = previousWeather;
             SteerSensitivity = previousSensitivity;
             MusicEnabled = previousMusic;
+            SelectedMusicTrack = previousMusicTrack;
             ItemModeEnabled = previousItemMode;
+            HiddenVehicleUnlocked = previousHiddenUnlocked;
             AiSpeedBoost = previousAiSpeedBoost;
             AiCompanionCount = previousAiCount;
             AiStrategies.Clear();
@@ -418,7 +451,9 @@ public static class PlayerProfile
         WeatherVariant = 0;
         SteerSensitivity = 1.0f;
         MusicEnabled = true;
+        SelectedMusicTrack = 0;
         ItemModeEnabled = false;
+        HiddenVehicleUnlocked = false;
         AiSpeedBoost = AiSpeedBoostMax;
         AiCompanionCount = 1;
         AiStrategies.Clear();
@@ -471,7 +506,9 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "weather_variant", WeatherVariant);
         cfg.SetValue(SettingsSection, "steer_sensitivity", SteerSensitivity);
         cfg.SetValue(SettingsSection, "music_enabled", MusicEnabled);
+        cfg.SetValue(SettingsSection, "music_track_index", SelectedMusicTrack);
         cfg.SetValue(SettingsSection, "item_mode_enabled", ItemModeEnabled);
+        cfg.SetValue(SettingsSection, "hidden_vehicle_unlocked", HiddenVehicleUnlocked);
         cfg.SetValue(SettingsSection, "ai_speed_boost", AiSpeedBoost);
         cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
         foreach (KeyValuePair<string, string> kv in AiStrategies)

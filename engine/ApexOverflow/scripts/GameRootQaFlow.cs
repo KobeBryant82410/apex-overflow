@@ -183,6 +183,29 @@ public sealed partial class GameRoot
             foreach (Rect2 r in rects) if (r.Intersects(start)) hitsStart = true;
             QaCheck(!hitsStart, "track-cards-clear-of-start-button", $"start=({start.Position.X:0},{start.Position.Y:0} {start.Size.X:0}x{start.Size.Y:0})");
         }
+
+        int vehicleCount = QaVehicleCardCount;
+        var vehicleRects = new List<Rect2>();
+        for (int i = 0; i < vehicleCount; i++)
+        {
+            Rect2 r = QaVehicleButton(i).GetGlobalRect();
+            vehicleRects.Add(r);
+            bool inside = r.Position.X >= 1227f && r.End.X <= 1566f && r.Position.Y >= 125f && r.End.Y <= 352f;
+            QaCheck(inside, $"vehicle-row-{i + 1}-inside-garage",
+                $"rect=({r.Position.X:0},{r.Position.Y:0} {r.Size.X:0}x{r.Size.Y:0})");
+        }
+        string vehicleOverlaps = "";
+        for (int i = 0; i < vehicleRects.Count; i++)
+        for (int j = i + 1; j < vehicleRects.Count; j++)
+            if (vehicleRects[i].Intersects(vehicleRects[j])) vehicleOverlaps += $" {i + 1}x{j + 1}";
+        QaCheck(vehicleOverlaps.Length == 0, "vehicle-rows-no-overlap", vehicleOverlaps);
+        if (startBtn != null)
+        {
+            Rect2 start = startBtn.GetGlobalRect();
+            bool hitsStart = false;
+            foreach (Rect2 r in vehicleRects) if (r.Intersects(start)) hitsStart = true;
+            QaCheck(!hitsStart, "vehicle-rows-clear-of-start-button");
+        }
     }
 
     private int QaTrackCardCount => _dTrackButtons.Count > 0 ? _dTrackButtons.Count : _trackCards.Count;
@@ -337,6 +360,24 @@ public sealed partial class GameRoot
         await QaPressKey(Key.O);
         await QaWaitFrames(2);
         QaCheck(_settingsOpen && _settingsScrim.Visible, "settings-open-hotkey-o");
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length,
+            "hidden-vehicle-default-locked", $"cards={QaVehicleCardCount}");
+        OnHiddenVehicleUnlockChanged(true);
+        await QaWaitFrames(2);
+        QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.AllVehicles.Length,
+            "hidden-vehicle-unlock-shows-sixth", $"cards={QaVehicleCardCount}");
+        QaCheckLobbyLayout();
+        SelectVehicle(GameData.Vehicles.Length);
+        await QaWaitFrames(3);
+        QaCheck(_selectedVehicle.Id == GameData.HiddenVehicle.Id && QaVehicleNameText == GameData.HiddenVehicle.Name
+                && _selectedVehicle.PowerHp >= 900f,
+            "hidden-vehicle-selectable-and-900hp", $"{_selectedVehicle.Id}/{_selectedVehicle.PowerHp:0}");
+        QaCapture("01b-hidden-vehicle-unlocked");
+        OnHiddenVehicleUnlockChanged(false);
+        await QaWaitFrames(2);
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length
+                && _selectedVehicle.Id != GameData.HiddenVehicle.Id,
+            "hidden-vehicle-relock-restores-five", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
         QaCheck(Mathf.Abs((float)_volumeSlider.Value - Mathf.Round(PlayerProfile.MasterVolume * 100f)) < 0.5f, "settings-slider-initial-sync",
             $"slider={_volumeSlider.Value} profile={PlayerProfile.MasterVolume:0.00}");
         _volumeSlider.Value = 55;
@@ -348,16 +389,34 @@ public sealed partial class GameRoot
         QaCheck(MathF.Abs(PlayerProfile.SteerSensitivity - 1.2f) < 0.011f && MathF.Abs(_steerSensitivity - 1.2f) < 0.011f
                 && _lblSensitivityValue.Text == "120%", "settings-sensitivity-120",
             $"profile={PlayerProfile.SteerSensitivity:0.00} live={_steerSensitivity:0.00} label={_lblSensitivityValue.Text}");
+        QaCheck(Mathf.Abs((float)_aiSpeedSlider.MinValue - 0f) < 0.01f && Mathf.Abs((float)_aiSpeedSlider.MaxValue - 10f) < 0.01f,
+            "settings-ai-speed-range-0-10", $"min={_aiSpeedSlider.MinValue} max={_aiSpeedSlider.MaxValue}");
+        _aiSpeedSlider.Value = 0;
+        await QaWaitFrames(1);
+        QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0f) < 0.001f && _lblAiSpeedValue.Text == "+0%"
+                && MathF.Abs(RaceOpponent.ConfiguredAiTopSpeedMultiplier - 1f) < 0.001f,
+            "settings-ai-speed-zero", $"profile={PlayerProfile.AiSpeedBoost:0.000} label={_lblAiSpeedValue.Text}");
+        _aiSpeedSlider.Value = 10;
+        await QaWaitFrames(1);
+        QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0.10f) < 0.001f && _lblAiSpeedValue.Text == "+10%"
+                && MathF.Abs(RaceOpponent.ConfiguredAiTopSpeedMultiplier - 1.10f) < 0.001f,
+            "settings-ai-speed-ten", $"profile={PlayerProfile.AiSpeedBoost:0.000} label={_lblAiSpeedValue.Text}");
         int weather0 = _weatherVariant;
         await QaPressKey(Key.Q);
         await QaWaitFrames(1);
         QaCheck(_weatherVariant == (weather0 + 1) % 3 && PlayerProfile.WeatherVariant == _weatherVariant, "settings-weather-hotkey-q",
             $"{weather0}->{_weatherVariant} label={_lblWeatherValue.Text}");
-        int ti0 = _gameMusic.TrackIndex;
+        int ti0 = _gameMusic.SelectedTrackIndex;
         await QaPressKey(Key.N);
         await QaWaitFrames(1);
-        QaCheck(_gameMusic.TrackIndex == (ti0 + 1) % GameMusic.Tracks.Length && _lblMusicInfo.Text.Contains(_gameMusic.CurrentTrack.Title),
-            "music-next-hotkey-n", $"{ti0}->{_gameMusic.TrackIndex} {_gameMusic.CurrentTrack.Title}");
+        int ti1 = _gameMusic.SelectedTrackIndex;
+        QaCheck(ti1 == (ti0 + 1) % GameMusic.Tracks.Length
+                && PlayerProfile.SelectedMusicTrack == ti1
+                && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex
+                && _gameMusic.IsLooping
+                && _lblMusicInfo.Text.Contains(GameMusic.Tracks[ti1].Title),
+            "music-next-selects-race-track-in-lobby",
+            $"selected {ti0}->{ti1} {GameMusic.Tracks[ti1].Title} lobbyTrack={_gameMusic.CurrentTrack.Title}");
         bool m0 = _gameMusic.Enabled;
         await QaPressKey(Key.B);
         await QaWaitFrames(1);
@@ -399,6 +458,7 @@ public sealed partial class GameRoot
         _autoDrive = true;
         _autoNitro = true;
         _timeScale = 8f;
+        int raceMusicSelection = _gameMusic.SelectedTrackIndex;
         await QaPressKey(Key.Enter);
         bool reachedRace = await QaWaitUntil(() => _screen == RootScreen.Racing && _fadePhase == 0, 900);
         QaCheck(reachedRace && _world != null && _physics != null && _raceVehicle != null, "race-start-by-enter",
@@ -412,9 +472,30 @@ public sealed partial class GameRoot
         QaCheck(world.Route.Closed && world.Gates.Count == 8, "race-route-closed-8-gates", $"closed={world.Route.Closed} gates={world.Gates.Count}");
         QaCheck(_hud.Visible && !_lobbyUi.Visible && _lobbyRoot == null, "race-ui-switched");
         QaCheck(_audio.StatusSummary.Contains("race=True"), "audio-race-mode", _audio.StatusSummary);
+        QaCheck(_gameMusic.IsRaceMode && _gameMusic.TrackIndex == raceMusicSelection
+                && _gameMusic.IsPlaying && _gameMusic.IsLooping,
+            "music-race-loads-selected", _gameMusic.StatusSummary);
+        await QaWaitFrames(8);
+        QaCheck(_soloLaunchCounting && _networkOverlay != null && _networkOverlay.Visible,
+            "solo-ai-launch-countdown-visible", $"counting={_soloLaunchCounting}");
+        QaCapture("05-race-workshop-start");
+        bool countdownDone = await QaWaitUntil(() => !_soloLaunchCounting, 900);
+        QaCheck(countdownDone, "solo-ai-launch-countdown-released", $"counting={_soloLaunchCounting}");
         await QaWaitFrames(40);
         QaCheck(_raceTime > 0.05f && phys.Proj.S > 1f, "autopilot-moving", $"t={_raceTime:0.00}s s={phys.Proj.S:0.0}m speed={phys.SpeedKph:0}kph");
-        QaCapture("05-race-workshop-start");
+        bool rowsClean = true;
+        for (int i = 0; i < _hudStandings.RowCount; i++)
+        {
+            string name = _hudStandings.Rows[i].Name;
+            if (name.Contains("领先") || name.Contains("落后")) rowsClean = false;
+        }
+        QaCheck(SoloOpponentCount >= 1 && _hudStandings.Visible && !_hudPosPanel.Visible
+                && _hudStandings.RowCount == SoloOpponentCount + 1
+                && _hudStandings.HighlightedRank >= 1 && _hudStandings.HighlightedRank <= _hudStandings.RowCount
+                && rowsClean,
+            "hud-multi-car-standings-highlight-player",
+            $"rows={_hudStandings.RowCount} highlighted=P{_hudStandings.HighlightedRank} posPanel={_hudPosPanel.Visible}");
+        QaCapture("05b-race-standings");
 
         // ---- 中途 1/2 键换车并换回 ----
         SwitchRaceVehicle(1);
@@ -490,7 +571,7 @@ public sealed partial class GameRoot
         if (_screen != RootScreen.Results) return;
         QaCheck(phys.GuardrailHits == 0 && phys.ObstacleHits == 0 && offroadPct < 1.0f, "autopilot-clean-lap",
             $"guardrailHits={phys.GuardrailHits} obstacleHits={phys.ObstacleHits} offroad={offroadPct:0.00}%");
-        QaCheck(_resultsTitle.Text == "冲线完成", "results-title-finish", _resultsTitle.Text);
+        QaCheck(_resultsTitle.Text.StartsWith("冲线完成", StringComparison.Ordinal), "results-title-finish", _resultsTitle.Text);
         QaCheck(_resultsBody.Text.Contains("创意工坊") && _resultsBody.Text.Contains("雪峰高原") && _resultsBody.Text.Contains("7701"),
             "results-workshop-identity", _resultsBody.Text.Replace('\n', '|'));
         TrackRecord? recAfter = PlayerProfile.GetRecord(racedRecordKey);
@@ -508,7 +589,8 @@ public sealed partial class GameRoot
         QaCheck(retryReached && _world != null && _physics != null, "results-retry-enter", $"screen={_screen} fade={_fadePhase}");
         if (!retryReached || _world == null || _physics == null) return;
         QaCheck(_world.Def.Id == "workshop" && _world.Def.Seed == 7701, "results-retry-replays-preview", $"seed={_world.Def.Seed} t={_raceTime:0.00}s");
-        await QaWaitFrames(8);
+        await QaWaitUntil(() => !_soloLaunchCounting, 900);
+        await QaWaitFrames(12);
         await QaPressKey(Key.Escape);
         await QaWaitFrames(2);
         QaCheck(_paused && _pausePanel.Visible, "second-race-paused");
@@ -537,6 +619,8 @@ public sealed partial class GameRoot
             "lobby-card-new-preview-empty", $"{cardAfterRace.Caption} {cardAfterRace.Best}");
         QaCheck(QaPbSummaryText.Contains("已完成 1/6"), "lobby-completed-count", QaPbSummaryText);
         QaCheck(_audio.StatusSummary.Contains("lobby=True"), "audio-back-to-lobby-mode", _audio.StatusSummary);
+        QaCheck(_gameMusic.IsLobbyMode && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex && _gameMusic.IsLooping,
+            "music-lobby-returns-fixed", _gameMusic.StatusSummary);
         await QaWaitFrames(5);
         QaCapture("09-lobby-after-race");
 
@@ -549,6 +633,7 @@ public sealed partial class GameRoot
         QaCheck(racedAgain && _world != null && _world.Def.Seed == freshSeed, "start-fresh-preview-enter",
             racedAgain && _world != null ? $"seed={_world.Def.Seed}" : "no-race");
         if (!racedAgain || _world == null) return;
+        await QaWaitUntil(() => !_soloLaunchCounting, 900);
         await QaWaitFrames(30);
         await QaPressKey(Key.Escape);
         await QaWaitFrames(2);
@@ -608,6 +693,8 @@ public sealed partial class GameRoot
         QaCheck(PlayerProfile.WeatherVariant == 1 && _weatherVariant == 1 && _lblWeatherValue.Text.StartsWith("多云"), "final-settings-weather-cloudy",
             _lblWeatherValue.Text);
         QaCheck(!_gameMusic.Enabled && !PlayerProfile.MusicEnabled && !_gameMusic.IsPlaying, "final-settings-music-off", _gameMusic.StatusSummary);
+        QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0.10f) < 0.001f && _lblAiSpeedValue.Text == "+10%",
+            "final-settings-ai-speed-ten", $"{PlayerProfile.AiSpeedBoost:0.000} / {_lblAiSpeedValue.Text}");
         await QaWaitFrames(4);
         QaCapture("10-settings-final");
         await QaPressKey(Key.Escape);
@@ -617,17 +704,31 @@ public sealed partial class GameRoot
         QaCheck(QaConfigNumber("settings", "steer_sensitivity", out float cfgSens) && MathF.Abs(cfgSens - 1.2f) < 0.011f, "config-sensitivity-persisted", $"{cfgSens:0.00}");
         QaCheck(QaConfigNumber("settings", "weather_variant", out float cfgWeather) && MathF.Abs(cfgWeather - 1f) < 0.01f, "config-weather-persisted", $"{cfgWeather:0}");
         QaCheck(QaConfigBool("settings", "music_enabled", out bool cfgMusic) && !cfgMusic, "config-music-persisted-off");
+        QaCheck(QaConfigNumber("settings", "music_track_index", out float cfgMusicTrack)
+                && MathF.Abs(cfgMusicTrack - _gameMusic.SelectedTrackIndex) < 0.01f,
+            "config-music-track-persisted", $"{cfgMusicTrack:0}/{_gameMusic.SelectedTrackIndex}");
+        QaCheck(QaConfigNumber("settings", "ai_speed_boost", out float cfgAiBoost) && MathF.Abs(cfgAiBoost - 0.10f) < 0.005f,
+            "config-ai-speed-persisted", $"{cfgAiBoost:0.000}");
     }
 
     private async Task QaRunVerifyProfileAsync()
     {
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby && _lobbyUi.Visible, "verify-boot-lobby");
+        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == GameData.Vehicles.Length,
+            "verify-hidden-vehicle-remains-locked", $"cards={QaVehicleCardCount}");
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f, "verify-loaded-volume", $"{PlayerProfile.MasterVolume:0.00}");
         QaCheck(PlayerProfile.WeatherVariant == 1 && _weatherVariant == 1, "verify-loaded-weather", $"{PlayerProfile.WeatherVariant}/{_weatherVariant}");
         QaCheck(MathF.Abs(PlayerProfile.SteerSensitivity - 1.2f) < 0.011f && MathF.Abs(_steerSensitivity - 1.2f) < 0.011f, "verify-loaded-sensitivity",
             $"{PlayerProfile.SteerSensitivity:0.00}/{_steerSensitivity:0.00}");
+        QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0.10f) < 0.005f
+                && Mathf.Abs((float)_aiSpeedSlider.MinValue - 0f) < 0.01f
+                && Mathf.Abs((float)_aiSpeedSlider.MaxValue - 10f) < 0.01f,
+            "verify-loaded-ai-speed-range", $"{PlayerProfile.AiSpeedBoost:0.000} min={_aiSpeedSlider.MinValue} max={_aiSpeedSlider.MaxValue}");
         QaCheck(!PlayerProfile.MusicEnabled && !_gameMusic.Enabled && !_gameMusic.IsPlaying, "verify-loaded-music-off", _gameMusic.StatusSummary);
+        QaCheck(PlayerProfile.SelectedMusicTrack == _gameMusic.SelectedTrackIndex
+                && _gameMusic.IsLobbyMode && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex && _gameMusic.IsLooping,
+            "verify-loaded-lobby-music-context", _gameMusic.StatusSummary);
         TrackDef workshopProof = new()
         {
             Id = "workshop",
@@ -664,9 +765,16 @@ public sealed partial class GameRoot
         await QaPressKey(Key.B);
         await QaWaitFrames(3);
         QaCheck(_gameMusic.Enabled && PlayerProfile.MusicEnabled && _gameMusic.IsPlaying, "verify-music-enable-plays", _gameMusic.StatusSummary);
+        int verifyMusic0 = _gameMusic.SelectedTrackIndex;
         await QaPressKey(Key.N);
         await QaWaitFrames(2);
-        QaCheck(_gameMusic.IsPlaying && _lblMusicInfo.Text.Contains(_gameMusic.CurrentTrack.Title), "verify-next-track-plays", _gameMusic.StatusSummary);
+        int verifyMusic1 = _gameMusic.SelectedTrackIndex;
+        QaCheck(verifyMusic1 == (verifyMusic0 + 1) % GameMusic.Tracks.Length
+                && PlayerProfile.SelectedMusicTrack == verifyMusic1
+                && _gameMusic.IsLobbyMode && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex
+                && _gameMusic.IsPlaying && _gameMusic.IsLooping
+                && _lblMusicInfo.Text.Contains(GameMusic.Tracks[verifyMusic1].Title),
+            "verify-lobby-select-keeps-fixed-and-persists", _gameMusic.StatusSummary);
         await QaPressKey(Key.B);
         await QaWaitFrames(2);
         QaCheck(!_gameMusic.Enabled && !_gameMusic.IsPlaying && !PlayerProfile.MusicEnabled, "verify-music-disable-pauses", _gameMusic.StatusSummary);

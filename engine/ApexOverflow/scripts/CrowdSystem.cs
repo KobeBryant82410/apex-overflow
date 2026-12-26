@@ -478,8 +478,8 @@ public static class CrowdSystem
         if (node is GeometryInstance3D gi)
         {
             gi.VisibilityRangeEnd = visibilityEnd;
-            gi.VisibilityRangeEndMargin = 18f;
-            gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            gi.VisibilityRangeEndMargin = 0f;
+            gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
             gi.ExtraCullMargin = 8f;
         }
         foreach (Node child in node.GetChildren()) ApplyVisibilityRange(child, visibilityEnd);

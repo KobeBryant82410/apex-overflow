@@ -228,6 +228,20 @@ notices:
     Interior, roll cage, carbon details, lights, brakes, rims and suspension
     geometry are preserved. No decimation is applied: all 199,748 triangles remain.
 
+- `engine/ApexOverflow/assets/models/mclaren_p1.glb` — **McLaren P1** by **hartwelkisaka**
+  - Source: https://sketchfab.com/3d-models/mclaren-p1-e791b5aee5c6497c83994f4e5f1db84b
+  - Objaverse 1.0 mirror path: `glbs/000-037/e791b5aee5c6497c83994f4e5f1db84b.glb`
+    (https://objaverse.allenai.org/)
+  - License: CC-BY-4.0 — https://creativecommons.org/licenses/by/4.0/
+  - Changes: the unmodified source GLB (231,449 triangles, 408 mesh nodes,
+    52 materials, 794 nodes including articulated doors/wing rig) is loaded at
+    runtime and rotated 180° around Y so the nose aligns with the game's
+    forward axis; dimensions are normalized with `bodyScale = { x: 0.908,
+    y: 1.008, z: 1.0 }` and `bodyLiftY = 0.004`; paint, carbon, glass, lamp,
+    tire, forged-wheel, brake and metallic materials are retuned in
+    `VehicleModel.cs` for the 900 HP Volcano Red hidden-car livery. No
+    decimation is applied; all source triangles and embedded maps remain.
+
 `engine/ApexOverflow/scripts/VehicleModel.cs` is the current native adapter for
 these assets; it handles orientation, wheel extraction, physics dimension matching
 and runtime livery materials without altering the original source geometry.

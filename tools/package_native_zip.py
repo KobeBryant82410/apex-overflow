@@ -37,8 +37,15 @@ def add_tree(base: Path, rel_base: str, skip_names: set[str] | None = None) -> N
             add_file(absolute, os.path.join(rel_base, str(rel)))
 
 
-# Root entry points and current documentation.
-for name in ("启动游戏.bat", "README.md", "PACKAGE-INFO.md", "THIRD_PARTY_NOTICES.md"):
+# Root entry points, desktop shortcut and current documentation.
+for name in (
+    "启动游戏.bat",
+    "创建桌面快捷方式.bat",
+    "APEX OVERFLOW.lnk",
+    "README.md",
+    "PACKAGE-INFO.md",
+    "THIRD_PARTY_NOTICES.md",
+):
     add_file(ROOT / name, name)
 
 # Core technical documentation.
@@ -110,15 +117,26 @@ with zipfile.ZipFile(OUT_TMP) as archive:
     names = set(archive.namelist())
     required = {
         PREFIX + "启动游戏.bat",
+        PREFIX + "创建桌面快捷方式.bat",
+        PREFIX + "APEX OVERFLOW.lnk",
+        PREFIX + "tools/create_desktop_shortcut.ps1",
         PREFIX + "release/godot/ApexOverflow.exe",
         PREFIX + "release/godot/ApexOverflow.pck",
         PREFIX + "release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll",
         PREFIX + "release/godot/assets/audio/engines/apex-gt.gab.gz",
         PREFIX + "release/godot/assets/audio/music/simulacra_scott_buckley.mp3",
+        PREFIX + "release/godot/assets/audio/music/zhuru_zhi_ge.mp3",
+        PREFIX + "release/godot/assets/models/mclaren_p1.glb",
         PREFIX + "release/godot/assets/models/city_trees_scan/tree_small_02/tree_small_02_1k.gltf",
         PREFIX + "release/godot/assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+        PREFIX + "engine/ApexOverflow/scripts/AiTrackAdaptation.cs",
         PREFIX + "engine/ApexOverflow/scripts/FeatureAudit.cs",
+        PREFIX + "engine/ApexOverflow/scripts/GameMusic.cs",
+        PREFIX + "engine/ApexOverflow/scripts/HudStandingsBridge.cs",
+        PREFIX + "engine/ApexOverflow/scripts/HudStandingsWidget.cs",
         PREFIX + "engine/ApexOverflow/scripts/MidgroundLod.cs",
+        PREFIX + "engine/ApexOverflow/scripts/RockMeshAudit.cs",
+        PREFIX + "engine/ApexOverflow/scripts/SettingsWheelSelector.cs",
         PREFIX + "engine/ApexOverflow/scripts/CityTreeKit.cs",
         PREFIX + "engine/ApexOverflow/project.godot",
         PREFIX + "docs/TECHNICAL_ARCHITECTURE.md",

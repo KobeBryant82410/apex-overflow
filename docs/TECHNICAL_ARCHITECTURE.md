@@ -8,7 +8,7 @@
 
 ## 1. 项目定位
 
-APEX OVERFLOW 是一款可离线运行并支持局域网联机的 Windows 桌面高模竞速游戏：包含 5 条官方路线、1 个创意工坊随机路线入口、5 台高模跑车、每主题 3 套天气、0–3 名可配置 AI 陪跑、双人同步房间、可持久化个人最佳与设置、三首 CC-BY 4.0 配乐及一首用户本地导入曲目，以及完整街机半模拟驾驶循环。
+APEX OVERFLOW 是一款可离线运行并支持局域网联机的 Windows 桌面高模竞速游戏：包含 5 条官方路线、1 个创意工坊随机路线入口、默认 5 台 + 隐藏 1 台共 6 台高模跑车（隐藏款为 900 HP McLaren P1，标定极速 331 km/h）、每主题 3 套天气、0–3 名可配置 AI 陪跑、双人同步房间、可持久化个人最佳与设置、三首 CC-BY 4.0 配乐及两首用户本地导入曲目，以及完整街机半模拟驾驶循环。
 
 当前运行时完全基于 **Godot 4.8 Mono + C#（.NET 10）+ Vulkan Forward+**，不再加载浏览器、WebView2、Node.js、Electron 或在线资源。历史 Three.js / Rapier 网页版源码已从当前工作树移除，仅保留在 Git 历史与早期 `v1.0.0` Release 中。项目按正式交付要求精简文档：设计调研、专项审计、过程证据与验证截图均已清理，仓库只保留本技术架构文档、根目录说明与第三方许可。
 
@@ -22,7 +22,7 @@ APEX OVERFLOW 是一款可离线运行并支持局域网联机的 Windows 桌面
 | 目标平台 | Windows x64，自包含 .NET 10 运行时随 Godot 导出 |
 | 渲染 | 4K Pure Sky 全景天空、PBR 道路/地形/山体/建筑着色器、SSR/湿膜、分层雨幕、雾与曝光联动 |
 | 物理 | 自研确定性路线空间车辆动力学（非第三方刚体库） |
-| 音频 | C# 原生 44.1 kHz 浮点混音 + 五车独立引擎音色（3 套 APAB v1 采样库 + 2 套合成 profile）+ 四首 MP3 背景音乐 |
+| 音频 | C# 原生 44.1 kHz 浮点混音 + 六车独立引擎音色（3 套 APAB v1 采样库 + 3 套合成 profile）+ 五首 MP3 背景音乐（主页固定首曲、关卡内循环选中曲目） |
 | 数据持久化 | Godot `ConfigFile`，默认 `user://apex_profile.cfg`，可用 `APEX_PROFILE_PATH` 重定向做冷启动 QA |
 | 离线能力 | 全部资源位于 `res://assets` 或导出目录；无联网请求、无遥测 |
 
@@ -293,8 +293,9 @@ v22 导出版自检结果：
 | `c7-grand-sport` | Corvette C7 Grand Sport | 1,070,389 |
 | `neon-rs` | Toyota GR Supra A90 | 1,443,726 |
 | `camaro-ls` | Camaro LS-DC | 627,042 |
+| `mclaren-p1` | McLaren P1 900HP（隐藏车辆；231,449 面；`ModelYawRad = π` 修正车头朝前） | 231,449 |
 
-五车合计 3,699,693 三角面。`ModelYawRad`、归一化与材质配置修复了 C7/Camaro 的朝向和观感；自检 `STEER_MAP cars=5` 验证 A 左转、D 右转。视觉层负责四轮转动/前轮转向、车身侧倾、刹车灯与涂装材质；车体碰撞尺寸与物理参数由 `GameData.VehicleDef` 独立定义。
+默认五车合计 3,699,693 三角面，六车合计 3,931,142 三角面。`ModelYawRad`、归一化与材质配置修复了 C7/Camaro/P1 的朝向和观感；自检 `STEER_MAP cars=6` 验证 A 左转、D 右转；P1 标定极速 `TopSpeed = 92 m/s = 331.2 km/h`，氮气/飞坡/加速路块期间可短时超过标定值。视觉层负责四轮转动/前轮转向、车身侧倾、刹车灯与涂装材质；车体碰撞尺寸与物理参数由 `GameData.VehicleDef` 独立定义。
 
 ### 5.7 天空、天气与道路材质
 
@@ -307,9 +308,9 @@ v22 导出版自检结果：
 
 **引擎声。** 当前生成器为 `engine/ApexOverflow/tools/rebuild_engine_banks.py`，输入为 `tools/audio-sources/` 中 7 段 CC0 Freesound 实录采样，输出 `assets/audio/engines/*.gab.gz` 与 `manifest.json`。构建流程包括稳态 RPM 锚点选取、音高拉平、整周期截取、抗混叠重采样、共同点火相位旋转与首尾交叉淡化。`render_engine_audio_bank.py` 为已标记 superseded 的第一代生成器，仅保留用于溯源。
 
-`EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音。Ferrari/Audi/GR Supra 使用采样 bank，C7 与 Camaro 使用独立调校的 `SynthCore` profile（同时作为 bank 加载失败兜底）。
+`EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音。Ferrari/Audi/GR Supra 使用采样 bank，C7、Camaro 与 McLaren P1 使用独立调校的 `SynthCore` profile（同时作为 bank 加载失败兜底）。
 
-导出版探针（v23 五车）：
+导出版探针（v23 六车，含隐藏 McLaren P1）：
 
 ```text
 [GameAudioProbe] apex-gt(rms=0.057,peak=0.275,freq=1895Hz,hf=0.07)
@@ -320,19 +321,20 @@ v22 导出版自检结果：
                  events(rms=0.068,peak=0.586) maxPairCorr=0.099 finite=yes hardClip=0 worstPeak=0.318 PASS
 ```
 
-**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 四首曲目：
+**背景音乐。** `GameMusic.cs` 加载 `assets/audio/music/` 五首曲目：
 
 1. `Simulacra`
 2. `Race The Sun`
 3. `Terminus`
 4. `皇后大道东`（由用户本地 `皇后大道东.mp4` 仅提取音轨转码为 256 kb/s MP3；未另行声明再分发许可）
+5. `侏儒之歌`（由用户本地 `侏儒之歌.mp3` 导入；用户本地提供）
 
-前三首为 Scott Buckley CC-BY 4.0。设置页可独立开关背景音乐、循环切歌与调整主音量；来源记录在 `assets/audio/music/SOURCES.md` 与 `THIRD_PARTY_NOTICES.md`。
+前三首为 Scott Buckley CC-BY 4.0。主页固定循环第一首纯音乐 `Simulacra`；设置页用滚轮选择目标曲目，不打断主页音乐，发车后加载并循环设置页选定的曲目。`AudioStreamMP3.Loop = true` 在持续游玩时保持同曲循环，不随机跳歌。来源记录在 `assets/audio/music/SOURCES.md` 与 `THIRD_PARTY_NOTICES.md`。
 
 ### 5.9 首页、设置与个人记录
 
-- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏、缩小字号、右侧 5 车列表与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。
-- **设置：** `GameRoot` 设置面板提供主音量、天气预设、转向灵敏度、背景音乐开关与切换曲目、AI 陪跑 0–3 名、按车辆映射陪跑策略、返回大厅、退出游戏；修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
+- **首页：** `LobbyDesign.cs` / `LobbyDesignWidgets.cs` 实现深空墨蓝摄影棚与 3D 实车展台：v23 统一顶部停靠栏、缩小字号、右侧车库列表（默认 5 行，隐藏车辆解锁后 6 行）与详情独立分区、移除发虚的 3D 标题重影；展台增强清漆层、车漆饱和/明度、正面柔光与色彩校正。
+- **设置：** `GameRoot` 设置面板提供主音量、天气预设、转向灵敏度、背景音乐开关与滚轮切歌、AI 陪跑 0–3 名、按车辆映射陪跑策略、AI 极速增幅 0%–10%、道具模式、隐藏车辆解锁、返回大厅、退出游戏；选项型控件采用滚轮/翻页卡片降低误触和生硬感，修改即时应用到 `GameAudio` / `GameMusic` / `WeatherSystem` / `VehiclePhysics` 并持久化。
 - **个人记录：** `PlayerProfile.cs` 写入 `user://apex_profile.cfg`：
   - 官方图按赛道 ID 记录最佳用时、极速、最高分、最远里程、完赛次数与使用车辆；
   - 创意工坊按 `workshop-s{Seed}-t{Theme}-l{Length}` 独立分桶；
@@ -342,10 +344,11 @@ v22 导出版自检结果：
 
 ### 5.9.1 AI 陪跑与联机
 
-- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。设置页 `AiSpeedBoostSlider` 可将 AI 极速增幅在 `5%–10%` 间拖动调整并持久化到 `ai_speed_boost`，`RaceOpponent.AiTopSpeedMultiplierFor` 将其映射为 `1.05–1.10`（联机玩家对手仍为 `1.0`）；所有陪跑 AI 同时以更高的过弯攻击性、氮气释放阈值、追近橡胶带和提前超车窗口增强竞争力，`AiTrafficAdvisor.cs` 负责更快的变线超车、防守与避让决策。
+- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。设置页 `AiSpeedBoostSlider` 可将 AI 极速增幅在 `0%–10%` 间拖动调整（默认 10%，0% 即不增加极速）并持久化到 `ai_speed_boost`，`RaceOpponent.AiTopSpeedMultiplierFor` 将其映射为 `1.00–1.10`（联机玩家对手仍为 `1.0`）；所有陪跑 AI 同时以更高的过弯攻击性、氮气释放阈值、追近橡胶带和提前超车窗口增强竞争力，`AiTrafficAdvisor.cs` 负责更快的变线超车、防守与避让决策。
 - 单机 AI 发车前执行 3 秒倒计时；`_soloLaunchCounting` 期间玩家、AI、物理与比赛计时全部冻结，倒计时结束后统一发车。
 - `NetworkRaceSession.cs` 通过邀请码/ENet 建立双人房间；房主修改地图、天气与房主车辆，客人只修改自己的车辆并实时同步。
 - 双方场景载入完成后才发送/接收同步倒计时；`NetworkRaceOverlay.cs` 显示顶部状态卡与圆盘倒计时（3/2/1/GO），归零前物理、AI 与计时冻结。联机质检由 `WorldNetworkQa` 验证握手、输入/快照、碰撞复制与误差阈值。
+- 多车对局（AI 陪跑或联机）时 HUD 改为实时排名列表：`HudStandingsBridge.cs` 汇总玩家与对手进度/完赛时间，`HudStandingsWidget.cs` 直接显示名次并高亮主人公视角所在行，不再显示“领先/落后”。
 
 ### 5.9.2 云湾九章与渲染闭环
 
@@ -468,11 +471,11 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 | --- | --- | --- |
 | 源码构建 | 0 warning / 0 error | Debug 与 Release `dotnet build --no-restore` |
 | 窗口导出 | 成功，导出版 `ApexOverflow.exe` 可直接运行 | Godot 4.8 Mono Windows Desktop 导出输出 |
-| 自检 | `RESULT PASS failures=0`；五车 GLB、`STEER_MAP cars=5`、`AI_TRAFFIC_PROBE PASS`、`MUSIC_PROBE tracks=4/4` | `--headless -- --selftest` |
+| 自检 | `RESULT PASS failures=0`；六车 GLB、`STEER_MAP cars=6`、`AI_TRAFFIC_PROBE PASS`、`MUSIC_PROBE tracks=5/5`；P1 解锁/锁定往返与车头朝向 | `--headless -- --selftest` |
 | 无尽目标 | Camaro LS-DC 752.7 s 完赛、余油 133.53 L | 双倍油箱与严格完赛断言 |
 | 渲染闭环 | 六条路线 36 点近/中/远抽样通过；`oneSidedRock=0`、`unmanagedRange=0`、`windowViolations=0` | `SCENE_CLOSURE ... PASS` |
 | 联机双进程 | 主机与客户端 `NetworkQa RESULT PASS`；同步倒计时 `3.00s`；日志 `ERROR=0` | 本机回环双进程 `--network-qa` |
-| 首页验收 | 五车逐辆截图；无重叠、无 3D 重影，展台车漆增艳 | `docs/screenshots/v23/lobby-*.png` |
+| 首页验收 | 默认五车 + 解锁第六车截图；无重叠、无 3D 重影，展台车漆增艳；多车排名 HUD 高亮玩家 | `docs/screenshots/v23/lobby-*.png`、`screenshots/mclaren-p1-*.png` |
 
 ## 9. 已知边界与维护注意事项
 
@@ -480,6 +483,6 @@ GameData (TrackDef / VehicleDef / ThemeStyle)
 2. 云湾都会沿街立面仍有模块化组合重复；当前重点是高模资产、树列密度、建筑体量变化、净空和性能，不等同于 AAA 手工建模上限。
 3. 城市路肩/人行道存在带高差的几何衔接；多机位与四项净空审计未见压入主行车道或闪烁，但不宣称数学意义上的绝对零共面。
 4. 部分第三方 glTF 触发 Godot 的 UV 通道差异警告（回退到 base-color UV），自检输出中为已知非阻塞提示；2026-12-20 导出版自检 `errors=0`。
-5. 音频已通过波形、峰值、频谱、相关性、循环接缝、五车运行时探针检查，但客观指标不能替代玩家在具体耳机/音响上的主观听感确认；《皇后大道东》为用户本地提供音轨。
+5. 音频已通过波形、峰值、频谱、相关性、循环接缝、六车运行时探针检查，但客观指标不能替代玩家在具体耳机/音响上的主观听感确认；《皇后大道东》《侏儒之歌》为用户本地提供音轨。
 6. 仓库已按正式交付要求精简文档，过程审计、证据、调研与截图均已清理；当前可执行路径与架构基线以本文、根目录 `README.md`、`PACKAGE-INFO.md` 与 `engine/ApexOverflow/README.md` 为准。
 

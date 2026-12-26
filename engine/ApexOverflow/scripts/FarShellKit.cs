@@ -79,17 +79,18 @@ public static class FarShellKit
 
     private static readonly FarTier[] TreeTiers =
     {
-        new(3, 420f, 0f, 900f, 0f, 120f),
-        new(4, 900f, 820f, 1900f, 140f, 180f),
+        new(3, 900f, 0f, 900f, 0f, 0f),
+        new(4, 900f, 900f, 1900f, 0f, 0f),
     };
 
     private static readonly FarTier[] RockTiers =
     {
-        new(3, 520f, 0f, 1100f, 0f, 140f),
-        new(4, 1000f, 1020f, 2300f, 160f, 200f),
+        new(3, 1000f, 0f, 1100f, 0f, 0f),
+        new(4, 1000f, 1100f, 2300f, 0f, 0f),
     };
 
     private static readonly Dictionary<FarAssetId, FarAsset?> AssetCache = new();
+    private static int _openRockLodsRejected;
     private const string NatureRoot = "res://assets/nature/";
 
     public static FarShellStats Build(
@@ -592,6 +593,7 @@ public static class FarShellKit
                     {
                         Mesh? mesh = part.Lods[tier.Level] ?? part.Lods[4] ?? part.Lods[0];
                         if (mesh == null) continue;
+                        Mesh boundsMesh = part.Lods[0] ?? mesh;
                         int partTriangles = part.LodTriangles[tier.Level] > 0
                             ? part.LodTriangles[tier.Level]
                             : CountMeshTriangles(mesh);
@@ -610,7 +612,8 @@ public static class FarShellKit
                             Placement placement = list[i];
                             Transform3D world = BuildFitTransform(variant, placement) * part.Local;
                             mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
-                            Aabb instanceBounds = world * mesh.GetAabb();
+                            // 同一空间格的两档 LOD 必须共用源网格包围盒，切换距离才会在同一帧精确交接。
+                            Aabb instanceBounds = world * boundsMesh.GetAabb();
                             localBounds = hasBounds ? localBounds.Merge(instanceBounds) : instanceBounds;
                             hasBounds = true;
                         }
@@ -624,7 +627,7 @@ public static class FarShellKit
                             VisibilityRangeBeginMargin = tier.BeginMargin,
                             VisibilityRangeEnd = tier.End,
                             VisibilityRangeEndMargin = tier.EndMargin,
-                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                             ExtraCullMargin = 80f,
                         };
                         if (hasBounds)
@@ -678,10 +681,10 @@ public static class FarShellKit
             NatureRoot + "plants/quiver_tree_02/quiver_tree_02_2k.gltf",
             FarShellKind.Tree);
         LoadAsset(FarAssetId.CliffMesa,
-            NatureRoot + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_2k.gltf",
+            NatureRoot + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
             FarShellKind.Rock);
         LoadAsset(FarAssetId.RockFace,
-            NatureRoot + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_2k.gltf",
+            NatureRoot + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
             FarShellKind.Rock);
         LoadAsset(FarAssetId.ScatterRocks,
             NatureRoot + "rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf",
@@ -714,7 +717,7 @@ public static class FarShellKit
         }
         GD.Print($"[FarShellKit] high-poly assets={AssetCache.Count} variants={variants} parts={parts} " +
                  $"fullTris={fullTriangles:N0} geometricLodTris={lodTriangles:N0} minLodTris={(minLod == int.MaxValue ? 0 : minLod):N0} " +
-                 $"impostors=0 load={sw.ElapsedMilliseconds}ms");
+                 $"openRockLodsRejected={_openRockLodsRejected} impostors=0 load={sw.ElapsedMilliseconds}ms");
     }
 
     private static void LoadAsset(FarAssetId id, string resPath, FarShellKind kind)
@@ -790,7 +793,7 @@ public static class FarShellKit
             };
             part.Lods[0] = source;
             part.LodTriangles[0] = fullTris;
-            BuildGeometricLods(source, part);
+            BuildGeometricLods(source, part, kind == FarShellKind.Rock);
             if (part.LodTriangles[2] <= 0)
                 throw new InvalidOperationException($"{mi.Name}: no high-poly geometry tier available");
             output.Add(part);
@@ -817,7 +820,7 @@ public static class FarShellKit
         material.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
         if (kind == FarShellKind.Rock)
         {
-            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Back;
             material.Roughness = Mathf.Max(0.86f, material.Roughness);
             material.Metallic = 0f;
             return material;
@@ -851,22 +854,28 @@ public static class FarShellKit
         return material;
     }
 
-    private static void BuildGeometricLods(Mesh source, FarPart part)
+    private static void BuildGeometricLods(Mesh source, FarPart part, bool requireClosed)
     {
         int fullTriangles = part.LodTriangles[0];
         Mesh fallback = source;
         int fallbackTriangles = fullTriangles;
         if (fullTriangles < 10_000) return;
         ImporterMesh? importer = null;
-        try
+        bool sourceClosed = !requireClosed || RockMeshAudit.Analyze(source).Closed;
+        if (!sourceClosed)
+            GD.PushError($"[FarShellKit] rock source mesh is not closed: {source.ResourceName}");
+        if (sourceClosed)
         {
-            importer = ImporterMesh.FromMesh(source);
-            importer.GenerateLods(24f, 60f, new Godot.Collections.Array());
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[FarShellKit] geometric LOD generation fallback for {source.ResourceName}: {ex.Message}");
-            importer = null;
+            try
+            {
+                importer = ImporterMesh.FromMesh(source);
+                importer.GenerateLods(24f, 60f, new Godot.Collections.Array());
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"[FarShellKit] geometric LOD generation fallback for {source.ResourceName}: {ex.Message}");
+                importer = null;
+            }
         }
 
         for (int level = 2; level <= 4; level++)
@@ -887,11 +896,31 @@ public static class FarShellKit
             }
             if (candidate != null && candidateTriangles >= 10_000)
             {
-                fallback = candidate;
-                fallbackTriangles = candidateTriangles;
+                if (requireClosed)
+                {
+                    RockMeshClosure closure = RockMeshAudit.Analyze(candidate);
+                    if (!closure.Closed)
+                    {
+                        _openRockLodsRejected++;
+                        GD.Print($"[FarShellKit] rejected non-solid rock LOD {candidate.ResourceName} tris={candidateTriangles:N0} " +
+                                 $"boundary={closure.BoundaryEdges} nonManifold={closure.NonManifoldEdges} " +
+                                 $"inconsistent={closure.InconsistentEdges}; keeping closed fallback {fallbackTriangles:N0}");
+                        candidate = null;
+                    }
+                }
+                if (candidate != null)
+                {
+                    fallback = candidate;
+                    fallbackTriangles = candidateTriangles;
+                }
             }
             part.Lods[level] = fallback;
             part.LodTriangles[level] = fallbackTriangles;
+        }
+        if (requireClosed)
+        {
+            GD.Print($"[FarShellKit] solid rock {System.IO.Path.GetFileName(source.ResourceName)} " +
+                     $"full={fullTriangles:N0} L2={part.LodTriangles[2]:N0} L3={part.LodTriangles[3]:N0} L4={part.LodTriangles[4]:N0}");
         }
     }
 
@@ -1033,6 +1062,7 @@ public static class FarShellKit
         EnsureAssets();
         int variants = 0;
         int belowThreshold = 0;
+        int openRockLods = 0;
         long fullTriangles = 0;
         foreach (FarAsset? asset in AssetCache.Values)
         {
@@ -1043,11 +1073,22 @@ public static class FarShellKit
                 fullTriangles += variant.FullTriangles;
                 if (variant.FullTriangles < 10_000) belowThreshold++;
                 foreach (FarPart part in variant.Parts)
+                {
                     if (part.LodTriangles[4] < 10_000) belowThreshold++;
+                    if (asset.Kind == FarShellKind.Rock)
+                    {
+                        for (int level = 2; level <= 4; level++)
+                        {
+                            if (part.Lods[level] is Mesh lod && !RockMeshAudit.Analyze(lod).Closed)
+                                openRockLods++;
+                        }
+                    }
+                }
             }
         }
         return $"FAR_SHELL_PROBE assets={AssetCache.Count} variants={variants} fullTris={fullTriangles:N0} " +
                $"proceduralGeometry=0 impostors=0 below10k={belowThreshold} " +
-               $"{(belowThreshold == 0 ? "PASS" : "FAIL")}";
+               $"openRockLods={openRockLods} rejectedRockLods={_openRockLodsRejected} " +
+               $"{(belowThreshold == 0 && openRockLods == 0 ? "PASS" : "FAIL")}";
     }
 }

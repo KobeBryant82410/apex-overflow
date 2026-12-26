@@ -15,6 +15,8 @@ public static class NativeSelfTest
     {
         if (OS.GetEnvironment("APEX_JUMP_AUDIT") == "1")
             return JumpRampAudit.Run(host);
+        if (OS.GetEnvironment("APEX_SELFTEST_SCENE_ONLY") == "1")
+            return RunSceneClosureOnly(host);
         int failures = 0;
         GD.Print("[ApexSelfTest] ===== profile persistence =====");
         {
@@ -45,7 +47,7 @@ public static class NativeSelfTest
             TrackDef endless = GameData.Track("endless-horizon");
             var probeRoute = new TrackRoute(endless);
             bool fuelOk = true;
-            foreach (VehicleDef vehicle in GameData.Vehicles)
+            foreach (VehicleDef vehicle in GameData.AllVehicles)
             {
                 var car = new VehiclePhysics(vehicle, probeRoute, RaceRules.FuelTankScale(endless));
                 fuelOk &= Mathf.Abs(car.TankCapacity - vehicle.TankLiters * 2f) < 1e-4f
@@ -53,7 +55,7 @@ public static class NativeSelfTest
                           && Mathf.Abs(car.FuelRatio - 1f) < 1e-4f;
             }
             if (!fuelOk) failures++;
-            GD.Print($"[ApexSelfTest] ENDLESS_FUEL multiplier={RaceRules.EndlessFuelMultiplier:0.00} cars={GameData.Vehicles.Length} {(fuelOk ? "PASS" : "FAIL")}");
+            GD.Print($"[ApexSelfTest] ENDLESS_FUEL multiplier={RaceRules.EndlessFuelMultiplier:0.00} cars={GameData.AllVehicles.Length} {(fuelOk ? "PASS" : "FAIL")}");
         }
         GD.Print("[ApexSelfTest] ===== feature audit: jump / speed pad / AI top speed =====");
         {
@@ -119,8 +121,10 @@ public static class NativeSelfTest
         }
 
         GD.Print("[ApexSelfTest] ===== scene closure / full-map render loop =====");
+        string? sceneFilter = OS.GetEnvironment("APEX_SELFTEST_TRACK");
         foreach (var def in GameData.Tracks)
         {
+            if (!string.IsNullOrEmpty(sceneFilter) && def.Id != sceneFilter) continue;
             var world = new RaceWorld(def);
             host.AddChild(world);
             SceneClosureReport report = world.LatestSceneClosure ?? world.RunSceneClosureAudit();
@@ -138,7 +142,7 @@ public static class NativeSelfTest
         GD.Print("[ApexSelfTest] ===== vehicles / GLB =====");
         var holder = new Node3D { Name = "SelfTestVehicles" };
         host.AddChild(holder);
-        foreach (var def in GameData.Vehicles)
+        foreach (var def in GameData.AllVehicles)
         {
             var visual = new VehicleVisual();
             holder.AddChild(visual);
@@ -181,6 +185,15 @@ public static class NativeSelfTest
             GD.Print($"[ApexSelfTest] {farProbe}");
         }
 
+        GD.Print("[ApexSelfTest] ===== solid rock mesh topology =====");
+        {
+            string rockProbe = RockMeshAudit.RunProbe();
+            bool rockOk = rockProbe.Contains("PASS", StringComparison.Ordinal)
+                          && !rockProbe.Contains("FAIL", StringComparison.Ordinal);
+            if (!rockOk) failures++;
+            GD.Print($"[ApexSelfTest] {rockProbe}");
+        }
+
         GD.Print("[ApexSelfTest] ===== high-poly tunnels =====");
         foreach (var def in GameData.Tracks)
         {
@@ -213,7 +226,7 @@ public static class NativeSelfTest
             var probeRoute = new TrackRoute(GameData.Tracks[0]);
             bool steerOk = true;
             var steeringSummary = new List<string>();
-            foreach (VehicleDef vehicleDef in GameData.Vehicles)
+            foreach (VehicleDef vehicleDef in GameData.AllVehicles)
             {
                 float baseYaw = new VehiclePhysics(vehicleDef, probeRoute).Yaw;
                 VehiclePhysics Probe(bool leftPressed, bool rightPressed)
@@ -489,7 +502,7 @@ public static class NativeSelfTest
         foreach (var track in GameData.Tracks)
         {
             var route = new TrackRoute(track);
-            foreach (var vehicle in new[] { GameData.Vehicles[0], GameData.Vehicles[2], GameData.Vehicles[3], GameData.Vehicles[4] })
+            foreach (var vehicle in new[] { GameData.Vehicles[0], GameData.Vehicles[2], GameData.Vehicles[3], GameData.Vehicles[4], GameData.HiddenVehicle })
             {
                 if (track.IsEndless && vehicle.Id != "camaro-ls") continue;
                 if (!track.IsEndless && vehicle.Id != "apex-gt" && track.Theme != TrackTheme.Dune) continue;
@@ -622,6 +635,32 @@ public static class NativeSelfTest
         GD.Print($"[ApexSelfTest] RESULT {(failures == 0 ? "PASS" : "FAIL")} failures={failures}");
         holder.Free();
         VehicleVisual.ClearGlbCache();
+        return failures;
+    }
+
+    /// <summary>只跑场景闭环审计（配合 APEX_SELFTEST_TRACK 做单图快速回归）。</summary>
+    private static int RunSceneClosureOnly(Node host)
+    {
+        int failures = 0;
+        GD.Print("[ApexSelfTest] ===== scene closure / full-map render loop (only) =====");
+        string? sceneFilter = OS.GetEnvironment("APEX_SELFTEST_TRACK");
+        foreach (var def in GameData.Tracks)
+        {
+            if (!string.IsNullOrEmpty(sceneFilter) && def.Id != sceneFilter) continue;
+            var world = new RaceWorld(def);
+            host.AddChild(world);
+            SceneClosureReport report = world.LatestSceneClosure ?? world.RunSceneClosureAudit();
+            bool closureOk = report.Closed
+                             && report.Samples == 36
+                             && report.GeometryNodes > 0
+                             && report.UnmanagedRangeGeometry == 0
+                             && report.StreamingWindowViolations == 0;
+            if (!closureOk) failures++;
+            GD.Print($"[ApexSelfTest] SCENE_CLOSURE track={def.Id} closed={report.Closed} {report.Summary} " +
+                     $"{(closureOk ? "PASS" : "FAIL")}");
+            world.Free();
+        }
+        GD.Print($"[ApexSelfTest] RESULT {(failures == 0 ? "PASS" : "FAIL")} failures={failures}");
         return failures;
     }
 

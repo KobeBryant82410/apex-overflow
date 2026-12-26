@@ -39,6 +39,19 @@ public sealed class AiStrategy
         PrefersInsideLine = prefersInsideLine;
         SavesFuel = savesFuel;
     }
+
+    public AiStrategy AdaptTo(AiTrackTuning tuning)
+    {
+        return new AiStrategy(
+            Id, Name, Description,
+            Mathf.Clamp(SpeedScale + tuning.SpeedScaleDelta, 0.88f, 1f),
+            Mathf.Clamp(CornerAggression * tuning.CornerAggressionScale, 1.18f, 1.72f),
+            Mathf.Clamp(NitroAggression + tuning.NitroAggressionDelta, 0.35f, 1f),
+            Mathf.Clamp(LaneWeave * tuning.LaneWeaveScale, 0.06f, 1.85f),
+            Mathf.Clamp(DriftChance * tuning.DriftScale, 0f, 1f),
+            Mathf.Clamp(RubberBandStrength * tuning.RubberBandScale, 0.025f, 0.15f),
+            PrefersInsideLine, SavesFuel);
+    }
 }
 
 public static class AiStrategies
