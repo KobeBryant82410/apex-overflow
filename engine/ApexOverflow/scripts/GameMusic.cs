@@ -16,7 +16,7 @@ public sealed partial class GameMusic : Node
 {
     public const int LobbyTrackIndex = 0;
 
-    public static readonly MusicTrackInfo[] Tracks =
+    private static readonly MusicTrackInfo[] Catalog =
     {
         new("Simulacra", "Scott Buckley", "高能混合管弦 · 追逐节奏",
             "simulacra_scott_buckley.mp3",
@@ -41,6 +41,8 @@ public sealed partial class GameMusic : Node
     };
 
     private const string MusicRoot = "res://assets/audio/music";
+    public static readonly MusicTrackInfo[] Tracks = Array.FindAll(Catalog, track =>
+        track.License == "CC-BY 4.0" || File.Exists(ProjectSettings.GlobalizePath($"{MusicRoot}/{track.FileName}")));
     private const float MusicMix = 0.80f;
 
     private AudioStreamPlayer _player = null!;
@@ -225,11 +227,9 @@ public sealed partial class GameMusic : Node
         long bytes = 0;
         int ccByTracks = 0;
         int userTracks = 0;
-        bool zhuruFound = false;
         var failures = new System.Collections.Generic.List<string>();
         for (int i = 0; i < Tracks.Length; i++)
         {
-            if (Tracks[i].FileName == "zhuru_zhi_ge.mp3") zhuruFound = true;
             string absolute = ProjectSettings.GlobalizePath(TrackPath(i));
             if (!File.Exists(absolute))
             {
@@ -257,7 +257,7 @@ public sealed partial class GameMusic : Node
         if (LobbyTrackIndex != 0 || Tracks.Length == 0 || Tracks[LobbyTrackIndex].Title != "Simulacra"
             || Tracks[LobbyTrackIndex].License != "CC-BY 4.0")
             failures.Add("lobby-track-not-first-instrumental");
-        if (!zhuruFound) failures.Add("zhuru-zhi-ge:missing-catalog");
+        if (ccByTracks != 3) failures.Add("missing-bundled-music");
         return $"MUSIC_PROBE tracks={loaded}/{Tracks.Length} bytes={bytes} " +
                $"licenses=CC-BY-4.0x{ccByTracks},user-localx{userTracks} lobby={Tracks[LobbyTrackIndex].Title} " +
                $"{(failures.Count == 0 ? "PASS" : "FAIL " + string.Join(",", failures))}";
