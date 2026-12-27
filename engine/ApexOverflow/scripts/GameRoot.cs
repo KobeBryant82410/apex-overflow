@@ -135,14 +135,10 @@ public sealed partial class GameRoot : Node3D
     private SettingsWheelSelector _musicWheel = null!;
     private SettingsWheelSelector _weatherWheel = null!;
     private SettingsWheelSelector _aiCountWheel = null!;
-    private SettingsWheelSelector _aiVehicleWheel = null!;
-    private SettingsWheelSelector _aiStrategyWheel = null!;
-    private Button _btnAiCount = null!;
-    private Button _btnAiMappingVehicle = null!;
-    private Button _btnAiStrategy = null!;
+    private readonly SettingsWheelSelector[] _aiVehicleWheels = new SettingsWheelSelector[PlayerProfile.AiSlotCount];
+    private readonly SettingsWheelSelector[] _aiStrategyWheels = new SettingsWheelSelector[PlayerProfile.AiSlotCount];
+    private readonly Label[] _aiDriverLabels = new Label[PlayerProfile.AiSlotCount];
     private Label _lblAiCountValue = null!;
-    private Label _lblAiStrategyValue = null!;
-    private int _settingsAiVehicleIndex;
     private Label _lblPbHome = null!;
     private Label _lblPbSummary = null!;
     private Button _btnSettingsReturnLobby = null!;
@@ -989,40 +985,7 @@ public sealed partial class GameRoot : Node3D
             "04", "AI 陪跑阵容", "");
         _lblAiCountValue = MakeSettingsLabel(aiCard, "", 10, SettingsPalette.CyanBright,
             new Vector2(268f, 14f), new Vector2(242f, 18f), true, HorizontalAlignment.Right);
-        MakeSettingsLabel(aiCard, "陪跑数量  /  GRID SIZE", 10, new Color("#9DB5D1"),
-            new Vector2(18f, 38f), new Vector2(300f, 14f), true);
-        _aiCountWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 55f), new Vector2(492f, 68f), "");
-        _aiCountWheel.SelectionChanged += index =>
-        {
-            PlayerProfile.SetAiCompanionCount(Mathf.Clamp(index, 0, 3));
-            _audio?.PlayUiClick();
-            RefreshSettingsUi();
-        };
-        aiCard.AddChild(SettingsRule(new Vector2(18f, 129f), new Vector2(492f, 1f)));
-        MakeSettingsLabel(aiCard, "车辆与策略映射  /  STRATEGY MATRIX", 10, new Color("#9DB5D1"),
-            new Vector2(18f, 137f), new Vector2(360f, 14f), true);
-        _aiVehicleWheel = MakeSettingsWheel(aiCard, new Vector2(18f, 154f), new Vector2(240f, 78f), "分配车辆 / VEHICLE");
-        _aiVehicleWheel.SelectionChanged += index =>
-        {
-            VehicleDef[] deck = HomeGarageDeck();
-            _settingsAiVehicleIndex = Mathf.Clamp(index, 0, Mathf.Max(0, deck.Length - 1));
-            _audio?.PlayUiClick();
-            RefreshSettingsUi();
-        };
-        _aiStrategyWheel = MakeSettingsWheel(aiCard, new Vector2(270f, 154f), new Vector2(240f, 78f), "驾驶策略 / STRATEGY");
-        _aiStrategyWheel.SelectionChanged += index =>
-        {
-            VehicleDef[] deck = HomeGarageDeck();
-            if (deck.Length == 0) return;
-            int vehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, deck.Length - 1);
-            VehicleDef vehicle = deck[vehicleIndex];
-            int strategyIndex = ((index % AiStrategyIds.Length) + AiStrategyIds.Length) % AiStrategyIds.Length;
-            PlayerProfile.SetAiStrategy(vehicle.Id, AiStrategyIds[strategyIndex]);
-            _audio?.PlayUiClick();
-            RefreshSettingsUi();
-        };
-        _lblAiStrategyValue = MakeSettingsLabel(aiCard, "", 10, new Color("#90A9C6"),
-            new Vector2(18f, 234f), new Vector2(492f, 30f), false, HorizontalAlignment.Left, true);
+        BuildAiWheels(aiCard);
         aiCard.AddChild(SettingsRule(new Vector2(18f, 268f), new Vector2(492f, 1f)));
         MakeSettingsLabel(aiCard, "AI 极速增幅  /  AI SPEED BOOST", 11, new Color("#C8D9ED"),
             new Vector2(18f, 276f), new Vector2(350f, 16f), true);
@@ -2693,8 +2656,6 @@ public sealed partial class GameRoot : Node3D
         if (_settingsOpen || _galleryOpen || _fadePhase != 0) return;
         _settingsOpen = true;
         _settingsFromPause = fromPause && _screen == RootScreen.Racing && !NetworkRacing;
-        VehicleDef[] aiDeck = HomeGarageDeck();
-        _settingsAiVehicleIndex = Math.Max(0, Array.IndexOf(aiDeck, _selectedVehicle));
         if (_settingsFromPause)
         {
             _paused = true;

@@ -145,13 +145,24 @@ public static class AiCompanionRoster
     public static IReadOnlyList<AiCompanionEntrant> Build(int count, string? playerVehicleId,
         int weatherVariant = 0, int seed = 0)
     {
-        count = Mathf.Clamp(count, 0, 3);
+        return BuildRoster(Mathf.Clamp(count, 0, PlayerProfile.AiSlotCount), playerVehicleId, weatherVariant, seed, true);
+    }
+
+    private static IReadOnlyList<AiCompanionEntrant> BuildRoster(int count, string? playerVehicleId,
+        int weatherVariant, int seed, bool useChoices)
+    {
         if (count == 0) return Array.Empty<AiCompanionEntrant>();
 
         string playerId = GameData.Vehicle(playerVehicleId ?? "").Id;
         VehicleDef[] garageDeck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
-        var candidates = garageDeck.Where(vehicle => vehicle.Id != playerId).ToList();
-        if (candidates.Count == 0) candidates.AddRange(garageDeck);
+        var choices = new (string Vehicle, string Strategy)[count];
+        var reserved = new HashSet<string> { playerId };
+        for (int slot = 0; slot < count; slot++)
+        {
+            choices[slot] = useChoices ? PlayerProfile.AiSlot(slot) : ("", "");
+            reserved.Add(choices[slot].Vehicle);
+        }
+        var candidates = garageDeck.Where(vehicle => !reserved.Contains(vehicle.Id)).ToList();
 
         var rng = new Random(unchecked(seed * 397 ^ weatherVariant * 7919 ^ 0x41A1));
         for (int i = candidates.Count - 1; i > 0; i--)
@@ -160,11 +171,13 @@ public static class AiCompanionRoster
             (candidates[i], candidates[swap]) = (candidates[swap], candidates[i]);
         }
 
+        int nextRandom = 0;
         var entrants = new List<AiCompanionEntrant>(count);
         for (int slot = 0; slot < count; slot++)
         {
-            VehicleDef vehicle = candidates[slot % candidates.Count];
-            string configured = PlayerProfile.AiStrategyFor(vehicle.Id);
+            var choice = choices[slot];
+            VehicleDef vehicle = choice.Vehicle.Length > 0 ? GameData.Vehicle(choice.Vehicle) : candidates[nextRandom++];
+            string configured = AiStrategies.IsKnown(choice.Strategy) ? choice.Strategy : PlayerProfile.AiStrategyFor(vehicle.Id);
             string strategyId = AiStrategies.IsKnown(configured)
                 ? AiStrategies.Normalize(configured)
                 : AiStrategies.DefaultForVehicle(vehicle.Id, slot);
@@ -198,7 +211,7 @@ public static class AiCompanionRoster
             Check(closed.Count == 0, "closed-not-empty");
             for (int count = 1; count <= 3; count++)
             {
-                var roster = Build(count, playerId, seed: 100 + count);
+                var roster = BuildRoster(count, playerId, 0, 100 + count, false);
                 Check(roster.Count == count, $"count-{count}");
                 Check(roster.Select(entry => entry.Vehicle.Id).Distinct().Count() == count, $"vehicles-{count}");
                 Check(roster.All(entry => entry.Vehicle.Id != playerId), $"player-excluded-{count}");

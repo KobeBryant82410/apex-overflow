@@ -46,6 +46,7 @@ public sealed partial class GameRoot
         try
         {
             if (flow == "full") await QaRunFullAsync();
+            else if (flow == "ai-grid") await QaAiGridAsync();
             else if (flow == "gallery") await QaRunGalleryAsync();
             else if (flow == "gallery-race")
             {
@@ -318,6 +319,52 @@ public sealed partial class GameRoot
 
         await QaRunGalleryAsync();
         await QaContinueFullAsync();
+    }
+
+    private async Task QaAiGridAsync()
+    {
+        if (string.IsNullOrEmpty(OS.GetEnvironment("APEX_PROFILE_PATH")))
+            throw new InvalidOperationException("AI grid QA needs a separate profile");
+        await QaWaitFrames(3);
+        await QaPressKey(Key.O);
+        void Scroll(SettingsWheelSelector wheel, int target)
+        {
+            using var input = new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = true };
+            for (int step = 0; wheel.SelectedIndex != target && step <= GameData.AllVehicles.Length; step++)
+                wheel._GuiInput(input);
+            QaCheck(wheel.SelectedIndex == target, $"wheel-{wheel.Name}-{target}");
+        }
+        Scroll(_aiCountWheel, 3);
+        string[] cars = { "mclaren-720s", "mclaren-720s", "porsche-911-gt3" };
+        string[] styles = { AiStrategies.Attack, AiStrategies.Defend, AiStrategies.Pace };
+        for (int slot = 0; slot < 3; slot++)
+        {
+            Scroll(_aiVehicleWheels[slot], 1 + Array.FindIndex(AiVehicleDeck, vehicle => vehicle.Id == cars[slot]));
+            Scroll(_aiStrategyWheels[slot], 1 + Array.IndexOf(AiStrategies.Ids, styles[slot]));
+        }
+        Scroll(_aiCountWheel, 0);
+        QaCheck(AiCompanionRoster.Build(PlayerProfile.AiCompanionCount, _selectedVehicle.Id).Count == 0, "ai-disabled");
+        Scroll(_aiCountWheel, 3);
+        await QaWaitFrames(12);
+        QaCapture("ai-settings");
+        CloseSettings();
+        QaCheck(AiTrafficAdvisor.RunSelfTestProbe().Contains("PASS"), "ai-traffic");
+        await QaPressKey(Key.Enter);
+        bool ready = await QaWaitUntil(() => _screen == RootScreen.Racing && _fadePhase == 0, 900);
+        QaCheck(ready && SoloOpponentCount == 3, "ai-grid-ready");
+        if (!ready || SoloOpponentCount != 3) return;
+        for (int slot = 0; slot < 3; slot++)
+        {
+            RaceOpponent driver = SoloOpponentAt(slot);
+            QaCheck(driver.Physics.Def.Id == cars[slot] && driver.Profile?.StrategyId == styles[slot], $"ai-match-{slot}");
+        }
+        QaCheck(await QaWaitUntil(() => _raceTime >= 8f, 1800), "ai-start");
+        for (int slot = 0; slot < 3; slot++)
+        {
+            RaceOpponent driver = SoloOpponentAt(slot);
+            QaCheck(driver.RaceS > 60f, $"ai-moving-{slot}", $"{driver.RaceS:0}m {driver.Physics.SpeedKph:0}km/h");
+        }
+        QaCapture("ai-race");
     }
 
     private async Task QaRunGalleryAsync()

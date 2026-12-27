@@ -60,6 +60,8 @@ public static class PlayerProfile
     public static float AiSpeedBoost { get; private set; } = AiSpeedBoostMax;
     public static int AiCompanionCount { get; private set; } = 1;
     private static readonly Dictionary<string, string> AiStrategies = new(StringComparer.OrdinalIgnoreCase);
+    public const int AiSlotCount = 3;
+    private static readonly (string? Vehicle, string? Strategy)[] AiSlots = new (string?, string?)[AiSlotCount];
 
     private static readonly Dictionary<string, TrackRecord> Records = new(StringComparer.Ordinal);
     private static readonly List<string> RecordIds = new();
@@ -88,7 +90,10 @@ public static class PlayerProfile
             HiddenVehicleUnlocked);
         AiSpeedBoost = Mathf.Clamp(ReadFloat(cfg, SettingsSection, "ai_speed_boost", AiSpeedBoostMax),
             AiSpeedBoostMin, AiSpeedBoostMax);
-        AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, 3);
+        AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, AiSlotCount);
+        for (int slot = 0; slot < AiSlotCount; slot++)
+            AiSlots[slot] = (ReadString(cfg, SettingsSection, $"ai_slot_{slot}_vehicle", ""),
+                ReadString(cfg, SettingsSection, $"ai_slot_{slot}_strategy", ""));
         AiStrategies.Clear();
         foreach (string key in cfg.GetSectionKeys(SettingsSection))
         {
@@ -231,6 +236,23 @@ public static class PlayerProfile
         Save();
     }
 
+    public static (string Vehicle, string Strategy) AiSlot(int slot)
+    {
+        EnsureLoaded();
+        var choice = AiSlots[slot];
+        string vehicle = GameData.AllVehicles.FirstOrDefault(def => def.Id == choice.Vehicle &&
+            (HiddenVehicleUnlocked || !GameData.IsHiddenVehicle(def.Id)))?.Id ?? "";
+        return (vehicle, choice.Strategy ?? "");
+    }
+
+    public static void SetAiSlot(int slot, string? vehicle = null, string? strategy = null)
+    {
+        EnsureLoaded();
+        var previous = AiSlots[slot];
+        AiSlots[slot] = (vehicle ?? previous.Vehicle, strategy ?? previous.Strategy);
+        Save();
+    }
+
     public static string AiStrategyFor(string vehicleId)
     {
         EnsureLoaded();
@@ -361,6 +383,7 @@ public static class PlayerProfile
         string[] previousGarageIds = SelectedGarageVehicleIds;
         float previousAiSpeedBoost = AiSpeedBoost;
         int previousAiCount = AiCompanionCount;
+        var previousSlots = AiSlots.ToArray();
         var previousAiStrategies = new Dictionary<string, string>(AiStrategies, StringComparer.OrdinalIgnoreCase);
         var previousRecords = new Dictionary<string, TrackRecord>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, TrackRecord> kv in Records)
@@ -515,6 +538,7 @@ public static class PlayerProfile
             _selectedGarageVehicleIds = SanitizeGarageIds(previousGarageIds, HiddenVehicleUnlocked);
             AiSpeedBoost = previousAiSpeedBoost;
             AiCompanionCount = previousAiCount;
+            previousSlots.CopyTo(AiSlots, 0);
             AiStrategies.Clear();
             foreach (KeyValuePair<string, string> kv in previousAiStrategies) AiStrategies[kv.Key] = kv.Value;
             Records.Clear();
@@ -544,6 +568,7 @@ public static class PlayerProfile
         _selectedGarageVehicleIds = (string[])GameData.DefaultGarageIds.Clone();
         AiSpeedBoost = AiSpeedBoostMax;
         AiCompanionCount = 1;
+        Array.Clear(AiSlots);
         AiStrategies.Clear();
     }
 
@@ -602,6 +627,11 @@ public static class PlayerProfile
         cfg.SetValue(SettingsSection, "garage_vehicle_ids", string.Join(",", _selectedGarageVehicleIds));
         cfg.SetValue(SettingsSection, "ai_speed_boost", AiSpeedBoost);
         cfg.SetValue(SettingsSection, "ai_companion_count", AiCompanionCount);
+        for (int slot = 0; slot < AiSlotCount; slot++)
+        {
+            cfg.SetValue(SettingsSection, $"ai_slot_{slot}_vehicle", AiSlots[slot].Vehicle ?? "");
+            cfg.SetValue(SettingsSection, $"ai_slot_{slot}_strategy", AiSlots[slot].Strategy ?? "");
+        }
         foreach (KeyValuePair<string, string> kv in AiStrategies)
             cfg.SetValue(SettingsSection, "ai_strategy_" + kv.Key, kv.Value);
         cfg.SetValue(SettingsSection, RecordIdsKey, string.Join(",", RecordIds));

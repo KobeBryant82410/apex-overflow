@@ -71,6 +71,7 @@ public sealed partial class GameRoot
         for (int i = 0; i < SoloOpponentCount; i++)
         {
             RaceOpponent opponent = SoloOpponentAt(i);
+            opponent.UpdateTraffic(_physics!, _opponent!, _aiCompanions);
             bool finished = opponent.Advance(dt, raceTime, _playerRaceS);
             if (!opponent.Finished && VehiclePhysics.ResolveVehicleCollision(_physics!, opponent.Physics))
                 opponent.Visual.Sync(opponent.Physics, dt);

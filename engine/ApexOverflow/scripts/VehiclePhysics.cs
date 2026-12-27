@@ -1151,7 +1151,8 @@ public sealed class VehiclePhysics
     }
 
     /// <summary>纯追踪自动驾驶：根据前瞻曲率控速、按前瞻点控向，用于演示、截图与回归。</summary>
-    public DriveInput AutoPilot(float speedScale = 0.72f, float aggression = 1f, float laneOffset = 0f)
+    public DriveInput AutoPilot(float speedScale = 0.72f, float aggression = 1f, float laneOffset = 0f,
+        bool planBraking = false)
     {
         if (FuelEmpty)
         {
@@ -1171,13 +1172,35 @@ public sealed class VehiclePhysics
         float steerMax = Def.SteerMaxDeg * (Mathf.Pi / 180f);
         float steer = Mathf.Clamp(angErr / (steerMax * 1.15f), -1f, 1f);
 
-        float kFar = Route.MaxCurvatureAhead(p.S, Mathf.Clamp(speed * 3.4f, 50f, 240f), 18);
-        float kNear = Route.MaxCurvatureAhead(p.S, Mathf.Clamp(speed * 1.25f, 18f, 110f), 14);
         float latGrip = 21f * aggression;
-        float safeFar = Mathf.Sqrt(latGrip / Mathf.Max(0.0008f, kFar));
-        float safeNear = Mathf.Sqrt(latGrip * 0.85f / Mathf.Max(0.0012f, kNear));
         float topLimit = Def.TopSpeed * TopSpeedScale * (NitroActive ? 1.12f : 1f);
-        float desiredSpeed = Mathf.Min(topLimit * speedScale, Mathf.Min(safeFar, safeNear));
+        float desiredSpeed = topLimit * speedScale;
+        if (planBraking)
+        {
+            float horizon = Mathf.Clamp(speed * 3.4f, 50f, 240f);
+            float margin = 6f + speed * 0.48f;
+            float safeSquared = desiredSpeed * desiredSpeed;
+            for (int sample = 0; sample <= 30; sample++)
+            {
+                float distance = horizon * sample / 30f;
+                float position = p.S + distance;
+                if (!Route.Closed && position >= Route.Length) break;
+                int index = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(position) / Route.Ds), 0, Route.Samples.Length - 1);
+                float curvature = Mathf.Max(0.0012f, Mathf.Abs(Route.Samples[index].Curvature));
+                float brakeDistance = Mathf.Max(0f, distance - margin);
+                float allowed = latGrip * 0.85f / curvature + 2f * Def.BrakeDecel * 0.62f * brakeDistance;
+                safeSquared = Mathf.Min(safeSquared, allowed);
+            }
+            desiredSpeed = Mathf.Sqrt(safeSquared);
+        }
+        else
+        {
+            float kFar = Route.MaxCurvatureAhead(p.S, Mathf.Clamp(speed * 3.4f, 50f, 240f), 18);
+            float kNear = Route.MaxCurvatureAhead(p.S, Mathf.Clamp(speed * 1.25f, 18f, 110f), 14);
+            float safeFar = Mathf.Sqrt(latGrip / Mathf.Max(0.0008f, kFar));
+            float safeNear = Mathf.Sqrt(latGrip * 0.85f / Mathf.Max(0.0012f, kNear));
+            desiredSpeed = Mathf.Min(desiredSpeed, Mathf.Min(safeFar, safeNear));
+        }
         if (Offroad) desiredSpeed *= Mathf.Lerp(0.55f, 0.85f, Def.OffroadRetention);
         if (Mathf.Abs(angErr) > 0.55f) desiredSpeed = Mathf.Min(desiredSpeed, 16f);
 

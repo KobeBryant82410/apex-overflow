@@ -1,90 +1,72 @@
 using Godot;
 using System;
+using System.Linq;
 
 namespace ApexOverflowNative;
 
 public sealed partial class GameRoot
 {
-    private static readonly string[] AiStrategyIds = { "pace", "attack", "defend", "drift", "rain" };
-    private static readonly string[] AiStrategyNames = { "巡航节奏", "进攻超车", "防守卡位", "漂移表演", "稳健雨战" };
-    private static readonly string[] AiStrategyDescriptions =
-    {
-        "稳定节拍与燃油效率，弯前早收油，适合长距离基准圈",
-        "更晚刹车、主动寻找超车窗口，直道末尾积极使用氮气",
-        "占据内侧并压缩对手走线，碰撞后快速回到战斗位置",
-        "提高横向摆幅与手刹机会，用高风险换更高观赏性",
-        "提前制动与保守出弯，湿滑或高速发卡弯更少失误",
-    };
+    private static readonly string[] AiStrategyNames = AiStrategies.Ids
+        .Select(id => AiStrategies.Get(id).Name).Prepend("自动匹配").ToArray();
+    private static readonly string[] AiGridSizes = { "关闭陪跑", "1 名陪跑", "2 名陪跑", "3 名陪跑" };
 
-    private static string DefaultAiStrategy(string vehicleId)
+    private void BuildAiWheels(Panel card)
     {
-        int index = Math.Max(0, Array.IndexOf(GameData.Vehicles, GameData.Vehicle(vehicleId)));
-        return AiStrategyIds[index % AiStrategyIds.Length];
+        MakeSettingsLabel(card, "陪跑数量", 12, SettingsPalette.Text,
+            new Vector2(18f, 52f), new Vector2(98f, 20f), true);
+        _aiCountWheel = MakeSettingsWheel(card, new Vector2(118f, 38f), new Vector2(392f, 44f), "");
+        _aiCountWheel.SelectionChanged += count =>
+        {
+            PlayerProfile.SetAiCompanionCount(count);
+            RefreshAiSettingsUi();
+            _audio?.PlayUiClick();
+        };
+        MakeSettingsLabel(card, "车手", 10, SettingsPalette.Muted, new Vector2(18f, 88f), new Vector2(48f, 16f));
+        MakeSettingsLabel(card, "车型  /  VEHICLE", 10, SettingsPalette.Muted, new Vector2(68f, 88f),
+            new Vector2(244f, 16f), false, HorizontalAlignment.Center);
+        MakeSettingsLabel(card, "驾驶策略  /  STYLE", 10, SettingsPalette.Muted, new Vector2(320f, 88f),
+            new Vector2(190f, 16f), false, HorizontalAlignment.Center);
+        for (int index = 0; index < PlayerProfile.AiSlotCount; index++)
+        {
+            int slot = index;
+            float top = 106f + slot * 46f;
+            _aiDriverLabels[slot] = MakeSettingsLabel(card, $"AI {slot + 1:00}", 11, SettingsPalette.CyanBright,
+                new Vector2(18f, top + 12f), new Vector2(48f, 20f), true);
+            var car = MakeSettingsWheel(card, new Vector2(68f, top), new Vector2(244f, 41f), "");
+            var strategy = MakeSettingsWheel(card, new Vector2(320f, top), new Vector2(190f, 41f), "");
+            _aiVehicleWheels[slot] = car;
+            _aiStrategyWheels[slot] = strategy;
+            car.SelectionChanged += choice =>
+            {
+                PlayerProfile.SetAiSlot(slot, vehicle: choice == 0 ? "" : AiVehicleDeck[choice - 1].Id);
+                _audio?.PlayUiClick();
+            };
+            strategy.SelectionChanged += choice =>
+            {
+                PlayerProfile.SetAiSlot(slot, strategy: choice == 0 ? "" : AiStrategies.Ids[choice - 1]);
+                _audio?.PlayUiClick();
+            };
+        }
+        MakeSettingsLabel(card, "滚轮切换 · 按编号顺序出场，灰色行可预设。阵容下次开赛生效。", 10,
+            SettingsPalette.Muted, new Vector2(18f, 245f), new Vector2(492f, 18f));
     }
 
-    private static string ConfiguredAiStrategy(VehicleDef vehicle)
-    {
-        string configured = PlayerProfile.AiStrategyFor(vehicle.Id);
-        int index = Array.IndexOf(AiStrategyIds, configured);
-        return index >= 0 ? AiStrategyIds[index] : DefaultAiStrategy(vehicle.Id);
-    }
-
-    private void CycleAiCountSetting()
-    {
-        PlayerProfile.SetAiCompanionCount((PlayerProfile.AiCompanionCount + 1) % 4);
-        RefreshSettingsUi();
-        _audio?.PlayUiClick();
-    }
-
-    private void CycleAiMappingVehicle()
-    {
-        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
-        _settingsAiVehicleIndex = (_settingsAiVehicleIndex + 1 + deck.Length) % Math.Max(1, deck.Length);
-        RefreshSettingsUi();
-        _audio?.PlayUiClick();
-    }
-
-    private void CycleAiStrategySetting()
-    {
-        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
-        VehicleDef vehicle = deck[Mathf.Clamp(_settingsAiVehicleIndex, 0, Math.Max(0, deck.Length - 1))];
-        string current = ConfiguredAiStrategy(vehicle);
-        int index = Math.Max(0, Array.IndexOf(AiStrategyIds, current));
-        PlayerProfile.SetAiStrategy(vehicle.Id, AiStrategyIds[(index + 1) % AiStrategyIds.Length]);
-        RefreshSettingsUi();
-        _audio?.PlayUiClick();
-    }
+    private static VehicleDef[] AiVehicleDeck => PlayerProfile.HiddenVehicleUnlocked ? GameData.AllVehicles : GameData.Vehicles;
 
     private void RefreshAiSettingsUi()
     {
-        int count = Mathf.Clamp(PlayerProfile.AiCompanionCount, 0, 3);
-        VehicleDef[] deck = GameData.SelectableVehicles(PlayerProfile.HiddenVehicleUnlocked);
-        if (deck.Length == 0) return;
-        _settingsAiVehicleIndex = Mathf.Clamp(_settingsAiVehicleIndex, 0, deck.Length - 1);
-        VehicleDef vehicle = deck[_settingsAiVehicleIndex];
-        string strategyId = ConfiguredAiStrategy(vehicle);
-        int strategyIndex = Math.Max(0, Array.IndexOf(AiStrategyIds, strategyId));
-
-        if (_aiCountWheel != null && _aiVehicleWheel != null && _aiStrategyWheel != null)
-        {
-            _aiCountWheel.SetItems(new[]
-            {
-                "关闭  ·  纯单人计时",
-                "1 名 AI 陪跑",
-                "2 名 AI 陪跑",
-                "3 名 AI 陪跑",
-            }, count);
-            var vehicleItems = new string[deck.Length];
-            for (int i = 0; i < deck.Length; i++)
-                vehicleItems[i] = deck[i].ShortName;
-            _aiVehicleWheel.SetItems(vehicleItems, _settingsAiVehicleIndex);
-            _aiStrategyWheel.SetItems(AiStrategyNames, strategyIndex);
-        }
-
+        int count = PlayerProfile.AiCompanionCount;
         _lblAiCountValue.Text = count == 0 ? "关闭 · 纯单人计时" : $"{count} 名 AI 同场";
-        if (_btnAiCount != null) _btnAiCount.Text = count == 0 ? "AI 陪跑  ·  关闭 OFF" : $"AI 陪跑  ·  {count} 名  ·  点击切换";
-        if (_btnAiMappingVehicle != null) _btnAiMappingVehicle.Text = $"分配车辆  ·  {vehicle.ShortName}";
-        if (_btnAiStrategy != null) _btnAiStrategy.Text = $"策略  ·  {AiStrategyNames[strategyIndex]}";
-        _lblAiStrategyValue.Text = $"{AiStrategyIds[strategyIndex]}  ·  {AiStrategyDescriptions[strategyIndex]}";
+        _aiCountWheel.SetItems(AiGridSizes, count);
+        VehicleDef[] deck = AiVehicleDeck;
+        string[] names = deck.Select(vehicle => vehicle.ShortName).Prepend("随机车型").ToArray();
+        for (int slot = 0; slot < PlayerProfile.AiSlotCount; slot++)
+        {
+            var choice = PlayerProfile.AiSlot(slot);
+            _aiVehicleWheels[slot].SetItems(names, 1 + Array.FindIndex(deck, vehicle => vehicle.Id == choice.Vehicle));
+            _aiStrategyWheels[slot].SetItems(AiStrategyNames, 1 + Array.IndexOf(AiStrategies.Ids, choice.Strategy));
+            Color tint = slot < count ? Colors.White : new Color(0.68f, 0.68f, 0.68f);
+            _aiDriverLabels[slot].Modulate = _aiVehicleWheels[slot].Modulate = _aiStrategyWheels[slot].Modulate = tint;
+        }
     }
 }

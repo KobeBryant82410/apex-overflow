@@ -13,7 +13,8 @@ public readonly record struct AiTrafficNeighbor(
 public readonly record struct AiTrafficDecision(
     float LaneDelta,
     float PaceScale,
-    string Action);
+    string Action,
+    float TargetOffset = 0f);
 
 /// <summary>
 /// AI 车手之间的纯决策层：只读取相对位置并给出平滑的换线/收油建议，
@@ -79,18 +80,31 @@ public static class AiTrafficAdvisor
             paceScale *= Mathf.Lerp(0.98f, 0.84f, proximity);
             action = ActionFollow;
 
-            if (strategy.Id == AiStrategies.Attack && aheadGap < desiredGap * 1.20f * track.OvertakeWindowScale)
+            float closing = Mathf.Max(0f, forwardSpeed - other.ForwardSpeed);
+            float window = Mathf.Min(44f, desiredGap * 1.20f * track.OvertakeWindowScale + closing * 0.85f);
+            if (strategy.Id == AiStrategies.Attack && aheadGap < window && closing > 0.25f)
             {
-                float passSide = other.Lateral <= 0f ? 1f : -1f;
-                float passLane = other.Lateral + passSide * 3.05f;
-                if (Mathf.Abs(passLane) > routeLimit)
+                float side = other.Lateral <= 0f ? 1f : -1f;
+                for (int attempt = 0; attempt < 2; attempt++, side = -side)
                 {
-                    passSide = -passSide;
-                    passLane = other.Lateral + passSide * 3.05f;
+                    float candidate = other.Lateral + side * 3.15f;
+                    if (Mathf.Abs(candidate) > routeLimit || Mathf.Abs(candidate - lane) > 3.6f) continue;
+                    bool clear = true;
+                    for (int index = 0; index < neighbors.Count; index++)
+                    {
+                        var nearby = neighbors[index];
+                        if (nearby.GridSlot == other.GridSlot) continue;
+                        float predicted = nearby.DeltaS + (nearby.ForwardSpeed - forwardSpeed) * 0.8f;
+                        if (Mathf.Abs(nearby.Lateral - candidate) < 2.6f &&
+                            Mathf.Min(nearby.DeltaS, predicted) < aheadGap + 5f && Mathf.Max(nearby.DeltaS, predicted) > -7f)
+                            clear = false;
+                    }
+                    if (!clear) continue;
+                    targetLane = candidate;
+                    paceScale = aheadGap < followGap ? 0.96f : 1f;
+                    action = ActionOvertake;
+                    break;
                 }
-                targetLane = Mathf.Clamp(passLane, -routeLimit, routeLimit);
-                paceScale = Mathf.Max(paceScale, aheadGap < followGap ? 0.96f : 1.00f);
-                action = ActionOvertake;
             }
             else if (strategy.Id == AiStrategies.Defend && aheadGap < desiredGap * 0.85f * track.OvertakeWindowScale)
             {
@@ -129,7 +143,7 @@ public static class AiTrafficAdvisor
         float maxStep = laneRate * track.LaneRateScale * dt;
         float laneDelta = Mathf.Clamp(targetLane - lane, -maxStep, maxStep);
         paceScale = Mathf.Clamp(paceScale, 0.78f, 1.03f);
-        return new AiTrafficDecision(laneDelta, paceScale, action);
+        return new AiTrafficDecision(laneDelta, paceScale, action, targetLane - lane);
     }
 
     public static string RunSelfTestProbe()

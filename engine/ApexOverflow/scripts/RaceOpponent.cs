@@ -17,6 +17,8 @@ public sealed partial class RaceOpponent : Node3D
 	public static float AiTopSpeedMultiplierFor(float bonus) => 1f + Mathf.Clamp(bonus, AiTopSpeedBonusMin, AiTopSpeedBonusMax);
 	public static float ConfiguredAiTopSpeedMultiplier => AiTopSpeedMultiplierFor(PlayerProfile.AiSpeedBoost);
 	private float _apexLane;
+	private float _trafficOffset;
+	private readonly List<AiTrafficNeighbor> _neighbors = new(3);
 	private readonly AiStrategy? _effectiveStrategy;
 	private readonly AiTrackTuning _trackTuning;
 
@@ -159,7 +161,7 @@ public sealed partial class RaceOpponent : Node3D
 			_recoveryStableTime = 0f;
 		}
 		float num = RecoveryHeadingError();
-		float num2 = _laneOffset - Physics.Proj.Lateral;
+		float num2 = _laneOffset + _trafficOffset - Physics.Proj.Lateral;
 		DriveInput input;
 		if (IsRecovering = _recoveryTimer > 0f || Mathf.Abs(num) > 0.85f || Mathf.Abs(num2) > 4f)
 		{
@@ -243,7 +245,7 @@ public sealed partial class RaceOpponent : Node3D
 		switch (strategy.Id)
 		{
 			case AiStrategies.Attack:
-				lane += weave * 1.28f * strategy.LaneWeave;
+				lane += weave * 0.42f * strategy.LaneWeave;
 				if (float.IsFinite(playerRaceS) && relative > -20f * tacticalWindow && relative < 165f * tacticalWindow)
 				{
 					pace += 0.045f;
@@ -279,7 +281,7 @@ public sealed partial class RaceOpponent : Node3D
 		float trafficPace = ApplyTrafficAwareness(dt, strategy, ref lane, routeLimit);
 		lane = Mathf.Clamp(lane, -routeLimit, routeLimit);
 		pace = Mathf.Clamp(pace * trafficPace, 0.68f, 1.0f);
-		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression, lane);
+		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression, lane, planBraking: true);
 
 		if (strategy.DriftChance > 0f)
 		{
@@ -320,34 +322,43 @@ public sealed partial class RaceOpponent : Node3D
 		                && curveAhead <= straightLimit
 		                && (tacticalBoost || strategy.NitroAggression >= 0.54f)
 		                && strategy.NitroAggression >= 0.32f;
-		input.Boost = Physics.NitroReady && useNitro;
+		input.Boost = Physics.NitroReady && useNitro && input.Brake == 0f && !Physics.Offroad
+			&& !input.Handbrake && _trafficAction != AiTrafficAdvisor.ActionFollow;
 		return input;
+	}
+
+	internal void UpdateTraffic(VehiclePhysics player, RaceOpponent primary, List<RaceOpponent> companions)
+	{
+		_neighbors.Clear();
+		AddNeighbor(player, -1);
+		if (primary != this && !primary.Finished) AddNeighbor(primary.Physics, 0);
+		foreach (RaceOpponent other in companions)
+			if (other != this && !other.Finished) AddNeighbor(other.Physics, other.Profile!.GridSlot);
+	}
+
+	private void AddNeighbor(VehiclePhysics other, int slot)
+	{
+		float gap = other.Proj.S - Physics.Proj.S;
+		if (Physics.Route.Closed)
+		{
+			float length = Physics.Route.Length;
+			if (gap < -length * 0.5f) gap += length;
+			else if (gap > length * 0.5f) gap -= length;
+		}
+		if (gap > -25f && gap < 60f)
+			_neighbors.Add(new AiTrafficNeighbor(gap, other.Proj.Lateral, other.ForwardSpeed, slot));
 	}
 
 	private float ApplyTrafficAwareness(float dt, AiStrategy strategy, ref float lane, float routeLimit)
 	{
-		var neighbors = new List<AiTrafficNeighbor>(3);
-		Node? parent = GetParent();
-		if (parent != null)
-		{
-			foreach (Node sibling in parent.GetChildren())
-			{
-				if (ReferenceEquals(sibling, this) || sibling is not RaceOpponent other || !other.IsAi || other.Finished)
-					continue;
-				float deltaS = other.Physics.Proj.S - Physics.Proj.S;
-				if (Physics.Route.Closed)
-				{
-					float length = Physics.Route.Length;
-					if (deltaS < -length * 0.5f) deltaS += length;
-					else if (deltaS > length * 0.5f) deltaS -= length;
-				}
-				neighbors.Add(new AiTrafficNeighbor(deltaS, other.Physics.Proj.Lateral,
-					other.Physics.ForwardSpeed, other.Profile?.GridSlot ?? 0));
-			}
-		}
 		AiTrafficDecision decision = AiTrafficAdvisor.Evaluate(strategy, lane, routeLimit,
-			Mathf.Max(0f, Physics.ForwardSpeed), neighbors, dt, _trackTuning);
-		lane += decision.LaneDelta;
+			Mathf.Max(0f, Physics.ForwardSpeed), _neighbors, dt, _trackTuning);
+		float target = Mathf.Clamp(decision.TargetOffset, -3.6f, 3.6f);
+		if (target == 0f && _trafficOffset != 0f)
+			foreach (var other in _neighbors)
+				if (Mathf.Abs(other.DeltaS) < 7f && Mathf.Abs(other.Lateral - lane) < 2.6f) target = _trafficOffset;
+		_trafficOffset = Mathf.MoveToward(_trafficOffset, target, target == 0f ? dt * 2.5f : Mathf.Abs(decision.LaneDelta));
+		lane += _trafficOffset;
 		_trafficAction = decision.Action;
 		return decision.PaceScale;
 	}
