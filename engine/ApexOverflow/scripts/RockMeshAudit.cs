@@ -111,7 +111,7 @@ public static class RockMeshAudit
     {
         int surfaceCount = mesh.GetSurfaceCount();
         var weld = new Dictionary<PositionKey, int>();
-        var edges = new Dictionary<long, EdgeInfo>();
+        var edges = new Dictionary<(int Low, int High), EdgeInfo>();
         int triangles = 0;
         int degenerate = 0;
         Vector3 min = new(float.MaxValue, float.MaxValue, float.MaxValue);
@@ -124,7 +124,7 @@ public static class RockMeshAudit
             if (mesh is ArrayMesh arrayMesh
                 && arrayMesh.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles)
                 continue;
-            Godot.Collections.Array arrays = mesh.SurfaceGetArrays(surface);
+            using Godot.Collections.Array arrays = mesh.SurfaceGetArrays(surface);
             Variant verticesVar = arrays[(int)Mesh.ArrayType.Vertex];
             if (verticesVar.VariantType == Variant.Type.Nil) continue;
             Vector3[] vertices = verticesVar.AsVector3Array();
@@ -209,15 +209,14 @@ public static class RockMeshAudit
             degenerate, thinRatio);
     }
 
-    private static void AddEdge(Dictionary<long, EdgeInfo> edges, int first, int second)
+    private static void AddEdge(Dictionary<(int Low, int High), EdgeInfo> edges, int first, int second)
     {
         int low = Math.Min(first, second);
         int high = Math.Max(first, second);
-        long key = ((long)low << 32) | (uint)high;
-        edges.TryGetValue(key, out EdgeInfo info);
+        ref EdgeInfo info = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(
+            edges, (low, high), out _);
         info.Count++;
         if (first == low) info.Forward++;
         else info.Backward++;
-        edges[key] = info;
     }
 }

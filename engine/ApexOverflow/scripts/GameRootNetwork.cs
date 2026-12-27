@@ -600,6 +600,11 @@ public sealed partial class GameRoot : Node3D
     private void OnNetworkConnectionFailed(string message)
     {
         GD.Print("[Network] disconnected: " + message);
+        if (_raceLoad != null)
+        {
+            CancelRaceLoad();
+            ShowLobby();
+        }
         if (_networkQa && _networkQaExpectReconnect)
         {
             _networkQaCompleted = true;

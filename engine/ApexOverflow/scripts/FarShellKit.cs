@@ -102,7 +102,6 @@ public static class FarShellKit
     {
         _ = styleAt;
         var stats = new FarShellStats();
-        EnsureAssets();
         var placements = new List<Placement>();
         int zoneCount = route.ZoneThemes.Length;
         float block = def.IsEndless ? route.BlockLength : route.Length;
@@ -569,7 +568,11 @@ public static class FarShellKit
         List<Placement> output, FarAssetId assetId, FarShellKind kind, TrackTheme theme,
         Vector3 position, float yaw, float height, float aspect, System.Random rng)
     {
-        FarAsset? asset = AssetCache.TryGetValue(assetId, out FarAsset? cached) ? cached : null;
+        if (!AssetCache.TryGetValue(assetId, out FarAsset? asset))
+        {
+            EnsureAssets(assetId);
+            asset = AssetCache[assetId];
+        }
         if (asset == null || asset.Variants.Count == 0) return;
         // 联机节能档只轻度抽稀远景带，仍保留完整 2.3km 轮廓闭环与所有主题。
         float density = RenderQuality.FarDensityScale;
@@ -607,8 +610,9 @@ public static class FarShellKit
             if (group.Key.Variant < 0 || group.Key.Variant >= asset.Variants.Count) continue;
             FarVariant variant = asset.Variants[group.Key.Variant];
             FarTier[] tiers = group.Key.Kind == FarShellKind.Tree ? TreeTiers : RockTiers;
-            foreach (FarTier tier in tiers)
+            foreach (FarTier authored in tiers)
             {
+                FarTier tier = RenderQuality.IsMultiplayerLite ? authored with { CellSize = 280f } : authored;
                 var cells = new Dictionary<(int X, int Z), List<Placement>>();
                 foreach (Placement placement in group.Value)
                 {
@@ -666,9 +670,10 @@ public static class FarShellKit
                         {
                             Placement placement = list[i];
                             Transform3D world = BuildFitTransform(variant, placement) * part.Local;
-                            mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
+                            var local = new Transform3D(world.Basis, world.Origin - center);
+                            mm.SetInstanceTransform(i, local);
                             // 同一空间格的两档 LOD 必须共用源网格包围盒，切换距离才会在同一帧精确交接。
-                            Aabb instanceBounds = world * boundsMesh.GetAabb();
+                            Aabb instanceBounds = local * boundsMesh.GetAabb();
                             localBounds = hasBounds ? localBounds.Merge(instanceBounds) : instanceBounds;
                             hasBounds = true;
                         }
@@ -683,7 +688,7 @@ public static class FarShellKit
                             VisibilityRangeEnd = tier.End,
                             VisibilityRangeEndMargin = tier.EndMargin,
                             VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                            ExtraCullMargin = 80f,
+                            ExtraCullMargin = RenderQuality.IsMultiplayerLite ? 8f : 80f,
                         };
                         if (hasBounds)
                         {
@@ -719,10 +724,14 @@ public static class FarShellKit
         return new Transform3D(basis, origin);
     }
 
-    private static void EnsureAssets()
+    private static void EnsureAssets(FarAssetId? requested = null)
     {
-        if (AssetCache.Count > 0) return;
         var sw = Stopwatch.StartNew();
+        void LoadAsset(FarAssetId id, string path, FarShellKind kind)
+        {
+            if ((!requested.HasValue || requested == id) && !AssetCache.ContainsKey(id))
+                FarShellKit.LoadAsset(id, path, kind);
+        }
         LoadAsset(FarAssetId.Fir,
             NatureRoot + "plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
             FarShellKind.Tree);
@@ -744,6 +753,8 @@ public static class FarShellKit
         LoadAsset(FarAssetId.ScatterRocks,
             NatureRoot + "rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf",
             FarShellKind.Rock);
+        if (requested.HasValue) return;
+
 
         int variants = 0;
         int parts = 0;

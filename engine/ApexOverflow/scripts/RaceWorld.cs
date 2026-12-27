@@ -40,7 +40,7 @@ public sealed partial class RaceWorld : Node3D
     private static readonly Dictionary<string, ImageTexture?> GroundTextureCache = new();
     private const float Tau = MathF.PI * 2f;
 
-    public RaceWorld(TrackDef def)
+    public RaceWorld(TrackDef def, bool staged = false)
     {
         Def = def;
         Route = new TrackRoute(def);
@@ -49,6 +49,12 @@ public sealed partial class RaceWorld : Node3D
         CurrentStyle = def.IsEndless ? ZoneStyle(0) : GameData.Style(def.Theme);
         foreach (TrackTheme theme in Enum.GetValues<TrackTheme>())
             _weatherByTheme[theme] = WeatherSystem.Pick(theme, def.Seed + (int)theme * 29);
+        if (!staged)
+            foreach (string stage in BuildStages()) { }
+    }
+
+    internal IEnumerable<string> BuildStages()
+    {
         DemMountainKit.ResetPlacementStats();
         BuildAtmosphere();
         if (UsesCityVisionCity)
@@ -57,7 +63,10 @@ public sealed partial class RaceWorld : Node3D
             // 路肩、路侧地形与天气走 RaceWorld 管线，远景高楼由 CityVision 自建，
             // 不再叠加旧的 SkylineRing 重复层。
             BuildRoadAndTerrain();
-            _cityVision = CityVisionPreview.BuildRaceCity(this, Def, Route, CurrentStyle);
+            yield return "铺设城市道路";
+            _cityVision = CityVisionPreview.CreateRaceCity(this, Def, Route, CurrentStyle);
+            foreach (string stage in _cityVision.BuildCityStages()) yield return stage;
+            yield return "构建沿线景观";
             _cityVision.ApplyRaceStyle(CurrentStyle, _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var cityWeather) ? cityWeather : null);
             BuildMidground();
         }
@@ -65,12 +74,16 @@ public sealed partial class RaceWorld : Node3D
         {
             BuildGroundPlane();
             BuildRoadAndTerrain();
+            yield return "构建地形与隧道";
             BuildBackdrop();
             BuildTunnels();
-            BuildScenery();
+            foreach (string stage in BuildScenery()) yield return stage;
+            yield return "构建中景";
             BuildMidground();
+            yield return "构建远景";
             BuildFarShell();
         }
+        yield return "布置赛道设施";
         BuildGates();
         BuildRoadsideDressing();
         BuildJumpRamps();
@@ -1018,12 +1031,13 @@ public sealed partial class RaceWorld : Node3D
     /* 地貌与都会景观                                                       */
     /* ------------------------------------------------------------------ */
 
-    private void BuildScenery()
+    private IEnumerable<string> BuildScenery()
     {
         if (Def.IsEndless)
         {
             for (int z = 0; z < Route.ZoneThemes.Length; z++)
             {
+                yield return $"构建沿线景观  {z + 1} / {Route.ZoneThemes.Length}";
                 float s0 = z * Route.BlockLength + 16f;
                 float s1 = (z + 1) * Route.BlockLength - 16f;
                 BuildThemeScenery(Route.ZoneThemes[z], s0, s1, z);
@@ -1031,6 +1045,7 @@ public sealed partial class RaceWorld : Node3D
         }
         else
         {
+            yield return "构建沿线景观";
             BuildThemeScenery(Def.Theme, 20f, Route.Length - 20f, 0);
         }
     }

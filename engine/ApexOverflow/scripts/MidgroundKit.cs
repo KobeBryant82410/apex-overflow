@@ -1664,7 +1664,7 @@ public static class MidgroundKit
                             VisibilityRangeEnd = appliedVisibility,
                             VisibilityRangeEndMargin = 0f,
                             VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                            ExtraCullMargin = 72f,
+                            ExtraCullMargin = RenderQuality.IsMultiplayerLite ? 8f : 72f,
                         };
                         partNode.SetMeta("apex_world_aabb", worldBounds);
                         if (roadsideTree && firstPart)

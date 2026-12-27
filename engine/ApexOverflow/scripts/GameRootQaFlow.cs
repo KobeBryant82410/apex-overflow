@@ -46,6 +46,17 @@ public sealed partial class GameRoot
         try
         {
             if (flow == "full") await QaRunFullAsync();
+            else if (flow == "gallery") await QaRunGalleryAsync();
+            else if (flow == "gallery-race")
+            {
+                await QaRunGalleryAsync();
+                SelectVehicle(5);
+                await QaPressKey(Key.Enter);
+                bool ready = await QaWaitUntil(() => _screen == RootScreen.Racing && _fadePhase == 0, 900);
+                QaCheck(ready && _world != null && _raceVehicle != null && _selectedVehicle.Id == GameData.DefaultGarageIds[5],
+                    "gallery-to-race", _selectedVehicle.Id);
+                QaCapture("gallery-race");
+            }
             else if (flow == "verify-profile") await QaRunVerifyProfileAsync();
             else if (flow == "collision-recovery") await QaRunCollisionRecoveryAsync();
             else if (flow == "quit-smoke")
@@ -305,7 +316,13 @@ public sealed partial class GameRoot
         await QaWaitFrames(3);
         QaCapture("01-lobby-initial");
 
-        // ---- 汽车 Gallery：全目录 12 款、首页固定 6 槽、锁定隐藏车保护、替换后首页即时联动 ----
+        await QaRunGalleryAsync();
+        await QaContinueFullAsync();
+    }
+
+    private async Task QaRunGalleryAsync()
+    {
+        await QaWaitFrames(3);
         await QaPressKey(Key.G);
         await QaWaitFrames(2);
         QaCheck(_galleryOpen && _galleryScrim != null && _galleryScrim.Visible, "gallery-open-hotkey-g");
@@ -313,7 +330,8 @@ public sealed partial class GameRoot
                 && _gallerySlotButtons.Count == GallerySlotCount,
             "gallery-full-catalog-and-six-slots",
             $"cars={_galleryVehicleButtons.Count} slots={_gallerySlotButtons.Count}");
-        QaCheck(_galleryVehicleButtons.Concat(_gallerySlotButtons).All(button =>
+        QaCheck(SelectedGarageCount == 0 && _galleryDone.Disabled, "gallery-initially-empty");
+        QaCheck(_galleryVehicleButtons.All(button =>
             button.GetChildren().OfType<TextureRect>().Any(thumb => thumb.Texture != null &&
                 new Rect2(Vector2.Zero, button.Size).Encloses(thumb.GetRect()))),
             "gallery-thumbnails-loaded-and-contained");
@@ -336,28 +354,38 @@ public sealed partial class GameRoot
         }
         QaCheck(defaultGarageOk && galleryDefaultDeck.All(v => v.Id != GameData.HiddenVehicle.Id),
             "gallery-default-six-excludes-hidden", string.Join(",", galleryDefaultDeck.Select(v => v.Id)));
-        QaCheck(!AssignGalleryVehicleToSlot(GameData.HiddenVehicle.Id, 5)
-                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
-            "gallery-locked-hidden-rejected");
         QaCapture("01a-auto-gallery");
-        SelectGallerySlot(5);
-        await QaWaitFrames(1);
-        QaCheck(AssignGalleryVehicleToSlot("lamborghini-aventador-svj", 5)
-                && HomeGarageDeck()[5].Id == "lamborghini-aventador-svj"
-                && QaVehicleCardCount == 6,
-            "gallery-replace-slot-syncs-lobby", HomeGarageDeck()[5].Id);
-        QaCheck(_selectedVehicle.Id == "lamborghini-aventador-svj" && QaVehicleNameText == _selectedVehicle.Name,
-            "gallery-selection-updates-showcase", $"{_selectedVehicle.Id}/{QaVehicleNameText}");
+        ToggleGalleryVehicle(GameData.HiddenVehicle);
+        QaCheck(SelectedGarageCount == 0, "gallery-locked-hidden-rejected");
+        _galleryVehicleButtons[0].EmitSignal(BaseButton.SignalName.Pressed);
+        QaCheck(SelectedGarageCount == 1, "gallery-card-select");
+        _galleryVehicleButtons[0].EmitSignal(BaseButton.SignalName.Pressed);
+        QaCheck(SelectedGarageCount == 0, "gallery-card-deselect");
+        string[] lineup = GameData.DefaultGarageIds.Reverse().ToArray();
+        foreach (string id in lineup.Take(5)) ToggleGalleryVehicle(GameData.Vehicle(id));
+        ConfirmGallery();
+        QaCheck(_galleryOpen && _galleryDone.Disabled && SelectedGarageCount == 5, "gallery-five-cannot-commit");
+        ToggleGalleryVehicle(GameData.Vehicle(lineup[5]));
+        ToggleGalleryVehicle(GameData.Vehicle("lamborghini-aventador-svj"));
+        QaCheck(!_galleryDone.Disabled && _galleryDraft.Select(vehicle => vehicle.Id).SequenceEqual(lineup), "gallery-six-limit");
+        await QaWaitFrames(2);
         QaCapture("01a-auto-gallery-edited");
-        ResetGalleryGarage();
-        await QaWaitFrames(1);
-        QaCheck(HomeGarageDeck().Select(v => v.Id).SequenceEqual(GameData.DefaultGarageIds)
-                && _selectedVehicle.Id == GameData.DefaultGarageIds[0]
-                && QaVehicleCardCount == 6,
-            "gallery-reset-restores-six-defaults", string.Join(",", HomeGarageDeck().Select(v => v.Id)));
+        await QaPressKey(Key.Enter);
+        QaCheck(!_galleryOpen && _selectedVehicle.Id == lineup[0] && QaVehicleCardCount == 6 &&
+            HomeGarageDeck().Select(vehicle => vehicle.Id).SequenceEqual(lineup), "gallery-confirm-ordered");
+        await QaPressKey(Key.G);
+        QaCheck(SelectedGarageCount == 0, "gallery-reopen-empty");
+        ToggleGalleryVehicle(GameData.Vehicle(lineup[1]));
         await QaPressKey(Key.Escape);
+        QaCheck(!_galleryOpen && HomeGarageDeck().Select(vehicle => vehicle.Id).SequenceEqual(lineup), "gallery-esc-preserves-home");
+        OpenGallery();
+        foreach (string id in GameData.DefaultGarageIds) ToggleGalleryVehicle(GameData.Vehicle(id));
+        ConfirmGallery();
         await QaWaitFrames(1);
-        QaCheck(!_galleryOpen && _galleryScrim != null && !_galleryScrim.Visible, "gallery-close-esc");
+    }
+
+    private async Task QaContinueFullAsync()
+    {
 
         // ---- 六张赛道卡逐个切换，检查大厅标题/说明/标签同步 ----
         for (int i = 0; i < GameData.Tracks.Length; i++)
@@ -444,15 +472,21 @@ public sealed partial class GameRoot
                 && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
             "hidden-vehicle-unlock-keeps-six-home-cars", $"cards={QaVehicleCardCount}");
         QaCheckLobbyLayout();
-        QaCheck(AssignGalleryVehicleToSlot(GameData.HiddenVehicle.Id, 5)
-                && HomeGarageDeck()[5].Id == GameData.HiddenVehicle.Id,
-            "hidden-vehicle-selectable-via-gallery", HomeGarageDeck()[5].Id);
+        CloseSettings();
+        OpenGallery();
+        ToggleGalleryVehicle(GameData.HiddenVehicle);
+        foreach (string id in GameData.DefaultGarageIds.Take(5)) ToggleGalleryVehicle(GameData.Vehicle(id));
+        ConfirmGallery();
+        QaCheck(HomeGarageDeck()[0].Id == GameData.HiddenVehicle.Id, "hidden-vehicle-selectable-via-gallery");
         await QaWaitFrames(3);
         QaCheck(_selectedVehicle.Id == GameData.HiddenVehicle.Id && QaVehicleNameText == GameData.HiddenVehicle.Name
                 && _selectedVehicle.PowerHp >= 900f,
             "hidden-vehicle-selectable-and-900hp", $"{_selectedVehicle.Id}/{_selectedVehicle.PowerHp:0}");
         QaCapture("01b-hidden-vehicle-unlocked");
-        ResetGalleryGarage();
+        OpenGallery();
+        foreach (string id in GameData.DefaultGarageIds) ToggleGalleryVehicle(GameData.Vehicle(id));
+        ConfirmGallery();
+        OpenSettings(false);
         await QaWaitFrames(1);
         OnHiddenVehicleUnlockChanged(false);
         await QaWaitFrames(2);

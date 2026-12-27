@@ -24,6 +24,7 @@ public sealed partial class GameRoot : Node3D
     private bool _openSettingsAtStart;
     private bool _openGalleryAtStart;
     private bool _showcaseQuality;
+    private bool? _liteOverride;
     private bool _crowdQaCam;
     private float _startS = -1f;
     private int _weatherVariant = -1;
@@ -47,6 +48,9 @@ public sealed partial class GameRoot : Node3D
     private StandardMaterial3D? _lobbyGlowB;
 
     private RaceWorld? _world;
+    private IEnumerator<string>? _raceLoad;
+    private Label _loadStatus = null!;
+    private ulong _loadStart;
     private VehiclePhysics? _physics;
     private VehicleVisual? _raceVehicle;
     private RaceOpponent? _opponent;
@@ -275,6 +279,7 @@ public sealed partial class GameRoot : Node3D
         _openGalleryAtStart = args.Contains("--open-gallery");
         string quality = Val("--quality=").Trim().ToLowerInvariant();
         _showcaseQuality = quality is "showcase" or "max" or "high" or "ultra";
+        _liteOverride = quality switch { "lite" => true, "balanced" => false, _ => null };
         if (int.TryParse(Val("--workshop-seed=", ""), out int ws)) _workshopForcedSeed = ws;
         if (int.TryParse(Val("--workshop-theme=", ""), out int wt)) _workshopForcedTheme = Mathf.Clamp(wt, 0, 3);
         ParseQaArgs(args);
@@ -313,6 +318,11 @@ public sealed partial class GameRoot : Node3D
         };
         _fadeRect.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _uiRoot.AddChild(_fadeRect);
+        _loadStatus = MakeLabel(_fadeRect, "", 22, new Color("#B6E9FF"), Vector2.Zero,
+            Vector2.Zero, true, HorizontalAlignment.Center);
+        _loadStatus.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _loadStatus.VerticalAlignment = VerticalAlignment.Center;
+        _loadStatus.Hide();
     }
 
     private void EnsureOverlayLayerOrder()
@@ -1044,10 +1054,10 @@ public sealed partial class GameRoot : Node3D
         _btnHiddenVehicleUnlock = MakeSettingsToggle(extrasCard, "HiddenVehicleUnlockButton", "未解锁",
             new Vector2(368f, 114f), new Vector2(142f, 36f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
         extrasCard.AddChild(SettingsRule(new Vector2(18f, 166f), new Vector2(492f, 1f)));
-        MakeSettingsLabel(extrasCard, "联机低功耗模式", 12, SettingsPalette.CyanBright,
+        MakeSettingsLabel(extrasCard, "低负载模式 · 单人 / 联机", 12, SettingsPalette.CyanBright,
             new Vector2(18f, 174f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard,
-            "降低阴影精度和远处植被密度，保留近景高模。",
+            "优化视野外渲染，精简阴影与远景，下次开赛生效。",
             10, new Color("#8299B6"), new Vector2(18f, 196f), new Vector2(332f, 28f),
             false, HorizontalAlignment.Left, true);
         _btnMultiplayerLite = MakeSettingsToggle(extrasCard, "MultiplayerLiteButton", "开 ON",
@@ -1681,7 +1691,54 @@ public sealed partial class GameRoot : Node3D
     private void StartRaceImmediate(bool fromCli)
     {
         FreeRace();
-        RenderQuality.SetMultiplayerLite(NetworkRacing && PlayerProfile.MultiplayerLiteRendering, _showcaseQuality);
+        _loadStart = Time.GetTicksMsec();
+        _fadeRect.Color = new Color(0.008f, 0.012f, 0.024f);
+        _loadStatus.Text = "正在准备赛道";
+        _loadStatus.Show();
+        _raceLoad = LoadRace(fromCli).GetEnumerator();
+    }
+
+    private void CancelRaceLoad()
+    {
+        _raceLoad?.Dispose();
+        _raceLoad = null;
+        _loadStatus.Hide();
+        FreeRace();
+        _fadeAlpha = 0f;
+        _fadePhase = 0;
+        _fadeRect.Color = Colors.Transparent;
+    }
+
+    private void AdvanceRaceLoad()
+    {
+        try
+        {
+            if (_raceLoad!.MoveNext())
+            {
+                _loadStatus.Text = _raceLoad.Current;
+                GD.Print($"[RaceLoad] {Time.GetTicksMsec() - _loadStart}ms {_raceLoad.Current}");
+                return;
+            }
+            _raceLoad.Dispose();
+            _raceLoad = null;
+            _loadStatus.Hide();
+            GD.Print($"[RaceLoad] ready={Time.GetTicksMsec() - _loadStart}ms");
+        }
+        catch (Exception error)
+        {
+            GD.PushError($"[RaceLoad] {_loadStatus.Text}: {error}");
+            CancelRaceLoad();
+            if (_raceArgs) { GetTree().Quit(1); return; }
+            if (_network.Active) _network.Close();
+            ShowLobby();
+            ShowToast("赛道加载失败，请重试", new Color("#FFBA85"));
+        }
+    }
+
+    private IEnumerable<string> LoadRace(bool fromCli)
+    {
+        RenderQuality.SetMultiplayerLite(_liteOverride ?? PlayerProfile.MultiplayerLiteRendering, _showcaseQuality);
+        GD.Print($"[RaceLoad] mode={RenderQuality.Mode} start={Time.GetTicksMsec()}ms");
         RenderQuality.ApplyViewport(GetViewport());
         if (_selectedTrack.Id == "workshop" && !_workshopRolled)
         {
@@ -1691,9 +1748,13 @@ public sealed partial class GameRoot : Node3D
         }
         _lobbyUi.Visible = false;
         if (fromCli) FreeLobbyStage();
-        _world = new RaceWorld(_selectedTrack);
+        if (RenderQuality.IsMultiplayerLite) VehicleVisual.TrimGlbCache(_selectedVehicle.Id, 1);
+        _world = new RaceWorld(_selectedTrack, staged: true);
+        foreach (string stage in _world.BuildStages()) yield return stage;
+        yield return "检查赛道与场景";
         _world.SetWeatherVariant(_weatherVariant);
         AddChild(_world);
+        yield return "布置观众与起点";
         _world.BuildCrowd();
         _minimap.Configure(
             _world.Route,
@@ -1723,7 +1784,9 @@ public sealed partial class GameRoot : Node3D
             }
         }
         _physics.SetObstacles(gateObstacles);
+        yield return "加载参赛车辆";
         BuildRaceOpponents(gateObstacles);
+        yield return "准备发车";
         _nextGateIndex = 0;
         while (_nextGateIndex < _world.Gates.Count &&
                _world.Gates[_nextGateIndex].Info.S <= _physics.Proj.S + 2f)
@@ -3017,7 +3080,7 @@ public sealed partial class GameRoot : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event is not InputEventKey key || !key.Pressed || key.Echo) return;
+        if (_raceLoad != null || @event is not InputEventKey key || !key.Pressed || key.Echo) return;
         var code = key.Keycode;
         if (_settingsOpen)
         {
@@ -3031,7 +3094,8 @@ public sealed partial class GameRoot : Node3D
         {
             if (code is Key.Escape or Key.G) CloseGallery();
             else if (code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 or Key.Key5 or Key.Key6)
-                SelectGallerySlot((int)code - (int)Key.Key1);
+                RemoveGallerySlot((int)code - (int)Key.Key1);
+            else if (code is Key.Enter or Key.KpEnter) ConfirmGallery();
             return;
         }
         if (_networkScrim.Visible)
@@ -3102,6 +3166,11 @@ public sealed partial class GameRoot : Node3D
 
     public override void _Process(double delta)
     {
+        if (_raceLoad != null)
+        {
+            AdvanceRaceLoad();
+            return;
+        }
         _frameCounter++;
         if (_captureFrame >= 0 && _captureStartUsec == 0 && _frameCounter >= 4)
         {
@@ -3115,6 +3184,7 @@ public sealed partial class GameRoot : Node3D
             _captureStartFrame = _frameCounter;
         }
         UpdateFade((float)delta);
+        if (_raceLoad != null) return;
         if (_screen == RootScreen.Lobby)
         {
             if (_turntable != null) _turntable.RotateY((float)delta * 0.27f);
@@ -3136,6 +3206,8 @@ public sealed partial class GameRoot : Node3D
 
     public override void _ExitTree()
     {
+        _raceLoad?.Dispose();
+        if (IsInstanceValid(_world) && !_world!.IsInsideTree()) _world.Free();
         CleanupTray();
         VehicleVisual.ClearGlbCache();
         RuntimeAssets.Clear();

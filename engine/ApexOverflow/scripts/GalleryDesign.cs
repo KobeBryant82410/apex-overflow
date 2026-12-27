@@ -6,16 +6,14 @@ using System.Threading.Tasks;
 
 namespace ApexOverflowNative;
 
-/// <summary>
-/// 车辆图鉴：从完整车辆目录挑选六款车编入首页车库。编组始终保存为六个唯一车型；
-/// 选中右侧槽位后点击左侧车型即可替换，已编入的车型会自动与当前槽位对调。
-/// </summary>
 public sealed partial class GameRoot
 {
     private const int GallerySlotCount = 6;
 
     private bool _galleryOpen;
-    private int _gallerySlot;
+    private readonly List<VehicleDef> _galleryDraft = new(GallerySlotCount);
+    private Button _galleryDone = null!;
+    private bool _galleryHiddenUnlocked;
     private string _galleryHint = "";
     private Control? _galleryScrim;
     private Control? _galleryDynamicHost;
@@ -29,8 +27,8 @@ public sealed partial class GameRoot
     private static readonly Dictionary<string, Texture2D?> GalleryThumbCache = new();
 
     public bool GalleryOpen => _galleryOpen;
-    public int SelectedGallerySlot => _gallerySlot;
-    public int SelectedGarageCount => HomeGarageDeck().Length;
+    public int SelectedGarageCount => _galleryOpen ? _galleryDraft.Count : HomeGarageDeck().Length;
+
 
     private VehicleDef[] HomeGarageDeck()
     {
@@ -142,11 +140,11 @@ public sealed partial class GameRoot
             LobbyFonts.Caps, 9, LobbyPalette.Cyan);
         LobbyText(panel, "车辆图鉴", new Vector2(28f, 30f), new Vector2(144f, 44f),
             LobbyFonts.CjkHeavy, 27, LobbyPalette.Text);
-        LobbyText(panel, "先选右侧车位，再点击左侧车型替换。已入库的车型会自动交换位置。",
+        LobbyText(panel, "按顺序点选六辆车，再点一次可取消。确认后回首页选择参赛车辆。",
             new Vector2(182f, 43f), new Vector2(710f, 24f), LobbyFonts.CjkMedium, 13,
             LobbyPalette.Muted);
 
-        _galleryCountLabel = LobbyText(panel, "首页编组 6 / 6", new Vector2(938f, 31f), new Vector2(170f, 30f),
+        _galleryCountLabel = LobbyText(panel, "已选 0 / 6", new Vector2(938f, 31f), new Vector2(170f, 30f),
             LobbyFonts.CjkMedium, 12, LobbyPalette.CyanBright, HorizontalAlignment.Right);
 
         var closeButton = new Button
@@ -154,7 +152,7 @@ public sealed partial class GameRoot
             Name = "GalleryCloseButton",
             Position = new Vector2(1126f, 22f),
             Size = new Vector2(128f, 38f),
-            Text = "关闭  ·  ESC",
+            Text = "取消  ·  ESC",
         };
         StyleQuietLobbyButton(closeButton, 11);
         closeButton.Pressed += CloseGallery;
@@ -202,10 +200,16 @@ public sealed partial class GameRoot
             Name = "GalleryResetButton",
             Position = new Vector2(888f, 752f),
             Size = new Vector2(166f, 42f),
-            Text = "恢复默认六车",
+            Text = "清空选择",
         };
         StyleQuietLobbyButton(resetButton, 11);
-        resetButton.Pressed += ResetGalleryGarage;
+        resetButton.Pressed += () =>
+        {
+            _galleryDraft.Clear();
+            _galleryHint = "";
+            RefreshGalleryUi();
+            _audio?.PlayUiClick();
+        };
         panel.AddChild(resetButton);
 
         var doneButton = new Button
@@ -213,10 +217,11 @@ public sealed partial class GameRoot
             Name = "GalleryDoneButton",
             Position = new Vector2(1066f, 752f),
             Size = new Vector2(190f, 42f),
-            Text = "完成并返回大厅  ·  ESC",
+            Text = "确认并返回首页",
         };
         ApplyGalleryPrimaryButtonStyle(doneButton);
-        doneButton.Pressed += CloseGallery;
+        _galleryDone = doneButton;
+        doneButton.Pressed += ConfirmGallery;
         panel.AddChild(doneButton);
     }
 
@@ -331,14 +336,8 @@ public sealed partial class GameRoot
         if (_galleryOpen || _screen != RootScreen.Lobby || _fadePhase != 0 || _settingsOpen) return;
         if (_networkScrim != null && _networkScrim.Visible) return;
         _galleryOpen = true;
-        VehicleDef[] deck = HomeGarageDeck();
-        int currentSlot = -1;
-        for (int i = 0; i < deck.Length && i < GallerySlotCount; i++)
-        {
-            if (deck[i].Id == _selectedVehicle.Id) { currentSlot = i; break; }
-        }
-        _gallerySlot = currentSlot >= 0 ? currentSlot : 0;
-        _galleryHint = "滚轮浏览车型    /    数字键 1–6 选择车位    /    ESC 返回大厅";
+        _galleryDraft.Clear();
+        _galleryHint = "";
         if (_galleryScroll != null) _galleryScroll.ScrollVertical = 0;
         if (_galleryScrim != null) _galleryScrim.Visible = true;
         RefreshGalleryUi();
@@ -349,99 +348,45 @@ public sealed partial class GameRoot
     {
         if (!_galleryOpen) return;
         _galleryOpen = false;
+        _galleryDraft.Clear();
         if (_galleryScrim != null) _galleryScrim.Visible = false;
         _audio?.PlayUiClick();
     }
 
-    public void SelectGallerySlot(int slot)
+    private void RemoveGallerySlot(int index)
     {
-        _gallerySlot = ((slot % GallerySlotCount) + GallerySlotCount) % GallerySlotCount;
-        _galleryHint = $"正在编辑首页槽位 {_gallerySlot + 1:00}，点击左侧任意可选车型进行替换。";
+        if ((uint)index < _galleryDraft.Count) ToggleGalleryVehicle(_galleryDraft[index]);
+    }
+
+    private void ToggleGalleryVehicle(VehicleDef vehicle)
+    {
+        if (!_galleryOpen) return;
+        _galleryHint = "";
+        if (GameData.IsHiddenVehicle(vehicle.Id) && !PlayerProfile.HiddenVehicleUnlocked)
+            _galleryHint = "请先在设置中解锁隐藏车辆。";
+        else if (!_galleryDraft.Remove(vehicle))
+        {
+            if (_galleryDraft.Count < GallerySlotCount) _galleryDraft.Add(vehicle);
+            else _galleryHint = "已选满六辆。要换车，请先取消其中一辆。";
+        }
         RefreshGalleryUi();
         _audio?.PlayUiClick();
     }
 
-    public bool AssignGalleryVehicleToSlot(string vehicleId, int slot)
+    private void ConfirmGallery()
     {
-        slot = ((slot % GallerySlotCount) + GallerySlotCount) % GallerySlotCount;
-        VehicleDef target = GameData.Vehicle(vehicleId);
-        if (GameData.IsHiddenVehicle(target.Id) && !PlayerProfile.HiddenVehicleUnlocked)
-        {
-            _galleryHint = $"{target.ShortName} 尚未解锁：请先在设置中心开启“隐藏车辆解锁”，再编入首页车库。";
-            RefreshGalleryUi();
-            _audio?.PlayUiClick();
-            return false;
-        }
-
-        VehicleDef[] deck = HomeGarageDeck();
-        var ids = new string[GallerySlotCount];
-        for (int i = 0; i < GallerySlotCount; i++)
-            ids[i] = deck[Mathf.Min(i, deck.Length - 1)].Id;
-
-        int existing = Array.IndexOf(ids, target.Id);
-        if (existing == slot)
-        {
-            _gallerySlot = (slot + 1) % GallerySlotCount;
-            _galleryHint = $"{target.ShortName} 已在首页槽位 {slot + 1:00}；当前编辑槽位切换为 {_gallerySlot + 1:00}。";
-            RefreshGalleryUi();
-            _audio?.PlayUiClick();
-            return true;
-        }
-
-        string displaced = deck[Mathf.Min(slot, deck.Length - 1)].ShortName;
-        if (existing >= 0)
-        {
-            (ids[existing], ids[slot]) = (ids[slot], ids[existing]);
-            _galleryHint = $"已将 {target.ShortName} 调到槽位 {slot + 1:00}，{displaced} 对调到槽位 {existing + 1:00}。";
-        }
-        else
-        {
-            ids[slot] = target.Id;
-            _galleryHint = $"已将 {target.ShortName} 编入槽位 {slot + 1:00}，替换 {displaced}。";
-        }
-
-        PlayerProfile.SetGarageVehicles(ids);
-        SyncSelectionAfterGalleryEdit(target);
-        _gallerySlot = (slot + 1) % GallerySlotCount;
-        _galleryHint += $" 当前编辑槽位：{_gallerySlot + 1:00}。";
-        RefreshGalleryUi();
+        if (!_galleryOpen || _galleryDraft.Count != GallerySlotCount) return;
+        var first = _galleryDraft[0];
+        PlayerProfile.SetGarageVehicles(_galleryDraft.Select(vehicle => vehicle.Id).ToArray());
+        CloseGallery();
+        bool changed = _selectedVehicle.Id != first.Id;
+        _selectedVehicle = first;
+        if (_network.Active && !_network.IsHost) _network.UpdateVehicle(first.Id);
+        _audio?.SetVehicle(first.Id);
         UpdateLobbyUi();
-        RebuildLobbyVehicle();
-        _audio?.PlayUiClick();
-        return true;
+        if (changed) RebuildLobbyVehicle();
     }
 
-    public void ResetGalleryGarage()
-    {
-        PlayerProfile.SetGarageVehicles(GameData.DefaultGarageIds);
-        VehicleDef[] deck = HomeGarageDeck();
-        VehicleDef preferred = deck.Length > 0 ? deck[0] : _selectedVehicle;
-        SyncSelectionAfterGalleryEdit(preferred);
-        _gallerySlot = 0;
-        _galleryHint = "已恢复默认六车编组；可继续选择右侧槽位并点击左侧车型自定义首页车库。";
-        RefreshGalleryUi();
-        UpdateLobbyUi();
-        RebuildLobbyVehicle();
-        _audio?.PlayUiClick();
-    }
-
-    private void SyncSelectionAfterGalleryEdit(VehicleDef preferred)
-    {
-        VehicleDef[] deck = HomeGarageDeck();
-        if (deck.Length == 0) return;
-        bool preferredInDeck = false;
-        bool currentInDeck = false;
-        for (int i = 0; i < deck.Length; i++)
-        {
-            if (deck[i].Id == preferred.Id) preferredInDeck = true;
-            if (deck[i].Id == _selectedVehicle.Id) currentInDeck = true;
-        }
-        if (!currentInDeck || preferredInDeck)
-            _selectedVehicle = preferredInDeck ? preferred : deck[0];
-        if (_network.Active && !_network.IsHost)
-            _network.UpdateVehicle(_selectedVehicle.Id);
-        _audio?.SetVehicle(_selectedVehicle.Id);
-    }
 
     private void ClearDynamicChildren(Control host)
     {
@@ -455,36 +400,24 @@ public sealed partial class GameRoot
     private void RefreshGalleryUi()
     {
         if (_galleryDynamicHost == null || _galleryListHost == null) return;
+        if (_galleryHiddenUnlocked != PlayerProfile.HiddenVehicleUnlocked)
+        {
+            _galleryHiddenUnlocked = PlayerProfile.HiddenVehicleUnlocked;
+            ClearDynamicChildren(_galleryListHost);
+            _galleryVehicleButtons.Clear();
+            if (!_galleryHiddenUnlocked) _galleryDraft.Remove(GameData.HiddenVehicle);
+        }
         ClearDynamicChildren(_galleryDynamicHost);
-        ClearDynamicChildren(_galleryListHost);
         _gallerySlotButtons.Clear();
-        _galleryVehicleButtons.Clear();
-
         VehicleDef[] all = GameData.AllVehicles;
-        VehicleDef[] deck = HomeGarageDeck();
-        var ids = new string[GallerySlotCount];
-        var slots = new int[all.Length];
-        for (int i = 0; i < all.Length; i++) slots[i] = -1;
-        for (int i = 0; i < GallerySlotCount; i++)
-        {
-            ids[i] = deck[Mathf.Min(i, deck.Length - 1)].Id;
-            for (int j = 0; j < all.Length; j++)
-            {
-                if (all[j].Id == ids[i]) { slots[j] = i; break; }
-            }
-        }
+        int count = _galleryDraft.Count;
+        int missing = GallerySlotCount - count;
+        _galleryDone.Disabled = missing != 0;
+        _galleryDone.Text = missing == 0 ? "确认并返回首页  ↵" : $"还需选择 {missing} 辆";
+        if (_galleryCountLabel != null) _galleryCountLabel.Text = $"已选 {count} / {GallerySlotCount}  ·  图鉴 {all.Length:00}";
+        if (_galleryHintLabel != null) _galleryHintLabel.Text = _galleryHint.Length > 0 ? _galleryHint :
+            missing == 0 ? "按 Enter 确认编组，回首页切换参赛车辆。" : "滚轮浏览车型    /    点击已选车辆或按数字键 1–6 移除    /    ESC 取消";
 
-        if (_galleryCountLabel != null)
-        {
-            int selectable = 0;
-            for (int i = 0; i < deck.Length; i++)
-            {
-                if (GameData.IsHiddenVehicle(deck[i].Id) && !PlayerProfile.HiddenVehicleUnlocked) continue;
-                selectable++;
-            }
-            _galleryCountLabel.Text = $"首页编组 {selectable} / {GallerySlotCount}  ·  图鉴 {all.Length:00}";
-        }
-        if (_galleryHintLabel != null) _galleryHintLabel.Text = _galleryHint;
 
         LobbyText(_galleryDynamicHost, "全部车型", new Vector2(24f, 96f), new Vector2(110f, 19f),
             LobbyFonts.CjkMedium, 11, LobbyPalette.Text);
@@ -506,8 +439,21 @@ public sealed partial class GameRoot
             int row = i / 3;
             VehicleDef def = all[i];
             bool locked = GameData.IsHiddenVehicle(def.Id) && !PlayerProfile.HiddenVehicleUnlocked;
-            bool current = def.Id == _selectedVehicle.Id;
-            int selectedSlot = slots[i];
+            int selectedSlot = _galleryDraft.IndexOf(def);
+            if (i < _galleryVehicleButtons.Count)
+            {
+                Button existing = _galleryVehicleButtons[i];
+                var card = existing.GetChild<GalleryVehicleCardPaint>(0);
+                if (card.SelectedSlot != selectedSlot)
+                {
+                    if ((card.SelectedSlot >= 0) != (selectedSlot >= 0))
+                        ApplyGalleryCardButtonStyle(existing, selectedSlot >= 0, locked);
+                    card.Configure(i, def, selectedSlot, locked, false);
+                    if (existing.GetChild(1) is LobbyCarGlyph glyph)
+                        glyph.SetVehicle(def, selectedSlot >= 0 ? LobbyPalette.Cyan : def.Accent, selectedSlot >= 0);
+                }
+                continue;
+            }
             float x = leftX + column * (cardW + colGap);
             float y = row * (cardH + rowGap);
             var button = new Button
@@ -520,9 +466,7 @@ public sealed partial class GameRoot
                 MouseDefaultCursorShape = locked ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand,
             };
             ApplyGalleryCardButtonStyle(button, selectedSlot >= 0, locked);
-            int slotForClick = _gallerySlot;
-            string vehicleId = def.Id;
-            button.Pressed += () => AssignGalleryVehicleToSlot(vehicleId, slotForClick);
+            button.Pressed += () => ToggleGalleryVehicle(def);
             _galleryListHost.AddChild(button);
 
             var paint = new GalleryVehicleCardPaint
@@ -531,7 +475,7 @@ public sealed partial class GameRoot
                 Size = new Vector2(cardW, cardH),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
-            paint.Configure(i, def, selectedSlot, locked, current);
+            paint.Configure(i, def, selectedSlot, locked, false);
             button.AddChild(paint);
 
             AddGalleryVehicleVisual(button, def, new Vector2(16f, 53f), new Vector2(cardW - 32f, 99f),
@@ -552,9 +496,8 @@ public sealed partial class GameRoot
         for (int i = 0; i < GallerySlotCount; i++)
         {
             int slotIndex = i;
-            VehicleDef def = deck[Mathf.Min(i, deck.Length - 1)];
-            bool active = i == _gallerySlot;
-            bool current = def.Id == _selectedVehicle.Id;
+            bool filled = i < count;
+            bool active = i == count - 1;
             var button = new Button
             {
                 Name = $"GallerySlotRow{i + 1}",
@@ -564,9 +507,18 @@ public sealed partial class GameRoot
                 FocusMode = Control.FocusModeEnum.None,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand,
             };
-            ApplyGallerySlotButtonStyle(button, active, current);
-            button.Pressed += () => SelectGallerySlot(slotIndex);
+            ApplyGallerySlotButtonStyle(button, active, false);
             _galleryDynamicHost.AddChild(button);
+            _gallerySlotButtons.Add(button);
+            if (!filled)
+            {
+                button.MouseFilter = Control.MouseFilterEnum.Ignore;
+                LobbyText(button, $"{i + 1:00}    /    待选择", new Vector2(16f, 21f), new Vector2(300f, 24f),
+                    LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
+                continue;
+            }
+            VehicleDef def = _galleryDraft[i];
+            button.Pressed += () => RemoveGallerySlot(slotIndex);
 
             var paint = new GallerySlotPaint
             {
@@ -574,15 +526,15 @@ public sealed partial class GameRoot
                 Size = new Vector2(slotW, slotH),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
-            paint.Configure(i, def, active, current);
+            paint.Configure(i, def, active, false);
             button.AddChild(paint);
 
             AddGalleryVehicleVisual(button, def, new Vector2(slotW - 116f, 7f), new Vector2(106f, 52f),
-                false, active || current);
-            _gallerySlotButtons.Add(button);
+                false, active);
         }
 
-        VehicleDef activeVehicle = deck[Mathf.Min(_gallerySlot, deck.Length - 1)];
+        if (count == 0) return;
+        VehicleDef activeVehicle = _galleryDraft[^1];
         var detail = new GalleryDetailPaint
         {
             Name = "GalleryActiveSlotDetail",
@@ -590,7 +542,7 @@ public sealed partial class GameRoot
             Size = new Vector2(404f, 146f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        detail.Configure(_gallerySlot, activeVehicle);
+        detail.Configure(count - 1, activeVehicle);
         _galleryDynamicHost.AddChild(detail);
     }
 
@@ -809,6 +761,7 @@ public sealed partial class GalleryVehicleCardPaint : Control
     private int _index;
     private VehicleDef? _def;
     private int _selectedSlot = -1;
+    public int SelectedSlot => _selectedSlot;
     private bool _locked;
     private bool _current;
 
@@ -926,7 +879,7 @@ public sealed partial class GallerySlotPaint : Control
         LobbyDraw.Text(this, LobbyFonts.CjkRegular, meta, 60f, 26f, 11,
             _active ? LobbyPalette.A(LobbyPalette.Text, 0.74f) : LobbyPalette.Muted);
 
-        string state = _current ? "当前展车" : (_active ? "编辑槽位" : $"{def.Drive}  ·  {def.EngineLabel}");
+        string state = _active ? "点击移除" : $"{def.Drive}  ·  {def.EngineLabel}";
         state = LobbyDraw.Fit(LobbyFonts.CjkMedium, state, 10, textW);
         LobbyDraw.Text(this, LobbyFonts.CjkMedium, state, 60f, 43f, 10,
             (_current || _active) ? LobbyPalette.Cyan : LobbyPalette.MutedDim);
@@ -956,7 +909,7 @@ public sealed partial class GalleryDetailPaint : Control
         DrawRect(new Rect2(0f, 14f, 3f, Size.Y - 28f),
             GameData.IsHiddenVehicle(def.Id) ? LobbyPalette.Orange : LobbyPalette.Cyan);
 
-        LobbyDraw.Text(this, LobbyFonts.Caps, $"ACTIVE SLOT {_slot + 1:00}  /  当前编辑槽位", 16f, 10f, 9,
+        LobbyDraw.Text(this, LobbyFonts.Caps, $"SLOT {_slot + 1:00}  /  最近选择", 16f, 10f, 9,
             LobbyPalette.Cyan);
         LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{_slot + 1:00}", Size.X - 82f, 10f, 30,
             LobbyPalette.A(LobbyPalette.Text, 0.16f), 66f, HorizontalAlignment.Right);

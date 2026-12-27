@@ -47,8 +47,8 @@ public static class RuntimeAssets
                     return null;
                 }
                 ulong t0 = Time.GetTicksMsec();
-                var doc = new GltfDocument();
-                var state = new GltfState();
+                using var doc = new GltfDocument();
+                using var state = new GltfState();
                 // 直接传 res:// 路径：编辑器与导出 PCK 内都能经 FileAccess 解析。
                 Error err = doc.AppendFromFile(loadPath, state);
                 if (err != Error.Ok)
@@ -319,6 +319,25 @@ public static class RuntimeAssets
         foreach (Node child in node.GetChildren()) ConfigureFittedVisuals(child, visibilityEnd, castShadow);
     }
 
+    public static int MeshTriangles(Mesh mesh)
+    {
+        int total = 0;
+        for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+        {
+            if (mesh is ArrayMesh array)
+            {
+                int count = array.SurfaceGetArrayIndexLen(surface);
+                total += (count > 0 ? count : array.SurfaceGetArrayLen(surface)) / 3;
+                continue;
+            }
+            using var arrays = mesh.SurfaceGetArrays(surface);
+            var indices = arrays[(int)Mesh.ArrayType.Index];
+            total += (indices.VariantType == Variant.Type.Nil
+                ? arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length : indices.AsInt32Array().Length) / 3;
+        }
+        return total;
+    }
+
     public static int CountTriangles(Node root)
     {
         int total = 0;
@@ -326,23 +345,7 @@ public static class RuntimeAssets
         {
             if (node is MeshInstance3D { Mesh: not null } mi)
             {
-                int surfaces = mi.Mesh.GetSurfaceCount();
-                if (surfaces > 0)
-                {
-                    var arrays = mi.Mesh.SurfaceGetArrays(0);
-                    var idx = arrays[(int)Mesh.ArrayType.Index];
-                    var verts = arrays[(int)Mesh.ArrayType.Vertex];
-                    if (idx.VariantType != Variant.Type.Nil) total += idx.AsInt32Array().Length / 3;
-                    else if (verts.VariantType != Variant.Type.Nil) total += verts.AsVector3Array().Length / 3;
-                }
-                for (int s = 1; s < surfaces; s++)
-                {
-                    var arr = mi.Mesh.SurfaceGetArrays(s);
-                    var idx = arr[(int)Mesh.ArrayType.Index];
-                    var verts = arr[(int)Mesh.ArrayType.Vertex];
-                    if (idx.VariantType != Variant.Type.Nil) total += idx.AsInt32Array().Length / 3;
-                    else if (verts.VariantType != Variant.Type.Nil) total += verts.AsVector3Array().Length / 3;
-                }
+                total += MeshTriangles(mi.Mesh);
             }
             foreach (Node child in node.GetChildren()) Walk(child);
         }

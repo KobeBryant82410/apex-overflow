@@ -114,8 +114,8 @@ public sealed partial class VehicleVisual : Node3D
                     GD.Print($"[VehicleVisual] {def.Id}: GLB 文件不存在 {def.ModelPath}，使用程序化车身");
                     return false;
                 }
-                var doc = new GltfDocument();
-                var state = new GltfState();
+                using var doc = new GltfDocument();
+                using var state = new GltfState();
                 Error err = doc.AppendFromFile(loadPath, state);
                 if (err != Error.Ok)
                 {
@@ -177,9 +177,9 @@ public sealed partial class VehicleVisual : Node3D
         GlbCacheOrder.Add(id);
     }
 
-    private static void TrimGlbCache(string keepId)
+    internal static void TrimGlbCache(string keepId, int limit = GlbCacheLimit)
     {
-        while (GlbCacheOrder.Count > GlbCacheLimit)
+        while (GlbCacheOrder.Count > limit)
         {
             string evict = GlbCacheOrder.FirstOrDefault(id => id != keepId) ?? GlbCacheOrder[0];
             GlbCacheOrder.Remove(evict);
@@ -281,21 +281,7 @@ public sealed partial class VehicleVisual : Node3D
     {
         int total = 0;
         if (node is MeshInstance3D mi && mi.Mesh != null && mi.Visible)
-        {
-            int surfaces = mi.Mesh.GetSurfaceCount();
-            for (int s = 0; s < surfaces; s++)
-            {
-                var arrays = mi.Mesh.SurfaceGetArrays(s);
-                if (arrays.Count <= (int)Mesh.ArrayType.Index) continue;
-                var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
-                if (idx.Length > 0) total += idx.Length / 3;
-                else
-                {
-                    var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                    total += verts.Length / 3;
-                }
-            }
-        }
+            total += RuntimeAssets.MeshTriangles(mi.Mesh);
         foreach (Node c in node.GetChildren()) total += CountMeshTriangles(c);
         return total;
     }

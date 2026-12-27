@@ -691,7 +691,7 @@ public static class GameData
             CarWidth = 2.06f,
             CarHeight = 1.20f,
             WheelRadius = 0.35f,
-            ModelYawRad = Mathf.Pi,
+            ModelYawRad = 0f,
             ModelPitchRad = 0f,
             VisualWheelRadius = 0.35f,
             TriCount = 888289,

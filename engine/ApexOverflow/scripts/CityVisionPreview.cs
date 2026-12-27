@@ -110,7 +110,7 @@ public sealed partial class CityVisionPreview : Node3D
     private Label _lblFooter = null!;
     private VisionMapControl _map = null!;
 
-    public static CityVisionPreview BuildRaceCity(Node host, TrackDef def, TrackRoute route, ThemeStyle style)
+    internal static CityVisionPreview CreateRaceCity(Node host, TrackDef def, TrackRoute route, ThemeStyle style)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(def);
@@ -132,6 +132,12 @@ public sealed partial class CityVisionPreview : Node3D
             _clearance = new RouteClearance(route),
         };
         host.AddChild(city);
+        return city;
+    }
+
+    internal IEnumerable<string> BuildCityStages()
+    {
+        var city = this;
         var stageWatch = System.Diagnostics.Stopwatch.StartNew();
         long t0 = stageWatch.ElapsedMilliseconds;
 
@@ -145,22 +151,27 @@ public sealed partial class CityVisionPreview : Node3D
         long t3 = stageWatch.ElapsedMilliseconds;
         city.BuildHarbor();
         long t4 = stageWatch.ElapsedMilliseconds;
+        foreach (string stage in CityTreeKit.LoadStages()) yield return stage;
+        yield return "布置城市绿化";
         city.BuildParks();
         long t5 = stageWatch.ElapsedMilliseconds;
+        yield return "构建街区";
         city.BuildStreetfront();
         long t6 = stageWatch.ElapsedMilliseconds;
+        yield return "构建天际线";
         city.BuildTowers();
         long t7 = stageWatch.ElapsedMilliseconds;
         city.BuildLandmarks();
         long t8 = stageWatch.ElapsedMilliseconds;
+        yield return "布置城市设施";
         city.BuildFurniture();
         long t9 = stageWatch.ElapsedMilliseconds;
+        yield return "合并城市场景";
         city.CommitRaceCity();
         long t10 = stageWatch.ElapsedMilliseconds;
         GD.Print($"[CloudBayCityProfile] ground={t1 - t0} road={t2 - t1} reserve={t3 - t2} " +
                  $"harbor={t4 - t3} parks={t5 - t4} streetfront={t6 - t5} towers={t7 - t6} " +
                  $"landmarks={t8 - t7} furniture={t9 - t8} commit={t10 - t9} total={t10}");
-        return city;
     }
 
     private void CommitRaceCity()

@@ -80,7 +80,12 @@ public static class CityTreeKit
 
     public static void EnsureLoaded()
     {
-        if (_loaded) return;
+        foreach (string stage in LoadStages()) { }
+    }
+
+    internal static IEnumerable<string> LoadStages()
+    {
+        if (_loaded) yield break;
         _totalTriangles = 0;
         _totalGeneratedLods = 0;
         var loadedBySource = new Dictionary<string, TreeAsset>();
@@ -94,6 +99,7 @@ public static class CityTreeKit
                     Assets[(species, variant)] = cached;
                     continue;
                 }
+                yield return $"加载树木模型  {loadedBySource.Count + 1} / 2";
                 Node3D? inst = RuntimeAssets.Instantiate(resPath);
                 if (inst == null)
                     throw new InvalidOperationException($"CityTreeKit scanned tree missing or unreadable: {resPath}");
@@ -128,42 +134,21 @@ public static class CityTreeKit
                 Mesh[] lodMeshes = new Mesh[6];
                 int[] lodTriangles = new int[6];
                 lodMeshes[0] = mesh;
-                lodTriangles[0] = mesh.GetFaces().Length / 3;
-                if (mesh.GetSurfaceCount() > 0)
+                lodTriangles[0] = RuntimeAssets.MeshTriangles(mesh);
+                if (surfaces > 0)
                 {
                     try
                     {
-                        ImporterMesh importer = ImporterMesh.FromMesh(mesh);
-                        importer.GenerateLods(24f, 60f, new Godot.Collections.Array());
-                        long lodLevels = 0;
-                        string lodSummary = "";
-                        for (int surface = 0; surface < importer.GetSurfaceCount(); surface++)
+                        var indices = LoadLodIndices(mesh, resPath, out int levels);
+                        _totalGeneratedLods += levels;
+                        for (int level = 2; level <= 4; level++)
                         {
-                            int lodCount = importer.GetSurfaceLodCount(surface);
-                            lodLevels += lodCount;
-                            lodSummary += $" s{surface}:{lodCount}[";
-                            for (int li = 0; li < lodCount; li++)
-                            {
-                                int lodTris = importer.GetSurfaceLodIndices(surface, li).Length / 3;
-                                lodSummary += $"{(li == 0 ? "" : ",")}{importer.GetSurfaceLodSize(surface, li):0.00}/{lodTris}";
-                            }
-                            lodSummary += "]";
+                            ArrayMesh? explicitMesh = BuildExplicitLodMesh(mesh, indices, level, out int explicitTris);
+                            if (explicitMesh == null) continue;
+                            lodMeshes[level] = explicitMesh;
+                            lodTriangles[level] = explicitTris;
                         }
-                        if (lodLevels > 0)
-                        {
-                            _totalGeneratedLods += lodLevels;
-                            string explicitSummary = "";
-                            for (int level = 2; level <= 4; level++)
-                            {
-                                ArrayMesh? explicitMesh = BuildExplicitLodMesh(mesh, importer, level, out int explicitTris);
-                                if (explicitMesh == null) continue;
-                                lodMeshes[level] = explicitMesh;
-                                lodTriangles[level] = explicitTris;
-                                explicitSummary += $"{(level == 1 ? "" : ",")}{explicitTris}";
-                            }
-                            GD.Print($"[CityTreeKit] explicitLods {System.IO.Path.GetFileName(resPath)} levels=[{explicitSummary}] " +
-                                     $"raw={lodTriangles[0]:N0} generated={lodSummary}");
-                        }
+                        GD.Print($"[CityTreeKit] {AssetKey(resPath)} levels={levels} triangles={string.Join(',', lodTriangles)}");
                     }
                     catch (Exception ex)
                     {
@@ -172,17 +157,18 @@ public static class CityTreeKit
                 }
 
                 Aabb box = foundTransform * found.GetAabb();
-                Vector3[] faces = mesh.GetFaces();
-                int tris = faces.Length / 3;
+                int tris = lodTriangles[0];
                 Vector3 boxCenter = box.Position + box.Size * 0.5f;
                 float radialSq = 0f;
-                for (int f = 0; f < faces.Length; f++)
+                for (int surface = 0; surface < surfaces; surface++)
                 {
-                    Vector3 p = foundTransform * faces[f];
-                    float dx = p.X - boxCenter.X;
-                    float dz = p.Z - boxCenter.Z;
-                    float d = dx * dx + dz * dz;
-                    if (d > radialSq) radialSq = d;
+                    using var arrays = mesh.SurfaceGetArrays(surface);
+                    Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                    foreach (Vector3 vertex in vertices)
+                    {
+                        Vector3 offset = foundTransform * vertex - boxCenter;
+                        radialSq = MathF.Max(radialSq, offset.X * offset.X + offset.Z * offset.Z);
+                    }
                 }
                 DistributeTunedMaterials(mesh, lodMeshes);
                 ApplySpeciesLodPolicy(resPath, lodMeshes, lodTriangles);
@@ -415,29 +401,90 @@ public static class CityTreeKit
         GD.PushWarning($"[CityTreeKit] unsupported vertex channel {channel} type={v.VariantType}");
     }
 
-    private static ArrayMesh? BuildExplicitLodMesh(Mesh source, ImporterMesh importer, int level, out int triangles)
+    private static int[][] LoadLodIndices(Mesh mesh, string path, out int levels)
+    {
+        int surfaces = mesh.GetSurfaceCount();
+        var indices = new int[surfaces * 3][];
+        string key = AssetKey(path);
+        string cache = ProjectSettings.GlobalizePath($"user://{key}.lod");
+        string source = RuntimeAssets.Resolve(path);
+        string binary = RuntimeAssets.Resolve(path.Replace($"{key}_1k.gltf", $"{key}.bin"));
+        string version = $"v1:{Engine.GetVersionInfo()["hex"]}:{FileAccess.GetSha256(source)}:{FileAccess.GetSha256(binary)}";
+        try
+        {
+            if (System.IO.File.Exists(cache) && new System.IO.FileInfo(cache).Length is > 32 and < 64000000)
+            {
+                byte[] bytes = System.IO.File.ReadAllBytes(cache);
+                int size = bytes.Length - 32;
+                using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes, 0, size));
+                if (bytes.AsSpan(size).SequenceEqual(System.Security.Cryptography.SHA256.HashData(bytes.AsSpan(0, size))) &&
+                    reader.ReadString() == version && reader.ReadInt32() == surfaces)
+                {
+                    levels = reader.ReadInt32();
+                    for (int slot = 0; slot < indices.Length; slot++)
+                    {
+                        int count = reader.ReadInt32();
+                        if (count < 0 || count > (size - reader.BaseStream.Position) / sizeof(int) || count % 3 != 0)
+                            throw new System.IO.InvalidDataException();
+                        indices[slot] = new int[count];
+                        reader.BaseStream.ReadExactly(System.Runtime.InteropServices.MemoryMarshal.AsBytes(indices[slot].AsSpan()));
+                    }
+                    GD.Print($"[CityTreeKit] index cache hit {key}");
+                    return indices;
+                }
+            }
+        }
+        catch (Exception error) { GD.PushWarning($"Tree cache read: {error.Message}"); }
+
+        using var importer = ImporterMesh.FromMesh(mesh);
+        using var poses = new Godot.Collections.Array();
+        importer.GenerateLods(24f, 60f, poses);
+        levels = 0;
+        for (int surface = 0; surface < surfaces; surface++)
+        {
+            int count = importer.GetSurfaceLodCount(surface);
+            levels += count;
+            for (int tier = 0; tier < 3; tier++)
+                indices[surface * 3 + tier] = count == 0 ? Array.Empty<int>()
+                    : importer.GetSurfaceLodIndices(surface, Math.Min(tier + 1, count - 1));
+        }
+        string temp = cache + $".{System.Environment.ProcessId}.tmp";
+        try
+        {
+            using var data = new System.IO.MemoryStream();
+            using var writer = new System.IO.BinaryWriter(data);
+            writer.Write(version);
+            writer.Write(surfaces);
+            writer.Write(levels);
+            foreach (int[] buffer in indices)
+            {
+                writer.Write(buffer.Length);
+                writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(buffer.AsSpan()));
+            }
+            writer.Write(System.Security.Cryptography.SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
+            System.IO.File.WriteAllBytes(temp, data.GetBuffer().AsSpan(0, (int)data.Length));
+            System.IO.File.Move(temp, cache, true);
+        }
+        catch (Exception error) { GD.PushWarning($"Tree cache write: {error.Message}"); }
+        return indices;
+    }
+
+    private static ArrayMesh? BuildExplicitLodMesh(Mesh source, int[][] tiers, int level, out int triangles)
     {
         triangles = 0;
         int surfaceCount = source.GetSurfaceCount();
-        if (surfaceCount <= 0 || importer.GetSurfaceCount() != surfaceCount) return null;
         var result = new ArrayMesh { ResourceName = $"{source.ResourceName}_ExplicitLod{level}" };
         for (int s = 0; s < surfaceCount; s++)
         {
-            Godot.Collections.Array src = source.SurfaceGetArrays(s);
+            using Godot.Collections.Array src = source.SurfaceGetArrays(s);
             Variant vertexVar = src[(int)Mesh.ArrayType.Vertex];
             if (vertexVar.VariantType == Variant.Type.Nil) return null;
             Vector3[] sourceVertices = vertexVar.AsVector3Array();
             int oldCount = sourceVertices.Length;
             if (oldCount <= 0) return null;
 
-            int[] indices;
-            int lodCount = importer.GetSurfaceLodCount(s);
-            if (lodCount > 0)
-            {
-                int lodIndex = Math.Min(level - 1, lodCount - 1);
-                indices = importer.GetSurfaceLodIndices(s, lodIndex);
-            }
-            else
+            int[] indices = tiers[s * 3 + level - 2];
+            if (indices.Length == 0)
             {
                 Variant indexVar = src[(int)Mesh.ArrayType.Index];
                 if (indexVar.VariantType == Variant.Type.Nil)
@@ -471,7 +518,7 @@ public static class CityTreeKit
                 compactIndices[i] = mapped;
             }
 
-            var dst = new Godot.Collections.Array();
+            using var dst = new Godot.Collections.Array();
             dst.Resize((int)Mesh.ArrayType.Max);
             for (int ch = 0; ch < (int)Mesh.ArrayType.Max; ch++)
             {
@@ -479,9 +526,9 @@ public static class CityTreeKit
                 CopyChannel(src, dst, (Mesh.ArrayType)ch, remap, nextVertex, oldCount);
             }
             dst[(int)Mesh.ArrayType.Index] = compactIndices;
-            result.AddSurfaceFromArrays(importer.GetSurfacePrimitiveType(s), dst);
+            result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, dst);
             result.SurfaceSetMaterial(s, source.SurfaceGetMaterial(s));
-            string surfaceName = importer.GetSurfaceName(s);
+            string surfaceName = source is ArrayMesh array ? array.SurfaceGetName(s) : "";
             if (!string.IsNullOrEmpty(surfaceName)) result.SurfaceSetName(s, surfaceName);
             triangles += compactIndices.Length / 3;
         }
@@ -567,7 +614,7 @@ public static class CityTreeKit
                 VisibilityRangeEnd = tier.End,
                 VisibilityRangeEndMargin = tier.EndMargin,
                 VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                ExtraCullMargin = 32f,
+                ExtraCullMargin = RenderQuality.IsMultiplayerLite ? 2f : 32f,
             };
             if (hasBounds) node.CustomAabb = localBounds.Grow(4f);
             if (streetTreeAudit)
