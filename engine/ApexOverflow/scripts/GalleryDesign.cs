@@ -627,21 +627,19 @@ public sealed partial class GameRoot
             BackgroundColor = new Color(0f, 0f, 0f, 0f),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color(0.72f, 0.80f, 0.94f),
-            AmbientLightEnergy = 0.60f,
+            AmbientLightEnergy = 0.82f,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
-            TonemapMode = Godot.Environment.ToneMapper.Filmic,
-            TonemapExposure = 1.06f,
-            GlowEnabled = true,
-            GlowIntensity = 0.38f,
-            GlowBloom = 0.12f,
-            GlowHdrThreshold = 1.15f,
+            TonemapMode = Godot.Environment.ToneMapper.Agx,
+            TonemapExposure = 1.04f,
+            GlowEnabled = false,
         };
         stage.AddChild(new WorldEnvironment { Environment = environment });
         stage.AddChild(new DirectionalLight3D
         {
             RotationDegrees = new Vector3(-46f, -38f, 0f),
             LightColor = new Color(1.0f, 0.96f, 0.90f),
-            LightEnergy = 1.86f,
+            LightEnergy = 1.40f,
+            LightSpecular = 0.52f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 24f,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
@@ -650,14 +648,16 @@ public sealed partial class GameRoot
         {
             RotationDegrees = new Vector3(-18f, 132f, 0f),
             LightColor = new Color(0.58f, 0.78f, 1.0f),
-            LightEnergy = 0.66f,
+            LightEnergy = 0.52f,
+            LightSpecular = 0.32f,
             ShadowEnabled = false,
         });
         stage.AddChild(new DirectionalLight3D
         {
             RotationDegrees = new Vector3(-24f, -148f, 0f),
-            LightColor = new Color(0.45f, 0.95f, 0.92f),
-            LightEnergy = 1.02f,
+            LightColor = new Color(0.86f, 0.92f, 1f),
+            LightEnergy = 0.65f,
+            LightSpecular = 0.38f,
             ShadowEnabled = false,
         });
 

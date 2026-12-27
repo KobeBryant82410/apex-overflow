@@ -46,6 +46,7 @@ public sealed partial class VehicleVisual : Node3D
         }
         GlbCache.Clear();
         GlbCacheOrder.Clear();
+        _auroraPaint = null;
     }
 
     public void Build(VehicleDef def, bool allowGlb = true)
@@ -318,6 +319,33 @@ public sealed partial class VehicleVisual : Node3D
         return false;
     }
 
+    private static ShaderMaterial? _auroraPaint;
+
+    private static ShaderMaterial AuroraPaint(VehicleDef def)
+    {
+        if (_auroraPaint != null) return _auroraPaint;
+        var shader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                uniform vec4 face_color : source_color;
+                uniform vec4 edge_color : source_color;
+                void fragment() {
+                    float grazing = 1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+                    ALBEDO = mix(face_color.rgb, edge_color.rgb, smoothstep(0.12, 0.86, grazing));
+                    METALLIC = 0.42;
+                    ROUGHNESS = 0.29;
+                    CLEARCOAT = 0.68;
+                    CLEARCOAT_ROUGHNESS = 0.17;
+                }
+                """,
+        };
+        _auroraPaint = new ShaderMaterial { Shader = shader };
+        _auroraPaint.SetShaderParameter("face_color", def.Primary);
+        _auroraPaint.SetShaderParameter("edge_color", def.Accent);
+        return _auroraPaint;
+    }
+
     private static void ConfigureGlbMaterials(Node node, VehicleDef def, bool showroom)
     {
         if (node is MeshInstance3D hidden && !hidden.Visible) return;
@@ -333,6 +361,12 @@ public sealed partial class VehicleVisual : Node3D
                 if (mat is BaseMaterial3D source)
                 {
                     string materialName = source.ResourceName ?? "";
+                    if (def.Id == "porsche-911-gt3" && materialName.Equals("EXT_Carpaint.004", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mi.SetSurfaceOverrideMaterial(s, AuroraPaint(def));
+                        anyOpaque = true;
+                        continue;
+                    }
                     var tuned = source.Duplicate(false) as BaseMaterial3D ?? source;
                     ApplyMaterialProfile(tuned, materialName.ToLowerInvariant(), nodeName, def, showroom);
                     mi.SetSurfaceOverrideMaterial(s, tuned);
@@ -362,7 +396,7 @@ public sealed partial class VehicleVisual : Node3D
                 ApplyFerrariMaterial(bm, mat, node, def, showroom);
                 break;
             case "redwood-r5":
-                ApplyAudiMaterial(bm, mat, node);
+                ApplyAudiMaterial(bm, mat, node, def);
                 break;
             case "neon-rs":
                 ApplySupraMaterial(bm, mat, node, def);
@@ -414,8 +448,23 @@ public sealed partial class VehicleVisual : Node3D
         bool textured = bm.AlbedoTexture != null;
         Color baseColor = bm.AlbedoColor;
 
+        if (def.Id == "pagani-zonda-c12" && mat is "steel" or "plastic" or "grill" or "leather" or "rubber" or "wood")
+            bm.EmissionEnabled = false;
+        if (def.Id == "aston-martin-vulcan" && mat == "interior")
+        {
+            bm.AlbedoColor = new Color("#26282c");
+            bm.Roughness = 0.72f;
+            return;
+        }
+        if ((def.Id, mat) is ("audi-r8", "tyre_rin") or ("pagani-zonda-c12", "steel"))
+        {
+            SetMetal(bm, new Color("#65696f"), 0.76f, 0.32f);
+            return;
+        }
         if (HasNameToken(mat, "tire", "tyre", "rubber", "pneu"))
         {
+            if ((def.Id, mat) is ("aston-martin-vulcan", "tire.001") or ("pagani-zonda-c12", "rubber"))
+                bm.AlbedoColor = new Color("#222428");
             bm.Metallic = Mathf.Min(bm.Metallic, 0.08f);
             bm.Roughness = Mathf.Max(0.82f, bm.Roughness);
             bm.MetallicSpecular = 0.22f;
@@ -423,6 +472,18 @@ public sealed partial class VehicleVisual : Node3D
             return;
         }
 
+        if (def.Id == "porsche-911-gt3" && mat.StartsWith("ext_carpaint_", StringComparison.Ordinal))
+        {
+            SetMetal(bm, def.Secondary, 0.38f, 0.32f);
+            return;
+        }
+        if ((def.Id, mat) is ("nissan-gtr-r35", "auto") or ("audi-r8", "material")
+            or ("aston-martin-vulcan", "paint") or ("pagani-zonda-c12", "car_paint")
+            or ("bmw-m3-e46", "car_paint_-_all_colors"))
+        {
+            SetPaint(bm, def.Primary, 0.45f, 0.28f, 0.70f, 0.15f, 0.06f);
+            return;
+        }
         if (def.Id == "amg-gt-black" && mat == "material_12")
         {
             Color amgPaint = showroom ? ShowroomPaintBoost(def.Primary) : def.Primary;
@@ -867,18 +928,19 @@ public sealed partial class VehicleVisual : Node3D
         }
     }
 
-    private static void ApplyAudiMaterial(BaseMaterial3D bm, string mat, string node)
+    private static void ApplyAudiMaterial(BaseMaterial3D bm, string mat, string node, VehicleDef def)
     {
         if (mat == "audi_90_paint")
         {
-            bm.Metallic = 0.50f;
+            bm.AlbedoColor = def.Primary;
+            bm.Metallic = 0.36f;
             bm.Roughness = 0.42f;
             bm.MetallicSpecular = 0.62f;
             bm.ClearcoatEnabled = true;
-            bm.Clearcoat = 1.0f;
-            bm.ClearcoatRoughness = 0.0f;
+            bm.Clearcoat = 0.70f;
+            bm.ClearcoatRoughness = 0.18f;
             bm.RimEnabled = true;
-            bm.Rim = 0.10f;
+            bm.Rim = 0.06f;
             bm.RimTint = 0.55f;
         }
         else if (mat == "audi_90_paint_black")
