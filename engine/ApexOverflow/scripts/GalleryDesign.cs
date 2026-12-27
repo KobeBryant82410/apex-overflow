@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace ApexOverflowNative;
 
 /// <summary>
-/// 汽车 Gallery：从完整车辆目录挑选六款车编入首页车库。编组始终保存为六个唯一车型；
+/// 车辆图鉴：从完整车辆目录挑选六款车编入首页车库。编组始终保存为六个唯一车型；
 /// 选中右侧槽位后点击左侧车型即可替换，已编入的车型会自动与当前槽位对调。
 /// </summary>
 public sealed partial class GameRoot
@@ -49,9 +49,14 @@ public sealed partial class GameRoot
         if (GalleryThumbCache.TryGetValue(def.Id, out Texture2D? cached)) return cached;
         Texture2D? texture = null;
         string path = RuntimeAssets.Resolve($"res://assets/ui/gallery_thumbs/{def.Id}.png");
-        var image = new Image();
-        if (image.Load(path) == Error.Ok)
-            texture = ImageTexture.CreateFromImage(image);
+        using var image = new Image();
+        Rect2I bounds = image.Load(path) == Error.Ok ? image.GetUsedRect() : default;
+        if (bounds.HasArea())
+        {
+            using Image cropped = image.GetRegion(bounds);
+            cropped.GenerateMipmaps();
+            texture = ImageTexture.CreateFromImage(cropped);
+        }
         GalleryThumbCache[def.Id] = texture;
         return texture;
     }
@@ -70,7 +75,7 @@ public sealed partial class GameRoot
                 Texture = thumb,
                 Position = pos,
                 Size = size,
-                TextureFilter = CanvasItem.TextureFilterEnum.Linear,
+                TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 Modulate = locked ? new Color(1f, 1f, 1f, 0.46f) : Colors.White,
             });
@@ -135,10 +140,10 @@ public sealed partial class GameRoot
 
         LobbyText(panel, "AUTO GALLERY  /  HOME GARAGE", new Vector2(28f, 16f), new Vector2(420f, 14f),
             LobbyFonts.Caps, 9, LobbyPalette.Cyan);
-        LobbyText(panel, "汽车 Gallery", new Vector2(28f, 31f), new Vector2(190f, 36f),
+        LobbyText(panel, "车辆图鉴", new Vector2(28f, 30f), new Vector2(144f, 44f),
             LobbyFonts.CjkHeavy, 27, LobbyPalette.Text);
-        LobbyText(panel, "滚轮浏览左侧完整图鉴，选择右侧槽位后点击车型编入首页；最多六款，已选车型自动对调，始终保持 6 辆不重复。",
-            new Vector2(206f, 45f), new Vector2(690f, 20f), LobbyFonts.CjkRegular, 11,
+        LobbyText(panel, "先选右侧车位，再点击左侧车型替换。已入库的车型会自动交换位置。",
+            new Vector2(182f, 43f), new Vector2(710f, 24f), LobbyFonts.CjkMedium, 13,
             LobbyPalette.Muted);
 
         _galleryCountLabel = LobbyText(panel, "首页编组 6 / 6", new Vector2(938f, 31f), new Vector2(170f, 30f),
@@ -160,7 +165,7 @@ public sealed partial class GameRoot
         {
             Name = "GalleryCatalogScroll",
             Position = new Vector2(22f, 124f),
-            Size = new Vector2(824f, 608f),
+            Size = new Vector2(824f, 600f),
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
             FollowFocus = false,
@@ -171,7 +176,7 @@ public sealed partial class GameRoot
         {
             Name = "GalleryCatalogHost",
             Position = Vector2.Zero,
-            CustomMinimumSize = new Vector2(800f, 1198f),
+            CustomMinimumSize = new Vector2(800f, 600f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         scroll.AddChild(listHost);
@@ -188,9 +193,9 @@ public sealed partial class GameRoot
         _galleryDynamicHost = host;
 
         LobbyRule(panel, new Vector2(24f, 738f), new Vector2(1232f, 1f), 0.10f);
-        _galleryHintLabel = LobbyText(panel, "", new Vector2(26f, 748f), new Vector2(844f, 38f),
-            LobbyFonts.CjkRegular, 10, LobbyPalette.Muted, HorizontalAlignment.Left,
-            TextServer.AutowrapMode.Arbitrary, 2);
+        _galleryHintLabel = LobbyText(panel, "", new Vector2(26f, 762f), new Vector2(834f, 42f),
+            LobbyFonts.CjkMedium, 12, LobbyPalette.Muted, HorizontalAlignment.Left,
+            TextServer.AutowrapMode.WordSmart, 2);
 
         var resetButton = new Button
         {
@@ -254,14 +259,14 @@ public sealed partial class GameRoot
 
         Color idleFill = locked
             ? new Color(0.020f, 0.033f, 0.060f, 0.76f)
-            : new Color(0.030f, 0.052f, 0.095f, 0.94f);
+            : new Color("#101D30");
         Color idleBorder = locked
             ? LobbyPalette.A(LobbyPalette.Text, 0.08f)
             : LobbyPalette.A(LobbyPalette.Text, 0.15f);
         if (selected)
         {
             button.AddThemeStyleboxOverride("normal",
-                Make(new Color(0.038f, 0.092f, 0.130f, 0.98f), LobbyPalette.A(LobbyPalette.Cyan, 0.95f), 1.5f));
+                Make(new Color("#0B2734"), LobbyPalette.A(LobbyPalette.Cyan, 0.60f), 1f));
             button.AddThemeStyleboxOverride("hover",
                 Make(new Color(0.050f, 0.118f, 0.158f, 0.99f), LobbyPalette.CyanBright, 1.5f));
             button.AddThemeStyleboxOverride("pressed",
@@ -333,7 +338,7 @@ public sealed partial class GameRoot
             if (deck[i].Id == _selectedVehicle.Id) { currentSlot = i; break; }
         }
         _gallerySlot = currentSlot >= 0 ? currentSlot : 0;
-        _galleryHint = "滚轮上下浏览完整图鉴；第 1–6 键快速选择右侧槽位，点击已编入车型时会与当前槽位自动对调。";
+        _galleryHint = "滚轮浏览车型    /    数字键 1–6 选择车位    /    ESC 返回大厅";
         if (_galleryScroll != null) _galleryScroll.ScrollVertical = 0;
         if (_galleryScrim != null) _galleryScrim.Visible = true;
         RefreshGalleryUi();
@@ -483,7 +488,7 @@ public sealed partial class GameRoot
 
         LobbyText(_galleryDynamicHost, "全部车型", new Vector2(24f, 96f), new Vector2(110f, 19f),
             LobbyFonts.CjkMedium, 11, LobbyPalette.Text);
-        LobbyText(_galleryDynamicHost, $"ALL VEHICLES  /  {all.Length:00}  ·  滚轮浏览", new Vector2(520f, 98f),
+        LobbyText(_galleryDynamicHost, $"ALL VEHICLES  /  {all.Length:00}  ·  滚轮浏览", new Vector2(580f, 98f),
             new Vector2(220f, 16f), LobbyFonts.Caps, 9, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
         const float leftX = 0f;
@@ -491,7 +496,7 @@ public sealed partial class GameRoot
         const float colGap = 12f;
         const float rowGap = 10f;
         float cardW = (leftW - colGap * 2f) / 3f;
-        const float cardH = 140f;
+        const float cardH = 193f;
         int rowCount = (all.Length + 2) / 3;
         _galleryListHost.CustomMinimumSize = new Vector2(leftW,
             Mathf.Max(cardH, rowCount * cardH + Mathf.Max(0, rowCount - 1) * rowGap + 8f));
@@ -529,14 +534,14 @@ public sealed partial class GameRoot
             paint.Configure(i, def, selectedSlot, locked, current);
             button.AddChild(paint);
 
-            AddGalleryVehicleVisual(button, def, new Vector2(9f, 47f), new Vector2(110f, 62f),
+            AddGalleryVehicleVisual(button, def, new Vector2(16f, 53f), new Vector2(cardW - 32f, 99f),
                 locked, selectedSlot >= 0);
             _galleryVehicleButtons.Add(button);
         }
 
-        LobbyText(_galleryDynamicHost, "首页六车编组", new Vector2(852f, 96f), new Vector2(150f, 19f),
+        LobbyText(_galleryDynamicHost, "首页车库", new Vector2(852f, 96f), new Vector2(150f, 19f),
             LobbyFonts.CjkMedium, 11, LobbyPalette.Text);
-        LobbyText(_galleryDynamicHost, "HOME GARAGE LINEUP", new Vector2(1104f, 98f), new Vector2(152f, 16f),
+        LobbyText(_galleryDynamicHost, "HOME GARAGE", new Vector2(1040f, 98f), new Vector2(216f, 16f),
             LobbyFonts.Caps, 9, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
         const float slotX = 852f;
@@ -572,7 +577,7 @@ public sealed partial class GameRoot
             paint.Configure(i, def, active, current);
             button.AddChild(paint);
 
-            AddGalleryVehicleVisual(button, def, new Vector2(slotW - 106f, 6f), new Vector2(96f, 54f),
+            AddGalleryVehicleVisual(button, def, new Vector2(slotW - 116f, 7f), new Vector2(106f, 52f),
                 false, active || current);
             _gallerySlotButtons.Add(button);
         }
@@ -838,7 +843,7 @@ public sealed partial class GalleryVehicleCardPaint : Control
         Color muted = _locked ? LobbyPalette.A(LobbyPalette.MutedDim, 0.78f) : LobbyPalette.Muted;
 
         // 左缘色条 + 底部细线：用车辆主色做识别，不遮挡任何文字。
-        DrawRect(new Rect2(0f, 12f, 3f, h - 24f), LobbyPalette.A(accent, _locked ? 0.24f : 0.88f));
+        DrawRect(new Rect2(0f, 14f, 3f, 30f), LobbyPalette.A(accent, _locked ? 0.24f : 0.88f));
         DrawLine(new Vector2(14f, h - 1f), new Vector2(w - 14f, h - 1f),
             selected ? LobbyPalette.A(LobbyPalette.Cyan, 0.62f) : LobbyPalette.A(LobbyPalette.Text, 0.07f), 1f);
 
@@ -847,8 +852,8 @@ public sealed partial class GalleryVehicleCardPaint : Control
 
         bool hasBadge = selected || _locked;
         float nameWidth = w - 36f - (hasBadge ? 72f : 6f);
-        string name = LobbyDraw.Fit(LobbyFonts.CjkHeavy, def.ShortName, 14, nameWidth);
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 37f, 6f, 14, text);
+        string name = LobbyDraw.Fit(LobbyFonts.TitleMixed, def.ShortName, 19, nameWidth);
+        LobbyDraw.Text(this, LobbyFonts.TitleMixed, name, 37f, 5f, 19, text);
 
         if (selected || _locked)
         {
@@ -859,34 +864,27 @@ public sealed partial class GalleryVehicleCardPaint : Control
                 ? LobbyPalette.A(LobbyPalette.Orange, 0.42f)
                 : LobbyPalette.A(LobbyPalette.Cyan, 0.58f);
             DrawStyleBox(LobbyDraw.Rounded(badgeFill, badgeBorder, 1f, 5),
-                new Rect2(w - 66f, 7f, 56f, 18f));
+                new Rect2(w - 66f, 10f, 56f, 20f));
             string badge = _locked ? "LOCKED" : $"SLOT {_selectedSlot + 1:00}";
-            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, badge, w - 66f, 16f, 8,
+            LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, badge, w - 66f, 20f, 9,
                 _locked ? LobbyPalette.Orange : LobbyPalette.CyanBright, 56f, HorizontalAlignment.Center);
         }
 
-        string className = LobbyDraw.Fit(LobbyFonts.CjkRegular, def.ClassName, 10, w - 26f);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, className, 13f, 27f, 10, muted);
-        DrawLine(new Vector2(13f, 47f), new Vector2(w - 14f, 47f), LobbyPalette.A(LobbyPalette.Text, 0.065f), 1f);
-
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, _locked ? "隐藏车辆 · 未解锁" : (_current ? "当前展车" : (selected ? $"首页槽位 {_selectedSlot + 1:00}" : "可选车辆")),
-            13f, 111f, 9, selected || _current ? LobbyPalette.Cyan : LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, _locked ? "设置中心解锁后可选" : "点击编入首页",
-            13f, 124f, 8, LobbyPalette.A(muted, 0.72f));
-
-        float statX = 128f;
-        float statW = w - statX - 12f;
-        LobbyDraw.Text(this, LobbyFonts.Caps, "POWER", statX, 55f, 8, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", statX, 65f, 18,
-            _locked ? LobbyPalette.Muted : (selected ? LobbyPalette.CyanBright : LobbyPalette.Text), statW);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "DETAIL", statX, 91f, 8, LobbyPalette.MutedDim);
-        string detail = _locked
-            ? "隐藏旗舰"
-            : $"{CompactTris(def.TriCount)} 面  ·  {def.Drive}";
-        detail = LobbyDraw.Fit(LobbyFonts.CjkMedium, detail, 10, statW);
-        LobbyDraw.Text(this, LobbyFonts.CjkMedium, detail, statX, 102f, 10, _locked ? LobbyPalette.Orange : LobbyPalette.A(LobbyPalette.Text, 0.82f));
-        string engine = LobbyDraw.Fit(LobbyFonts.CjkRegular, def.EngineLabel, 9, statW);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, engine, statX, 119f, 9, muted);
+        string className = LobbyDraw.Fit(LobbyFonts.CjkMedium, def.ClassName, 11, w - 28f);
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, className, 14f, 29f, 11, muted);
+        Color tint = def.Primary.Lightened(0.22f);
+        for (int band = 0; band < 12; band++)
+        {
+            float halfWidth = w * 0.45f - band * 5f;
+            DrawRect(new Rect2(w * 0.5f - halfWidth, 105f + band * 3f, halfWidth * 2f, 44f - band * 3f),
+                LobbyPalette.A(tint, 0.009f));
+        }
+        DrawLine(new Vector2(14f, h - 34f), new Vector2(w - 14f, h - 34f), LobbyPalette.A(text, 0.14f));
+        string detail = _locked ? "在设置中解锁" : _current ? "当前展车" : $"{def.Drive}   /   {CompactTris(def.TriCount)} 面";
+        LobbyDraw.TextCenteredV(this, LobbyFonts.CjkMedium, detail, 14f, h - 18f, 11,
+            _locked ? SettingsPalette.Gold : _current ? LobbyPalette.Cyan : muted, w - 114f);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", w - 100f, h - 18f, 16,
+            selected ? LobbyPalette.CyanBright : text, 86f, HorizontalAlignment.Right);
     }
 }
 
@@ -918,19 +916,19 @@ public sealed partial class GallerySlotPaint : Control
             _active ? LobbyPalette.CyanBright : LobbyPalette.Muted);
         DrawLine(new Vector2(48f, 12f), new Vector2(48f, Size.Y - 12f), LobbyPalette.A(LobbyPalette.Text, 0.09f), 1f);
 
-        float textW = 224f;
-        string name = LobbyDraw.Fit(LobbyFonts.CjkHeavy, def.ShortName, 13, textW);
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 60f, 8f, 13,
+        float textW = Size.X - 184f;
+        string name = LobbyDraw.Fit(LobbyFonts.TitleMixed, def.ShortName, 17, textW);
+        LobbyDraw.Text(this, LobbyFonts.TitleMixed, name, 60f, 4f, 17,
             _active ? Colors.White : LobbyPalette.Text);
 
         string meta = $"{def.ClassName}  ·  {def.PowerHp:0} HP";
-        meta = LobbyDraw.Fit(LobbyFonts.CjkRegular, meta, 9, textW);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, meta, 60f, 29f, 9,
+        meta = LobbyDraw.Fit(LobbyFonts.CjkRegular, meta, 11, textW);
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, meta, 60f, 26f, 11,
             _active ? LobbyPalette.A(LobbyPalette.Text, 0.74f) : LobbyPalette.Muted);
 
         string state = _current ? "当前展车" : (_active ? "编辑槽位" : $"{def.Drive}  ·  {def.EngineLabel}");
-        state = LobbyDraw.Fit(LobbyFonts.CjkMedium, state, 9, textW);
-        LobbyDraw.Text(this, LobbyFonts.CjkMedium, state, 60f, 46f, 9,
+        state = LobbyDraw.Fit(LobbyFonts.CjkMedium, state, 10, textW);
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, state, 60f, 43f, 10,
             (_current || _active) ? LobbyPalette.Cyan : LobbyPalette.MutedDim);
 
     }

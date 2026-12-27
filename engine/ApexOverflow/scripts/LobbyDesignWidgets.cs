@@ -17,8 +17,8 @@ public static class LobbyPalette
     public static readonly Color CyanDim = new("#1AA9A0");
     public static readonly Color Orange = new("#FF6A2B");
     public static readonly Color Text = new("#EAF2FF");
-    public static readonly Color Muted = new("#8FA3BF");
-    public static readonly Color MutedDim = new("#5F7592");
+    public static readonly Color Muted = new("#B0C3DD");
+    public static readonly Color MutedDim = new("#91A9C7");
 
     public static Color A(Color color, float alpha) => new(color.R, color.G, color.B, alpha);
 }
@@ -662,11 +662,14 @@ public sealed partial class LobbyVehicleRowPaint : Control
     private VehicleDef? _def;
     private bool _selected;
 
-    public void SetVehicle(int index, VehicleDef def, bool selected)
+    private Texture2D? _thumbnail;
+
+    public void SetVehicle(int index, VehicleDef def, bool selected, Texture2D? thumbnail)
     {
         _index = index;
         _def = def;
         _selected = selected;
+        _thumbnail = thumbnail;
         QueueRedraw();
     }
 
@@ -680,15 +683,20 @@ public sealed partial class LobbyVehicleRowPaint : Control
 
         bool hiddenFlagship = def.Id == GameData.HiddenVehicle.Id;
         Color accent = hiddenFlagship ? LobbyPalette.Orange : cyan;
-        LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 14f, 10f, 11,
-            _selected ? cyan : LobbyPalette.A(muted, 0.72f));
-        string rowName = LobbyDraw.Fit(LobbyFonts.CjkHeavy, def.ShortName, 13, Size.X - 38f - 86f);
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, rowName, 38f, 4f, 13, _selected ? Colors.White : text);
-        string sub = def.ClassName;
-        sub = LobbyDraw.Fit(LobbyFonts.CjkRegular, sub, 9, Size.X - 38f - 80f);
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, sub, 38f, 20f, 9, _selected ? LobbyPalette.A(text, 0.72f) : LobbyPalette.A(muted, 0.86f));
-        LobbyDraw.Text(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 74f, 11f, 10,
-            _selected ? accent : LobbyPalette.A(muted, 0.78f), 60f, HorizontalAlignment.Right);
+        float center = Size.Y * 0.5f;
+        LobbyDraw.TextCenteredV(this, LobbyFonts.Numeric, $"{_index + 1:00}", 10f, center, 11,
+            _selected ? cyan : muted);
+        if (_thumbnail != null)
+        {
+            Vector2 pixels = _thumbnail.GetSize();
+            Vector2 extent = pixels * Mathf.Min(60f / pixels.X, (Size.Y - 6f) / pixels.Y);
+            DrawTextureRect(_thumbnail, new Rect2((new Vector2(60f, center) - extent * 0.5f).Round(), extent.Round()), false);
+        }
+        float nameWidth = Size.X - 174f;
+        string rowName = LobbyDraw.Fit(LobbyFonts.CjkHeavy, def.ShortName, 14, nameWidth);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.CjkHeavy, rowName, 98f, center, 14, _selected ? Colors.White : text, nameWidth);
+        LobbyDraw.TextCenteredV(this, LobbyFonts.NumericCaps, $"{def.PowerHp:0} HP", Size.X - 76f, center, 12,
+            _selected ? accent : muted, 64f, HorizontalAlignment.Right);
 
         if (_selected)
         {

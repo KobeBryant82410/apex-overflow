@@ -313,6 +313,10 @@ public sealed partial class GameRoot
                 && _gallerySlotButtons.Count == GallerySlotCount,
             "gallery-full-catalog-and-six-slots",
             $"cars={_galleryVehicleButtons.Count} slots={_gallerySlotButtons.Count}");
+        QaCheck(_galleryVehicleButtons.Concat(_gallerySlotButtons).All(button =>
+            button.GetChildren().OfType<TextureRect>().Any(thumb => thumb.Texture != null &&
+                new Rect2(Vector2.Zero, button.Size).Encloses(thumb.GetRect()))),
+            "gallery-thumbnails-loaded-and-contained");
         QaCheck(_galleryScroll != null && _galleryListHost != null
                 && _galleryListHost.CustomMinimumSize.Y > _galleryScroll.Size.Y + 100f,
             "gallery-catalog-scrollable",
@@ -485,12 +489,12 @@ public sealed partial class GameRoot
             "settings-multiplayer-lite-default-on", _btnMultiplayerLite?.Text ?? "null");
         ToggleMultiplayerLiteSetting();
         await QaWaitFrames(1);
-        QaCheck(!PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite.Text == "关 OFF",
-            "settings-multiplayer-lite-toggle-off", _btnMultiplayerLite.Text);
+        QaCheck(!PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite?.Text == "关 OFF",
+            "settings-multiplayer-lite-toggle-off", _btnMultiplayerLite?.Text ?? "null");
         ToggleMultiplayerLiteSetting();
         await QaWaitFrames(1);
-        QaCheck(PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite.Text == "开 ON",
-            "settings-multiplayer-lite-toggle-on", _btnMultiplayerLite.Text);
+        QaCheck(PlayerProfile.MultiplayerLiteRendering && _btnMultiplayerLite?.Text == "开 ON",
+            "settings-multiplayer-lite-toggle-on", _btnMultiplayerLite?.Text ?? "null");
         _aiSpeedSlider.Value = 0;
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.AiSpeedBoost - 0f) < 0.001f && _lblAiSpeedValue.Text == "+0%"

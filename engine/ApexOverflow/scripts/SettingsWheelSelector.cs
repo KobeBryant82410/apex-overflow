@@ -16,8 +16,8 @@ public static class SettingsPalette
     public static readonly Color Blue = new("#63B6FF");
     public static readonly Color Gold = new("#FFD166");
     public static readonly Color Text = new("#EEF5FF");
-    public static readonly Color Muted = new("#93A9C5");
-    public static readonly Color Dim = new("#617894");
+    public static readonly Color Muted = new("#ADC2DB");
+    public static readonly Color Dim = new("#8EA6C2");
     public static readonly Color Line = new Color(0.74f, 0.86f, 1f, 0.10f);
     public static readonly Color Off = new("#263B56");
 
@@ -72,6 +72,7 @@ public sealed partial class SettingsWheelSelector : Control
     public SettingsWheelSelector()
     {
         FocusMode = FocusModeEnum.None;
+        ClipContents = true;
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.PointingHand;
     }
@@ -129,16 +130,8 @@ public sealed partial class SettingsWheelSelector : Control
 
     private float CaptionHeight => string.IsNullOrEmpty(_caption) ? 0f : 17f;
 
-    private float CenterY
-    {
-        get
-        {
-            float ch = CaptionHeight;
-            return ch > 0f ? ch + (Size.Y - ch - 5f) * 0.5f : Size.Y * 0.54f;
-        }
-    }
-
-    private float RowOffset => Size.X < 320f ? 23f : 27f;
+    private bool ShowNeighbors => Size.Y - CaptionHeight >= 88f;
+    private float CenterY => CaptionHeight + (Size.Y - CaptionHeight) * 0.5f;
 
     public override void _GuiInput(InputEvent @event)
     {
@@ -213,12 +206,12 @@ public sealed partial class SettingsWheelSelector : Control
                 Step(1);
                 AcceptEvent();
             }
-            else if (mb.Position.Y < CenterY - 15f)
+            else if (ShowNeighbors && mb.Position.Y < CenterY - 15f)
             {
                 Step(-1);
                 AcceptEvent();
             }
-            else if (mb.Position.Y > CenterY + 15f)
+            else if (ShowNeighbors && mb.Position.Y > CenterY + 15f)
             {
                 Step(1);
                 AcceptEvent();
@@ -297,7 +290,7 @@ public sealed partial class SettingsWheelSelector : Control
             LobbyDraw.Text(this, LobbyFonts.Caps, _caption, 14f, 4f, 9, SettingsPalette.Muted,
                 w - 70f);
         }
-        if (_items.Length > 1)
+        if (_items.Length > 1 && (ch > 0f || ShowNeighbors))
         {
             string count = $"{SelectedIndex + 1:00}/{_items.Length:00}";
             LobbyDraw.Text(this, LobbyFonts.NumericCaps, count, w - 56f, ch > 0f ? 4f : 5f, 9,
@@ -316,10 +309,10 @@ public sealed partial class SettingsWheelSelector : Control
         int n = _items.Length;
         int prev = n > 1 ? ((sel - 1) % n + n) % n : sel;
         int next = n > 1 ? (sel + 1) % n : sel;
-        float offset = RowOffset;
+        float offset = 27f;
 
         // 相邻项保持低对比，当前项拥有独立高亮槽，滚轮切换时焦点清楚。
-        if (n > 1)
+        if (n > 1 && ShowNeighbors)
         {
             string above = LobbyDraw.Fit(LobbyFonts.CjkMedium, _items[prev], 10, w - 104f);
             string below = LobbyDraw.Fit(LobbyFonts.CjkMedium, _items[next], 10, w - 104f);
@@ -341,7 +334,7 @@ public sealed partial class SettingsWheelSelector : Control
         DrawRect(new Rect2(slot.Position.X + 5f, cy - 10f, 2.5f, 20f), SettingsPalette.A(accent, 0.88f));
 
         var centerFont = Size.X < 320f ? LobbyFonts.CjkHeavy : LobbyFonts.TitleMixed;
-        int centerSize = Size.X < 320f ? 12 : 14;
+        int centerSize = Size.X < 320f ? 13 : 16;
         string current = LobbyDraw.Fit(centerFont, _items[sel], centerSize, slotW - 28f);
         LobbyDraw.TextCenteredV(this, centerFont, current, slotX + 14f, cy, centerSize, SettingsPalette.Text,
             slotW - 28f, HorizontalAlignment.Center);
@@ -352,7 +345,7 @@ public sealed partial class SettingsWheelSelector : Control
             DrawArrow(new Vector2(w - 22f, cy), 1f, _hotArrow == 1, accent);
 
             // 底部位置刻度：让滚轮位置与曲目 / 选项数量一目了然。
-            if (n <= 8)
+            if (n <= 8 && h >= 76f)
             {
                 float gap = n > 5 ? 7f : 9f;
                 float total = (n - 1) * gap;
@@ -580,7 +573,7 @@ public sealed partial class SettingsSyncBadge : Control
         DrawCircle(dot, 7f, SettingsPalette.A(SettingsPalette.Cyan, 0.13f));
         DrawCircle(dot, 3.2f, SettingsPalette.CyanBright);
         DrawLine(new Vector2(30f, 9f), new Vector2(30f, Size.Y - 9f), new Color(0.74f, 0.86f, 1f, 0.16f), 1f);
-        LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, "LIVE SAVE  ·  即时生效", 40f, Size.Y * 0.5f, 9,
+        LobbyDraw.TextCenteredV(this, LobbyFonts.Caps, "LIVE SAVE  ·  自动保存", 40f, Size.Y * 0.5f, 9,
             SettingsPalette.CyanBright, Size.X - 48f);
     }
 }

@@ -113,13 +113,15 @@ void fragment() {
             VerticalAlignment = VerticalAlignment.Top,
             AutowrapMode = wrap,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            ClipText = wrap == TextServer.AutowrapMode.Off,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
         label.AddThemeFontOverride("font", font);
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color);
         label.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0f));
         if (lineSpacing != 0) label.AddThemeConstantOverride("line_spacing", lineSpacing);
+        label.Size = size;
         parent.AddChild(label);
         return label;
     }
@@ -294,14 +296,14 @@ void fragment() {
         // 顶部统一停靠栏：品牌、个人最佳与入口按钮共享一条基线。
         _dPbGlass = AddLobbyGlass(_lobbyUi, "TopDockGlass", new Vector2(20f, 12f), new Vector2(1560f, 62f), 14f,
             new Color(0.032f, 0.052f, 0.090f, 0.15f), 0.34f, 4.6f);
-        LobbyText(_dPbGlass, "APEX OVERFLOW", new Vector2(16f, 5f), new Vector2(310f, 34f),
+        LobbyText(_dPbGlass, "APEX OVERFLOW", new Vector2(16f, 2f), new Vector2(310f, 35f),
             LobbyFonts.BarlowBold, 32, LobbyPalette.Text);
-        LobbyText(_dPbGlass, "RACING EXPERIENCE  /  GODOT 4.8", new Vector2(18f, 38f), new Vector2(310f, 14f),
+        LobbyText(_dPbGlass, "MOTORSPORT   /   GARAGE", new Vector2(18f, 38f), new Vector2(310f, 14f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         LobbyRule(_dPbGlass, new Vector2(340f, 10f), new Vector2(1f, 42f), 0.12f);
         LobbyText(_dPbGlass, "个人最佳  /  PERSONAL BEST", new Vector2(362f, 8f), new Vector2(300f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted);
-        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(690f, 9f), new Vector2(396f, 15f),
+        _dPbSummary = LobbyText(_dPbGlass, "", new Vector2(690f, 9f), new Vector2(384f, 15f),
             LobbyFonts.CjkRegular, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
         _dPbRecord = LobbyText(_dPbGlass, "", new Vector2(362f, 27f), new Vector2(744f, 24f),
             LobbyFonts.CjkMedium, 13, LobbyPalette.Text);
@@ -445,8 +447,8 @@ void fragment() {
         // 右侧：首页六车编组（由 Gallery 从完整车辆目录中挑选，始终保持六辆不重复）。
         VehicleDef[] vehicleDeck = HomeGarageDeck();
         _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 16f);
-        LobbyText(_dGarageGlass, "选择载具", new Vector2(16f, 12f), new Vector2(90f, 18f),
-            LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
+        LobbyText(_dGarageGlass, "我的车库", new Vector2(16f, 10f), new Vector2(90f, 18f),
+            LobbyFonts.CjkHeavy, 13, LobbyPalette.Text);
         _dGarageCount = LobbyText(_dGarageGlass, $"LINEUP  /  {Mathf.Min(vehicleDeck.Length, GallerySlotCount):00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
@@ -456,7 +458,7 @@ void fragment() {
             var button = new Button
             {
                 Name = $"DesignVehicleRow{index + 1}",
-                Position = new Vector2(12f, 38f + i * 36f),
+                Position = new Vector2(12f, 38f + i * 37f),
                 Size = new Vector2(336f, 34f),
                 Text = "",
                 FocusMode = Control.FocusModeEnum.None,
@@ -466,6 +468,7 @@ void fragment() {
             _dGarageGlass.AddChild(button);
             var paint = new LobbyVehicleRowPaint
             {
+                TextureFilter = Control.TextureFilterEnum.LinearWithMipmaps,
                 Position = Vector2.Zero,
                 Size = new Vector2(336f, 34f),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -502,9 +505,9 @@ void fragment() {
         };
         _dGarageGlass.AddChild(_dSpecs);
         LobbyRule(_dGarageGlass, new Vector2(16f, 568f), new Vector2(328f, 1f), 0.085f);
-        _dSource = LobbyText(_dGarageGlass, "", new Vector2(16f, 575f), new Vector2(328f, 42f),
+        _dSource = LobbyText(_dGarageGlass, "", new Vector2(16f, 575f), new Vector2(328f, 60f),
             LobbyFonts.CjkRegular, 10, LobbyPalette.A(LobbyPalette.Muted, 0.90f), HorizontalAlignment.Left,
-            TextServer.AutowrapMode.Arbitrary, 1);
+            TextServer.AutowrapMode.WordSmart, 1);
 
         _dStartBtn = new Button
         {
@@ -910,7 +913,7 @@ void fragment() {
             float baseX = 24f + i * 196f;
             button.Position = new Vector2(baseX, 686f - (selected ? 4f : 0f));
             button.Scale = selected ? new Vector2(1.02f, 1.028f) : Vector2.One;
-            button.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.55f);
+            button.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.78f);
             ApplyDesignTrackButtonStyle(button, selected);
             (string best, string caption) = LobbyCardRecord(def);
             _dTrackPaints[i].SetTrack(i, def, selected, best, caption);
@@ -918,7 +921,12 @@ void fragment() {
 
         VehicleDef vd = _selectedVehicle;
         if (_dVehicleName != null)
-            _dVehicleName.Text = LobbyDraw.Fit(LobbyFonts.TitleMixed, vd.Name, 21, 328f);
+        {
+            int titleSize = 23;
+            while (titleSize > 16 && LobbyDraw.Measure(LobbyFonts.TitleMixed, vd.Name, titleSize) > 326f) titleSize--;
+            _dVehicleName.AddThemeFontSizeOverride("font_size", titleSize);
+            _dVehicleName.Text = vd.Name;
+        }
         if (_dVehicleMeta != null)
             _dVehicleMeta.Text = LobbyDraw.Fit(LobbyFonts.CjkMedium, $"{vd.ClassName}  ·  {vd.Drive}", 10, 328f);
         if (_dVehicleTagline != null)
@@ -936,7 +944,7 @@ void fragment() {
             VehicleDef def = vehicleDeck[i];
             bool selected = def.Id == vd.Id;
             ApplyDesignVehicleButtonStyle(_dVehicleButtons[i], selected);
-            _dVehiclePaints[i].SetVehicle(i, def, selected);
+            _dVehiclePaints[i].SetVehicle(i, def, selected, LoadGalleryThumb(def));
         }
 
         UpdateLobbyStageScreen(td);

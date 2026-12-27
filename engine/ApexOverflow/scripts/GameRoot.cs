@@ -257,7 +257,7 @@ public sealed partial class GameRoot : Node3D
         string trackId = Val("--track=");
         if (!string.IsNullOrEmpty(trackId)) _selectedTrack = GameData.Track(trackId);
         string vehicleId = Val("--vehicle=");
-        if (!string.IsNullOrEmpty(vehicleId)) _selectedVehicle = GameData.Vehicle(vehicleId);
+        _selectedVehicle = string.IsNullOrEmpty(vehicleId) ? HomeGarageDeck()[0] : GameData.Vehicle(vehicleId);
         string screen = Val("--screen=");
         _raceArgs = screen == "race";
         _autoDrive = args.Contains("--auto");
@@ -908,7 +908,7 @@ public sealed partial class GameRoot : Node3D
             new Vector2(24f, 14f), new Vector2(420f, 14f)), LobbyFonts.Caps, 9);
         UseFont(MakeSettingsLabel(panel, "设置中心", 32, Colors.White, new Vector2(24f, 28f), new Vector2(220f, 44f), true),
             _fontDisplay, 32);
-        MakeSettingsLabel(panel, "调校音频、天气、AI 阵容与隐藏车库 · 滚轮 / 拖拽切换 · 改动即时生效并自动保存", 11,
+        MakeSettingsLabel(panel, "用滚轮、拖动或左右箭头切换选项", 11,
             new Color("#9BB3D0"), new Vector2(198f, 45f), new Vector2(670f, 20f));
         panel.AddChild(new SettingsSyncBadge
         {
@@ -952,9 +952,9 @@ public sealed partial class GameRoot : Node3D
 
         // ---------- 左栏 02：天气与氛围 ----------
         Panel weatherCard = MakeSettingsCard(panel, new Vector2(24f, 502f), new Vector2(528f, 142f),
-            "02", "天气与氛围", "WEATHER");
+            "02", "天气与氛围", "");
         _lblWeatherValue = MakeSettingsLabel(weatherCard, "", 10, SettingsPalette.CyanBright,
-            new Vector2(268f, 31f), new Vector2(242f, 17f), true, HorizontalAlignment.Right);
+            new Vector2(268f, 12f), new Vector2(242f, 20f), true, HorizontalAlignment.Right);
         _weatherWheel = MakeSettingsWheel(weatherCard, new Vector2(18f, 44f), new Vector2(492f, 90f), "");
         _weatherWheel.SelectionChanged += SelectWeatherSetting;
 
@@ -1012,7 +1012,7 @@ public sealed partial class GameRoot : Node3D
             RefreshSettingsUi();
         };
         _lblAiStrategyValue = MakeSettingsLabel(aiCard, "", 10, new Color("#90A9C6"),
-            new Vector2(18f, 235f), new Vector2(492f, 30f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 234f), new Vector2(492f, 30f), false, HorizontalAlignment.Left, true);
         aiCard.AddChild(SettingsRule(new Vector2(18f, 268f), new Vector2(492f, 1f)));
         MakeSettingsLabel(aiCard, "AI 极速增幅  /  AI SPEED BOOST", 11, new Color("#C8D9ED"),
             new Vector2(18f, 276f), new Vector2(350f, 16f), true);
@@ -1024,36 +1024,36 @@ public sealed partial class GameRoot : Node3D
         MakeSettingsLabel(aiCard, "+0% 原始", 9, SettingsPalette.Dim, new Vector2(18f, 326f), new Vector2(120f, 14f));
         MakeSettingsLabel(aiCard, "+5% 均衡", 9, SettingsPalette.Dim, new Vector2(204f, 326f), new Vector2(120f, 14f), false, HorizontalAlignment.Center);
         MakeSettingsLabel(aiCard, "+10% 激进", 9, SettingsPalette.Dim, new Vector2(372f, 326f), new Vector2(120f, 14f), false, HorizontalAlignment.Right);
-        MakeSettingsLabel(aiCard, "关闭陪跑时不生成 AI；0% 保留原始极速，最高 +10%；增幅影响全部 AI 的极速上限。", 10,
+        MakeSettingsLabel(aiCard, "对所有陪跑车辆生效。设为 0% 时，AI 使用车辆原始极速。", 10,
             new Color("#8299B6"), new Vector2(18f, 348f), new Vector2(492f, 28f), false, HorizontalAlignment.Left, true);
 
-        // ---------- 右栏 05：进阶玩法与隐藏车库 ----------
+        // ---------- 右栏 05：玩法与性能 ----------
         Panel extrasCard = MakeSettingsCard(panel, new Vector2(568f, 492f), new Vector2(528f, 304f),
-            "05", "进阶玩法与隐藏车库", "EXTRAS");
-        MakeSettingsLabel(extrasCard, "道具模式  ·  加速路块 +10% / 6 秒", 12, new Color("#DCE9F8"),
+            "05", "玩法与性能", "GAMEPLAY");
+        MakeSettingsLabel(extrasCard, "道具模式", 12, new Color("#DCE9F8"),
             new Vector2(18f, 42f), new Vector2(338f, 20f), true);
-        MakeSettingsLabel(extrasCard, "开启后路面生成少量加速路块，踩中触发 6 秒氮气加速。", 10, new Color("#8299B6"),
+        MakeSettingsLabel(extrasCard, "驶过加速路块，获得 6 秒氮气加速。", 10, new Color("#8299B6"),
             new Vector2(18f, 64f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
         _btnItemMode = MakeSettingsToggle(extrasCard, "ItemModeButton", "关 OFF",
             new Vector2(368f, 48f), new Vector2(142f, 36f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
         extrasCard.AddChild(SettingsRule(new Vector2(18f, 100f), new Vector2(492f, 1f)));
         MakeSettingsLabel(extrasCard, "隐藏车辆解锁  ·  900 HP", 12, SettingsPalette.Gold,
             new Vector2(18f, 108f), new Vector2(338f, 20f), true);
-        MakeSettingsLabel(extrasCard, "解锁隐藏超跑 McLaren P1；解锁后展示在主页车库。", 10, new Color("#8299B6"),
+        MakeSettingsLabel(extrasCard, "解锁 McLaren P1 后，可在图鉴中编入车库。", 10, new Color("#8299B6"),
             new Vector2(18f, 130f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
         _btnHiddenVehicleUnlock = MakeSettingsToggle(extrasCard, "HiddenVehicleUnlockButton", "未解锁",
             new Vector2(368f, 114f), new Vector2(142f, 36f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
         extrasCard.AddChild(SettingsRule(new Vector2(18f, 166f), new Vector2(492f, 1f)));
-        MakeSettingsLabel(extrasCard, "联机低功耗高帧率  ·  渲染裁切", 12, SettingsPalette.CyanBright,
+        MakeSettingsLabel(extrasCard, "联机低功耗模式", 12, SettingsPalette.CyanBright,
             new Vector2(18f, 174f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard,
-            "仅联机比赛生效：3D 分辨率 0.55×、关闭 MSAA、缩短阴影，略减中远景密植与观众；保留道路、近景高模与远景轮廓。",
-            10, new Color("#8299B6"), new Vector2(18f, 196f), new Vector2(332f, 54f),
+            "降低阴影精度和远处植被密度，保留近景高模。",
+            10, new Color("#8299B6"), new Vector2(18f, 196f), new Vector2(332f, 28f),
             false, HorizontalAlignment.Left, true);
         _btnMultiplayerLite = MakeSettingsToggle(extrasCard, "MultiplayerLiteButton", "开 ON",
             new Vector2(368f, 188f), new Vector2(142f, 36f), true, SettingsPalette.Cyan, ToggleMultiplayerLiteSetting);
-        MakeSettingsLabel(extrasCard, "单人、展厅与最高画质截图不受此裁切影响。", 9, SettingsPalette.Dim,
-            new Vector2(18f, 262f), new Vector2(492f, 16f));
+        MakeSettingsLabel(extrasCard, "下场联机比赛生效  ·  3D 渲染比例 55%  ·  单人和展厅画质不变", 11, SettingsPalette.Muted,
+            new Vector2(18f, 248f), new Vector2(492f, 24f));
 
         // ---------- 底部操作区 ----------
         _btnSettingsReturnLobby = MakeSettingsFooterButton(panel, "返回大厅", new Vector2(24f, 810f),
@@ -1062,7 +1062,7 @@ public sealed partial class GameRoot : Node3D
         MakeSettingsFooterButton(panel, "关闭并继续  ESC", new Vector2(858f, 810f), new Vector2(238f, 46f), CloseSettings, true);
         MakeSettingsLabel(panel, "O 设置  ·  Q 天气  ·  B 音乐  ·  N 切歌  ·  ESC 返回", 10, SettingsPalette.Muted,
             new Vector2(386f, 824f), new Vector2(446f, 18f), false, HorizontalAlignment.Center);
-        MakeSettingsLabel(panel, "总音量控制引擎与提示音  ·  背景音乐支持独立音量  ·  全部设置自动保存", 9,
+        MakeSettingsLabel(panel, "设置自动保存在本机", 9,
             SettingsPalette.Dim, new Vector2(24f, 862f), new Vector2(1072f, 14f), false, HorizontalAlignment.Center);
         RefreshSettingsUi();
     }
@@ -1070,12 +1070,17 @@ public sealed partial class GameRoot : Node3D
     private Label MakeSettingsLabel(Node parent, string text, int fontSize, Color color, Vector2 pos, Vector2 size,
         bool bold = false, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false)
     {
-        Label label = MakeLabel(parent, text, fontSize, color, pos, size, bold, align, wrap);
-        label.ClipText = !wrap;
+        int readableSize = fontSize < 12 ? Math.Min(fontSize + 1, (int)(size.Y / 1.4f)) : fontSize;
+        Label label = MakeLabel(parent, text, readableSize, color, pos, size, bold, align, wrap);
+        label.ClipText = true;
+        label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        label.Size = size;
+        label.VerticalAlignment = VerticalAlignment.Center;
         if (wrap)
         {
             label.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
-            label.AddThemeConstantOverride("line_spacing", 1);
+            label.AddThemeConstantOverride("line_spacing", 2);
+            label.MaxLinesVisible = Math.Max(1, (int)((size.Y + 2f) / (label.GetLineHeight() + 2f)));
         }
         label.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.28f));
         label.AddThemeConstantOverride("shadow_offset_y", 1);
@@ -1111,8 +1116,8 @@ public sealed partial class GameRoot : Node3D
             Color = SettingsPalette.Line,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         });
-        MakeSettingsLabel(card, title, 14, SettingsPalette.Text, new Vector2(54f, 9f),
-            new Vector2(250f, 24f), true);
+        MakeSettingsLabel(card, title, 16, SettingsPalette.Text, new Vector2(54f, 9f),
+            new Vector2(205f, 26f), true);
         if (!string.IsNullOrWhiteSpace(cap))
         {
             UseFont(MakeSettingsLabel(card, cap, 9, SettingsPalette.Dim, new Vector2(size.X - 260f, 16f),
@@ -1465,7 +1470,7 @@ public sealed partial class GameRoot : Node3D
         RenderQuality.ApplyViewport(GetViewport());
         if (_selectedVehicle.Id == GameData.HiddenVehicle.Id && !PlayerProfile.HiddenVehicleUnlocked)
         {
-            _selectedVehicle = GameData.Vehicles[0];
+            _selectedVehicle = HomeGarageDeck()[0];
             RebuildLobbyUi();
         }
         if (_selectedTrack.Id == "workshop")
@@ -2724,11 +2729,8 @@ public sealed partial class GameRoot : Node3D
             MusicTrackInfo lobbyTrack = GameMusic.Tracks[GameMusic.LobbyTrackIndex];
             MusicTrackInfo selectedTrack = GameMusic.Tracks[selectedMusicIndex];
             bool raceMode = _gameMusic?.IsRaceMode == true;
-            string musicState = musicOn ? (raceMode ? "比赛中循环播放" : "主页固定循环") : "背景音乐已关闭";
-            string selectedState = !musicOn ? "比赛选定" : (raceMode ? "比赛中正在播放" : "发车时加载播放");
-            _lblMusicInfo.Text =
-                $"{musicState} · 主页 01 {lobbyTrack.Title}（纯音乐）\n" +
-                $"{selectedState} · {selectedMusicIndex + 1:00}/{GameMusic.Tracks.Length:00} {selectedTrack.Title} — {selectedTrack.Artist} · {selectedTrack.License}";
+            string raceLabel = !musicOn ? "比赛选曲 · 已静音" : raceMode ? "正在循环" : "比赛循环";
+            _lblMusicInfo.Text = $"大厅音乐    {lobbyTrack.Title}\n{raceLabel}    {selectedTrack.Title}  ·  {selectedTrack.Artist}";
             _lblMusicInfo.AddThemeColorOverride("font_color", musicOn ? new Color("#AFC9E5") : new Color("#6F829B"));
         }
 
