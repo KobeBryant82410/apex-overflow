@@ -9,9 +9,30 @@ root=Path(__file__).resolve().parents[1]/'engine/ApexOverflow/assets/models/hong
 cache=Path('logs/hk-frontage')
 index=json.loads((cache/'all.json').read_text()); track=np.loadtxt(root/'routes/victoria-harbour.path',delimiter=',');tree=cKDTree(track)
 records=[item for group in ('chosen','more','west') for item in json.loads((cache/(group+'.json')).read_text())]
+existing=[]
+for line in (root/'routes/harbour.csv').read_text().splitlines():
+ if line:existing.append(line.split(','))
+curated={row[0]:float(row[1]) for row in existing}
 photos={r['path'].split('/')[1] for r in records if r['textureBytes'] and r['decodedTextureBytes']<160000000}
+photos.update(row[0] for row in existing)
 photos.update(line.split(',')[0] for line in (root/'workshop/landmarks.csv').read_text().splitlines())
-chunks=collections.defaultdict(list);seen=set();missing=[];trim=[];raw=0;used=0;photo=[]
+# Surveyed textured buildings that touch the game's adapted race corridor.
+# The mesh is kept at full original scale and only translated as one coherent
+# piece (the podium and its three towers share the same offset). Runtime reads
+# these X/Z offsets from harbour.csv alongside the vertical grounding offset.
+photo_offsets={
+    'B372971820202063A0':(-0.4116,-3.9788),
+    'B373501806902063A0':(-16.8350,39.5674),
+    'B373391811001063A0':(-16.8350,39.5674),
+    'B373451809001063A0':(-16.8350,39.5674),
+    'B373521807101063A0':(-16.8350,39.5674),
+    'B375041806302063A0':(4.5718,-2.0244),
+}
+# These surveyed structures are broad podium shells, not repetitive residential
+# towers. Keep their sculpted geometry, but tell the facade shader not to stamp
+# invented window grids over ramps, bowls, roofs or organic wall surfaces.
+sculptural={'B346911834502063A0','B368441814902063A0','B365561835502063A0'}
+chunks=collections.defaultdict(list);seen=set();missing=[];trim=[];raw=0;used=0;photo=[];photo_ids=set()
 
 corridor=g.LineString(np.vstack([track,track[0]])).buffer(8.9)
 g.prepare(corridor)
@@ -55,26 +76,69 @@ for k,rows in index.items():
   v=np.vstack(pos);tri=np.vstack(idx);raw+=len(tri);low=v.min(axis=0);high=v.max(axis=0);dy=4.78-low[1] if low[1]<12 else 0
   v[:,1]+=dy
   if id in photos:
-   photo.append(f'{id},{dy:.4f}');continue
+   if id in curated:dy=curated[id]
+   dx,dz=photo_offsets.get(id,(0.0,0.0))
+   photo.append(f'{id},{dy:.4f},{dx:.4f},{dz:.4f}');photo_ids.add(id);continue
   setback(v,id)
-  used+=len(tri);chunks[(x//200,z//200)].append((v,tri,int(id[1:11])%65521))
+  used+=len(tri)
+  raw_seed=int(id[1:11])%65521
+  # Positive values keep the generic HK facade families. Negative values carry
+  # a protected style id plus the deterministic seed without changing KHK2.
+  packed_seed=raw_seed if id not in sculptural else -(2*65521+raw_seed+1)
+  chunks[(x//200,z//200)].append((v,tri,packed_seed))
+# Keep explicitly curated textured models whose geometry predates the current
+# partial cache index (they still have a complete runtime glTF folder).
+for row in existing:
+ if row[0] not in photo_ids and row[0] in photos:
+  dx=row[2] if len(row)>2 else '0.0000';dz=row[3] if len(row)>3 else '0.0000'
+  photo.append(f'{row[0]},{float(row[1]):.4f},{float(dx):.4f},{float(dz):.4f}');photo_ids.add(row[0])
 # Support elevated components which lost their original terrain or podium.
-parts=[p for group in chunks.values() for p in group]
-boxes=np.array([[*v.min(0),*v.max(0)] for v,_,_ in parts]);supported=0
+# AABB overlap was too optimistic: it let towers rest on empty corners of a
+# neighbouring mesh. Verify the actual contact footprint, process from lower
+# components upward, and build a real ground-to-contact podium only when no
+# already-grounded lower component carries at least 28% of the footprint (or
+# contains its representative point).
+locations=[];parts=[]
 for group in chunks.values():
- for j,(v,t,seed) in enumerate(group):
-  x,b,z=v.min(0);u,h,w=v.max(0)
-  if b<5.1:continue
-  mask=(boxes[:,0]<u)&(boxes[:,3]>x)&(boxes[:,2]<w)&(boxes[:,5]>z)&(boxes[:,1]<b)&(boxes[:,4]>b-.8)
-  if mask.any():continue
-  base=g.MultiPoint(v[v[:,1]<b+2.5,::2]).convex_hull
-  if base.area<2:base=g.MultiPoint(v[:,::2]).convex_hull
-  if base.area<.01:continue
-  ring=g.get_coordinates(base.simplify(.12))[:-1];ring=ring*.97+ring.mean(0)*.03
-  n=len(ring);k=len(v);a=np.arange(n)+k;c=np.roll(a,-1)
-  t=np.vstack([t,np.c_[a,c,c+n],np.c_[a,c+n,a+n]])
-  v=np.vstack([v,*[np.c_[ring[:,0],np.full(n,y),ring[:,1]] for y in (4.76,b+.15)]])
-  group[j]=(v,t,seed);supported+=1
+ for j,p in enumerate(group):locations.append((group,j));parts.append(p)
+boxes=np.array([[*v.min(0),*v.max(0)] for v,_,_ in parts])
+supported=0
+def part_hull(i,ceiling=None):
+ v=parts[i][0];p=v[v[:,1]<=ceiling] if ceiling is not None else v
+ if len(p)<3:p=v
+ xy=np.unique(p[:,::2].astype(float),axis=0)
+ if len(xy)<3:return None
+ try:return g.Polygon(xy[ConvexHull(xy).vertices]).buffer(0)
+ except Exception:return None
+full_cache={};contact_cache={}
+def full_hull(i):
+ if i not in full_cache:full_cache[i]=part_hull(i)
+ return full_cache[i]
+def contact_hull(i,ceiling):
+ key=(i,int(np.ceil(ceiling*2)))
+ if key not in contact_cache:contact_cache[key]=part_hull(i,key[1]*.5)
+ return contact_cache[key]
+grounded=np.zeros(len(parts),bool);order=np.argsort(boxes[:,1])
+for i in order:
+ b=float(boxes[i,1]);top=float(boxes[i,4])
+ if b<5.1:grounded[i]=True;continue
+ v,tri,seed=parts[i];band=b+max(.5,min(2.5,(top-b)*.18));base=part_hull(i,band)
+ if base is None or base.area<.05:grounded[i]=True;continue
+ x0,_,z0=boxes[i,0],boxes[i,1],boxes[i,2];x1,z1=boxes[i,3],boxes[i,5]
+ mask=(boxes[:,0]<x1-.08)&(boxes[:,3]>x0+.08)&(boxes[:,2]<z1-.08)&(boxes[:,5]>z0+.08)&(boxes[:,1]<b-.08)&(boxes[:,4]>b-.45)&grounded
+ mask[i]=False;carried=False;probe=base.representative_point()
+ for j in np.flatnonzero(mask):
+  carrier=contact_hull(j,b+1.25)
+  if carrier is None or not carrier.intersects(base):continue
+  if carrier.buffer(.06).contains(probe) or base.intersection(carrier).area>=max(.28*base.area,.35):
+   carried=True;break
+ if carried:grounded[i]=True;continue
+ ring=g.get_coordinates(base.simplify(.12))[:-1]
+ if len(ring)<3:ring=g.get_coordinates(base)[:-1]
+ ring=ring*.97+ring.mean(0)*.03;n=len(ring);k=len(v);a=np.arange(n)+k;c=np.roll(a,-1)
+ tri=np.vstack([tri,np.c_[a,c,c+n],np.c_[a,c+n,a+n]])
+ v=np.vstack([v,*[np.c_[ring[:,0],np.full(n,y),ring[:,1]] for y in (4.76,b+.15)]])
+ group,j=locations[i];group[j]=(v,tri,seed);parts[i]=(v,tri,seed);boxes[i,1]=4.76;full_cache.pop(i,None);grounded[i]=True;supported+=1
 print('adapted',len(adapted),'largest',sorted(adapted,key=lambda a:-abs(a[1]))[:6],'supported',supported,flush=True)
 print('unique' ,len(seen),'missing',len(missing),'photos',len(photo),'chunks',len(chunks),'raw',raw,'used',used,'trimmed',len(trim),'excluded',sum(not n for _,_,n in trim),flush=True)
 (cache/'audit.json').write_text(json.dumps(dict(adapted=adapted,supported=supported,missing=missing,trimmed=trim,official=len(seen),photos=len(photo),triangles=raw)))

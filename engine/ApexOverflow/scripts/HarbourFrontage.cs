@@ -32,8 +32,8 @@ internal static class HarbourFrontage
                 foreach(int edge in new[]{-1,1})
                 {
                     float rx=x+edge*.185f;
-                    b.Cylinder(new(rx,-.075f,.152f),.006f,.006f,.81f,16,Black);
-                    for(int slat=0;slat<12;slat++)b.Cylinder(new(rx,.673f-slat*.067f,.152f),.012f,.012f,.014f,14,Aluminium);
+                    b.Cylinder(new(rx,-.075f,.152f),.006f,.006f,.81f,6,Black);
+                    for(int slat=0;slat<12;slat++)b.Cylinder(new(rx,.673f-slat*.067f,.152f),.012f,.012f,.014f,6,Aluminium);
                 }
                 Box(x,-.084f,.149f,.522f,.029f,.04f,trim);
             }
@@ -48,11 +48,11 @@ internal static class HarbourFrontage
                 }
                 float hinge=x-.255f, y=side*.39f-.18f;
                 Box(hinge,y,.176f,.049f,.154f,.02f,trim);
-                for(int k=-1;k<=1;k++) b.Cylinder(new(hinge,y+k*.049f-.023f,.198f),.018f,.018f,.046f,32,k==0?Black:Aluminium);
-                foreach(int h in new[]{-1,1})b.Cylinder(new(hinge,y+h*.077f-.006f,.198f),.017f,.014f,.012f,24,Aluminium);
-                for(int j=0;j<3;j++)b.Cylinder(new(x+side*.155f,.415f+j*.031f,.186f),.013f,.013f,.028f,24,Aluminium);
+                for(int k=-1;k<=1;k++) b.Cylinder(new(hinge,y+k*.049f-.023f,.198f),.018f,.018f,.046f,10,k==0?Black:Aluminium);
+                foreach(int h in new[]{-1,1})b.Cylinder(new(hinge,y+h*.077f-.006f,.198f),.017f,.014f,.012f,8,Aluminium);
+                for(int j=0;j<3;j++)b.Cylinder(new(x+side*.155f,.415f+j*.031f,.186f),.013f,.013f,.028f,8,Aluminium);
             }
-            b.Cylinder(new(x+.227f,-.23f,.235f),.015f,.014f,.19f,32,Aluminium);
+            b.Cylinder(new(x+.227f,-.23f,.235f),.015f,.014f,.19f,10,Aluminium);
             foreach(int side in new[]{-1,1}) Box(x+.227f,-.14f+side*.078f,.21f,.026f,.025f,.053f,trim);
             for(int k=-1;k<=1;k++)Box(x+k*.159f,.57f,.162f,.014f,.32f,.02f,trim);
         }
@@ -72,7 +72,7 @@ internal static class HarbourFrontage
                 for(int j=0;j<52;j++)Box(x-.382f+j*.011f,-1.28f,.593f,.004f,.429f,.008f,Aluminium);
                 foreach(int side in new[]{-1,1})
                 {
-                    b.Cylinder(new(x+side*.32f,-1.64f,.43f),.027f,.027f,.085f,16,Aluminium);
+                    b.Cylinder(new(x+side*.32f,-1.64f,.43f),.027f,.027f,.085f,8,Aluminium);
                     for(int j=0;j<10;j++)Box(x+side*.464f,-1.44f+j*.037f,.28f,.015f,.016f,.32f,Black);
                 }
             }
@@ -86,8 +86,8 @@ internal static class HarbourFrontage
             for(int i=-6;i<=6;i++)Box(i*.16f,-.49f,.645f,.026f,.94f,.026f,trim);
             if(close)for(int j=-6;j<=6;j++)
             {
-                b.Cylinder(new(j*.16f,-.94f,.645f),.019f,.019f,.91f,20,Aluminium);
-                foreach(float y in new[]{-.90f,-.11f}) b.Cylinder(new(j*.16f,y,.645f),.028f,.023f,.044f,16,trim);
+                b.Cylinder(new(j*.16f,-.94f,.645f),.019f,.019f,.91f,8,Aluminium);
+                foreach(float y in new[]{-.90f,-.11f}) b.Cylinder(new(j*.16f,y,.645f),.028f,.023f,.044f,6,trim);
             }
             Box(0,-.032f,.645f,2.05f,.045f,.055f,Aluminium);
         }
@@ -250,18 +250,19 @@ internal static class HarbourFrontage
                 for(int j=0;j<4;j++)Box(0,.63f+j*.076f,-.24f,3.1f,.063f,.05f,new("#996b49"));
             }
         }
-        foreach(var strip in tubes.Values)strip.Commit(world,"NeonTrim",neon,false).VisibilityRangeEnd=160;
-        foreach(var batch in decks.Values) batch.Commit(world,"KowloonArcades",metal).VisibilityRangeEnd=260;
+        foreach(var (key,strip) in tubes)strip.Commit(world,$"NeonTrim_{key}",neon,false).VisibilityRangeEnd=160;
+        foreach(var (key,batch) in decks) batch.Commit(world,$"KowloonArcades_{key}",metal).VisibilityRangeEnd=260;
         foreach(var pair in groups)
         {
             var list=pair.Value;
+            int family=pair.Key.Item2;
             foreach(bool close in new[]{false,true})
             {
                 var mm=new MultiMesh {TransformFormat=MultiMesh.TransformFormatEnum.Transform3D,
-                    Mesh=(close?detailed:frames)[pair.Key.Item2],InstanceCount=list.Count};
+                    Mesh=(close?detailed:frames)[family],InstanceCount=list.Count};
                 for(int j=0;j<list.Count;j++)mm.SetInstanceTransform(j,list[j]);
-                world.AddChild(new MultiMeshInstance3D {Name=close?"CasementHardware":"MetalCasements",Multimesh=mm,
-                    MaterialOverride=panes,VisibilityRangeBegin=close?0:53,VisibilityRangeEnd=close?53:175,
+                world.AddChild(new MultiMeshInstance3D {Name=(close?"CasementHardware":"MetalCasements")+$"_{pair.Key.Item1}_{family}",Multimesh=mm,
+                    MaterialOverride=panes,VisibilityRangeBegin=close?0:32,VisibilityRangeEnd=close?32:112,
                     CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
             }
         }

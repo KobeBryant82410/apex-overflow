@@ -87,7 +87,7 @@ REQUIRED = {
     *(city + f"routes/{n:02}.path" for city in (GENEVA, HONG_KONG) for n in range(1, 9)),
     *(HONG_KONG + "routes/" + name for name in (
         "victoria-harbour.path", "harbour.csv", "kowloon.bin", "kowloon.png",
-        "harbour.bin", "frontage.csv", "pavement.bin",
+        "harbour.bin", "frontage.csv", "pavement.bin", "trees.csv",
     )),
     HONG_KONG + "routes/tunnels.csv",
     HONG_KONG + "workshop/district.bin",

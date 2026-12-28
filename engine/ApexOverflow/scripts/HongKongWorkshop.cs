@@ -41,7 +41,11 @@ internal static class HongKongWorkshop
             if (!survey && sprint && !id.StartsWith("B35", StringComparison.Ordinal)) continue;
             var model = RuntimeAssets.Instantiate($"{Root}workshop/{id}/{id}.gltf");
             if (model == null) continue;
-            model.Position += Vector3.Up * float.Parse(fields[1], CultureInfo.InvariantCulture);
+            model.Name = $"HongKongModel_{id}";
+            float dy = float.Parse(fields[1], CultureInfo.InvariantCulture);
+            float dx = fields.Length > 2 ? float.Parse(fields[2], CultureInfo.InvariantCulture) : 0f;
+            float dz = fields.Length > 3 ? float.Parse(fields[3], CultureInfo.InvariantCulture) : 0f;
+            model.Position += new Vector3(dx, dy, dz);
             world.AddChild(model);
             models++;
             if (models % 3 == 0) yield return sprint ? "载入尖沙咀钟楼与海旁建筑" : "载入中环码头与尖沙咀实景";
@@ -57,16 +61,20 @@ internal static class HongKongWorkshop
         }
         if (sprint)
         {
-            // Two short promenades, keeping the view open at junctions and gates.
-            for (int i = 0; i < world.Route.Samples.Length; i += 9)
+            // Dense, surveyed street planting: sidewalk rows, waterfront avenues
+            // and pocket-garden groves are baked only on pedestrian land. Keep
+            // the district seed trees too, but reject any overlapping footprint.
+            int planted = 0;
+            foreach (string[] fields in Rows("routes/trees.csv"))
             {
-                var sample = world.Route.Samples[i];
-                if (sample.S is not (> 1650 and < 1765 or > 1140 and < 1290)) continue;
-                var foot = sample.Pos - sample.Right * 11.8f;
-                foot.Y = Ground;
-                if (!trees.Exists(tree => tree.BasePosition.DistanceSquaredTo(foot) < 36f))
-                    trees.Add(new(foot, 7.5f + i % 5 * 0.4f, 0.84f, i * 1.7f, CityTreeKit.TreeSpecies.Oak, 0));
+                if (fields.Length < 7) continue;
+                float X(int n) => float.Parse(fields[n], CultureInfo.InvariantCulture);
+                var foot = new Vector3(X(0), Ground + .1f, X(1));
+                if (trees.Exists(tree => tree.BasePosition.DistanceSquaredTo(foot) < 9f)) continue;
+                trees.Add(new(foot, X(2), X(3), X(4) * .71f, CityTreeKit.TreeSpecies.Oak, planted & 1));
+                planted++;
             }
+            GD.Print($"[HarbourTrees] plantedAdditions={planted} total={trees.Count}");
         }
         if (sprint) CityTreeKit.BuildHarbourTrees(trees,world);
         else CityTreeKit.BuildLayered(CityTreeKit.TreeLod.Street, trees, world);
@@ -176,9 +184,12 @@ internal static class HongKongWorkshop
         int committed = 0;
         foreach (var (key, batch) in blocks)
         {
-            float range = key.Skyline ? (survey ? 4800f : 2800f) : 940f;
-            batch.Walls.Commit(world, "HarbourSkyline", walls).VisibilityRangeEnd = range;
-            batch.Roofs.Commit(world, "HongKongRoofs", roofs).VisibilityRangeEnd = range;
+            float range = key.Skyline ? (survey ? 2300f : 2800f) : 440f;
+            string suffix = $"{key.Cell.X}_{key.Cell.Y}_{(key.Skyline ? 1 : 0)}";
+            var wallNode=batch.Walls.Commit(world, "HarbourSkyline_" + suffix, walls,false);
+            wallNode.VisibilityRangeEnd = range;
+            var roofNode=batch.Roofs.Commit(world, "HongKongRoofs_" + suffix, roofs,false);
+            roofNode.VisibilityRangeEnd = range;
             if (++committed % 100 == 0) yield return "载入港岛与九龙天际线";
         }
         GD.Print($"[HongKongWorkshop] buildings={built}/{count} blocks={blocks.Count}");

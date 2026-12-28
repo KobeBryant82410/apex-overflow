@@ -5,6 +5,16 @@ namespace ApexOverflowNative;
 
 internal static class HarbourVerge
 {
+    private static void ConfigureVergeGeometry(Node root,bool castShadow)
+    {
+        if(root is GeometryInstance3D geo)
+        {
+            geo.VisibilityRangeEnd=155;
+            geo.CastShadow=castShadow?GeometryInstance3D.ShadowCastingSetting.On:GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach(Node child in root.GetChildren())ConfigureVergeGeometry(child,castShadow);
+    }
+
     internal static void Build(RaceWorld world)
     {
         var route=world.Route;
@@ -89,10 +99,14 @@ internal static class HarbourVerge
         for(int j=0;j<5;j++)
         {
             float s=start+j*16; bool box=j%2==0;
-            var node=new Node3D {Name=box?"KowloonPlanter":"KowloonShrubs",Position=Point(s,(start%30==0?1:-1)*8.9f)};
+            var node=new Node3D {Name=(box?"KowloonPlanter":"KowloonShrubs")+$"_{Mathf.RoundToInt(s)}",Position=Point(s,(start%30==0?1:-1)*8.9f)};
             node.Position=new(node.Position.X,4.88f,node.Position.Z);
             var tangent=route.SampleTangent(s);node.Rotation=new(0,Mathf.Atan2(tangent.X,tangent.Z),0);
-            if(box && RuntimeAssets.InstantiateFittedFull(planter,new(1.4f,.75f,2.4f),true,63,false) is Node3D tub)node.AddChild(tub);
+            if(box && RuntimeAssets.InstantiateFittedFull(planter,new(1.4f,.75f,2.4f),true,63,false) is Node3D tub)
+            {
+                ConfigureVergeGeometry(tub,true);
+                node.AddChild(tub);
+            }
             for(int i=0;i<8;i++)
             {
                 string id=(i+j)%2==0?"shrub_02":"shrub_04";
@@ -100,6 +114,7 @@ internal static class HarbourVerge
                 if(plant==null)continue;
                 plant.Position=new((i%2-.5f)*.39f,box?.52f:0,(i/2-1.5f)*(box?.32f:.66f));
                 plant.Rotation=new(0,i*2.4f,0);node.AddChild(plant);
+                ConfigureVergeGeometry(plant,false);
             }
             int faces=RuntimeAssets.CountTriangles(node);minimum=Math.Min(minimum,faces);
             if(faces<200000)GD.PushWarning($"Underdetailed planting {faces}");

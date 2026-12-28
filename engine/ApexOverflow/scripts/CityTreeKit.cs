@@ -35,7 +35,7 @@ public static class CityTreeKit
 
     private sealed record TreeAsset(
         Mesh FullMesh, Mesh[] LodMeshes, int[] LodTriangles, Aabb Box,
-        int Triangles, int Surfaces, string Source, float RadialMax);
+        int Triangles, int Surfaces, string Source, float RadialMax, Mesh SilhouetteMesh);
 
     private static readonly Dictionary<(TreeSpecies Species, int Variant), TreeAsset> Assets = new();
     private static bool _loaded;
@@ -171,8 +171,11 @@ public static class CityTreeKit
                     }
                 }
                 DistributeTunedMaterials(mesh, lodMeshes);
+                // Preserve the same-scan geometric silhouette tier before the
+                // street-level foliage-density policy promotes near LODs.
+                Mesh silhouetteMesh = lodMeshes[4] ?? lodMeshes[3] ?? mesh;
                 ApplySpeciesLodPolicy(resPath, lodMeshes, lodTriangles);
-                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq));
+                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq), silhouetteMesh);
                 loadedBySource[resPath] = loaded;
                 Assets[(species, variant)] = loaded;
                 _totalTriangles += tris;
@@ -560,7 +563,8 @@ public static class CityTreeKit
     };
 
     private static int BuildTier(
-        TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent, bool streetTreeAudit)
+        TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent, bool streetTreeAudit,
+        Mesh? meshOverride = null)
     {
         var chunks = new Dictionary<(string Source, int X, int Z), List<TreeSpec>>();
         foreach (TreeSpec spec in specs)
@@ -579,8 +583,8 @@ public static class CityTreeKit
         {
             List<TreeSpec> list = kv.Value;
             TreeAsset asset = Resolve(list[0].Species, list[0].Variant);
-            Mesh lodMesh = tier.Level >= 0 && tier.Level < asset.LodMeshes.Length && asset.LodMeshes[tier.Level] != null
-                ? asset.LodMeshes[tier.Level] : asset.FullMesh;
+            Mesh lodMesh = meshOverride ?? (tier.Level >= 0 && tier.Level < asset.LodMeshes.Length && asset.LodMeshes[tier.Level] != null
+                ? asset.LodMeshes[tier.Level] : asset.FullMesh);
             var center = new Vector3(
                 (kv.Key.X + 0.5f) * tier.CellSize,
                 0f,
@@ -632,8 +636,19 @@ public static class CityTreeKit
         int level=asset.LodTriangles[2]>=200000?2:0;
         int triangles=RuntimeAssets.MeshTriangles(asset.LodMeshes[level]);
         if(triangles<200000) throw new InvalidOperationException("Street tree below detail target");
-        int nodes=BuildTier(TreeLod.Street,new(level,16,0,86,false,0,0),specs,parent,true);
-        GD.Print($"[HarbourTrees] count={specs.Count} mesh={triangles} nodes={nodes}");
+        // Keep the scanned 420k-face crown beside the car, hand off to the
+        // 178k-face same-scan tier for the near block, and use the 15k-face
+        // geometric silhouette tier for the distant corridor. Near/mid share
+        // one cell grid so their handoff cannot leave gaps; the far band
+        // deliberately overlaps so coarser cells cannot punch holes either.
+        int nodes=BuildTier(TreeLod.Street,new(level,28,0,10,false,0,0),specs,parent,true);
+        int farLevel=Math.Min(level+1,4);
+        if(asset.LodMeshes[farLevel]!=null)
+            nodes+=BuildTier(TreeLod.Street,new(farLevel,28,10,54,false,0,0),specs,parent,false);
+        int silhouetteLevel=Math.Min(level+2,4);
+        if(asset.LodMeshes[2]!=null && silhouetteLevel!=farLevel)
+            nodes+=BuildTier(TreeLod.Street,new(4,56,42,138,false,0,0),specs,parent,false,asset.SilhouetteMesh);
+        GD.Print($"[HarbourTrees] count={specs.Count} mesh={triangles} near={RuntimeAssets.MeshTriangles(asset.LodMeshes[2])} mid={RuntimeAssets.MeshTriangles(asset.LodMeshes[3])} far={RuntimeAssets.MeshTriangles(asset.SilhouetteMesh)} nodes={nodes}");
     }
 
     public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent)
