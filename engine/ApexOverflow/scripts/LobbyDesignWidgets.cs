@@ -420,6 +420,13 @@ public sealed partial class LobbyRouteProfile : Control
         QueueRedraw();
     }
 
+    public void ClearRoute()
+    {
+        _def = null;
+        _shape = null;
+        QueueRedraw();
+    }
+
     private static Color ElevationColor(float t)
     {
         t = Mathf.Clamp(t, 0f, 1f);

@@ -1,199 +1,248 @@
 #!/usr/bin/env python3
-"""Build the self-contained APEX OVERFLOW Windows delivery archive."""
+"""Build or verify the portable HORIZONS Windows ZIP64 delivery."""
 
 from __future__ import annotations
 
+import argparse
+import json
 import os
-import sys
+import shutil
 import time
 import zipfile
-from pathlib import Path
+from collections.abc import Callable
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT_TMP = ROOT / "release" / "APEX-OVERFLOW-v1.0-win64.native.tmp.zip"
-OUT_FINAL = ROOT / "release" / "APEX-OVERFLOW-v1.0-win64.zip"
-PREFIX = "APEX-OVERFLOW/"
-entries: list[tuple[Path, str]] = []
-
-
-def add_file(path: Path, rel: str) -> None:
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    entries.append((path, PREFIX + rel.replace("\\", "/")))
-
-
-def add_tree(base: Path, rel_base: str, skip_names: set[str] | None = None) -> None:
-    if not base.is_dir():
-        raise NotADirectoryError(base)
-    skipped = {name.lower() for name in (skip_names or set())}
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = sorted(d for d in dirnames if d.lower() not in skipped)
-        for filename in sorted(filenames):
-            if filename.lower() in skipped:
-                continue
-            absolute = Path(dirpath) / filename
-            rel = absolute.relative_to(base)
-            add_file(absolute, os.path.join(rel_base, str(rel)))
-
-
-# Root entry points, desktop shortcut and current documentation.
-for name in (
-    "启动游戏.bat",
-    "创建桌面快捷方式.bat",
-    "APEX OVERFLOW.lnk",
-    "README.md",
-    "PACKAGE-INFO.md",
-    "THIRD_PARTY_NOTICES.md",
-):
-    add_file(ROOT / name, name)
-
-# Core technical documentation.
-add_tree(ROOT / "docs", "docs")
-
-# Packaging and maintenance tools.
-add_tree(ROOT / "tools", "tools", skip_names={"__pycache__"})
-
-# Godot source project. Runtime assets are included once through release/godot/assets below.
-project = ROOT / "engine" / "ApexOverflow"
-for path in sorted(project.iterdir()):
-    if path.is_file():
-        add_file(path, os.path.join("engine", "ApexOverflow", path.name))
-for subdir in ("scripts", "scenes", "tools"):
-    add_tree(
-        project / subdir,
-        os.path.join("engine", "ApexOverflow", subdir),
-        skip_names={"__pycache__", ".godot"},
-    )
-
-# Ready-to-run Windows export: exe, pck, .NET runtime and the 1.1 GB runtime asset tree.
-add_tree(ROOT / "release" / "godot", os.path.join("release", "godot"))
-
-if not entries:
-    raise RuntimeError("No files collected")
-
-store_ext = {
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".ico",
-    ".zip",
-    ".pck",
-    ".gz",
-    ".mp3",
-    ".ogg",
-    ".wav",
-    ".glb",
-    ".gltf",
-    ".bin",
-    ".ctex",
-    ".res",
+OUTPUT = ROOT / "release" / "Horizons-v1.0-win64.zip"
+PREFIX = "Horizons/"
+EXPORT = "release/godot/"
+MODELS = EXPORT + "assets/models/"
+GENEVA = MODELS + "geneva/"
+HONG_KONG = MODELS + "hongkong/"
+ROOT_FILES = (
+    "启动游戏.bat", "创建桌面快捷方式.bat", "README.md", "PACKAGE-INFO.md", "THIRD_PARTY_NOTICES.md",
+)
+REQUIRED = {
+    *ROOT_FILES,
+    "tools/create_desktop_shortcut.ps1",
+    "release/godot/Horizons.exe",
+    "release/godot/Horizons.pck",
+    "release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll",
+    "release/godot/assets/audio/engines/apex-gt.gab.gz",
+    "release/godot/assets/audio/music/simulacra_scott_buckley.mp3",
+    "release/godot/assets/audio/music/zhuru_zhi_ge.mp3",
+    "release/godot/assets/models/mclaren_p1.glb",
+    "release/godot/assets/models/mclaren_720s.glb",
+    "release/godot/assets/models/lamborghini_veneno.glb",
+    "release/godot/assets/models/koenigsegg_agera.glb",
+    "release/godot/assets/models/pagani_zonda_c12.glb",
+    "release/godot/assets/models/mercedes_slr_mclaren.glb",
+    "release/godot/assets/models/corvette_c8.glb",
+    "release/godot/assets/models/aston_martin_vulcan.glb",
+    "release/godot/assets/models/mazda_rx7.glb",
+    "release/godot/assets/models/audi_r8.glb",
+    "release/godot/assets/models/bmw_m3_e46.glb",
+    "release/godot/assets/ui/gallery_thumbs/mclaren-720s.png",
+    "release/godot/assets/ui/gallery_thumbs/bmw-m3-e46.png",
+    "release/godot/assets/models/city_trees_scan/tree_small_02/tree_small_02_1k.gltf",
+    "release/godot/assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
+    "engine/ApexOverflow/scripts/AiTrackAdaptation.cs",
+    "engine/ApexOverflow/scripts/FeatureAudit.cs",
+    "engine/ApexOverflow/scripts/GalleryDesign.cs",
+    "engine/ApexOverflow/scripts/GameMusic.cs",
+    "engine/ApexOverflow/scripts/HudStandingsBridge.cs",
+    "engine/ApexOverflow/scripts/HudStandingsWidget.cs",
+    "engine/ApexOverflow/scripts/MidgroundLod.cs",
+    "engine/ApexOverflow/scripts/RockMeshAudit.cs",
+    "engine/ApexOverflow/scripts/SettingsWheelSelector.cs",
+    "engine/ApexOverflow/scripts/CityTreeKit.cs",
+    "engine/ApexOverflow/project.godot",
+    "docs/TECHNICAL_ARCHITECTURE.md",
+    "engine/ApexOverflow/scripts/GameRootModes.cs",
+    "engine/ApexOverflow/scripts/GenevaCircuit.cs",
+    "engine/ApexOverflow/scripts/GenevaPavement.cs",
+    "engine/ApexOverflow/scripts/GenevaRoadway.cs",
+    "engine/ApexOverflow/scripts/GenevaStreet.cs",
+    "engine/ApexOverflow/scripts/HongKongWorkshop.cs",
+    "tools/build_geneva_routes.py",
+    "tools/build_hongkong_workshop.py",
+    "tools/build_hongkong_sprint.py",
+    "tools/hongkong_district.py",
+    EXPORT + "THIRD_PARTY_NOTICES.md",
+    EXPORT + "data_ApexOverflowNative_windows_x86_64/coreclr.dll",
+    *(GENEVA + name for name in (
+        "circuit.path", "district.bin", "grass.bin",
+        "roadmarks.bin", "roadway.bin", "streetlights.bin", "surroundings.bin",
+    )),
+    *(city + f"routes/{n:02}.path" for city in (GENEVA, HONG_KONG) for n in range(1, 9)),
+    HONG_KONG + "routes/tsim-sha-tsui.path",
+    HONG_KONG + "routes/tunnels.csv",
+    HONG_KONG + "workshop/district.bin",
+    HONG_KONG + "workshop/landmarks.csv",
 }
-total = sum(path.stat().st_size for path, _ in entries)
-print(f"files={len(entries)} raw={total / 1048576:.1f} MiB", flush=True)
-started = time.time()
-done = 0
-OUT_TMP.parent.mkdir(parents=True, exist_ok=True)
+SKIP_DIRS = {".preview-tmp", ".collab", ".godot", "native-engine", "__pycache__", "node_modules"}
+STORED = {
+    ".png", ".jpg", ".jpeg", ".webp", ".ico", ".zip", ".pck", ".gz", ".mp3", ".ogg", ".wav",
+    ".glb", ".bin", ".ctex", ".res", ".ktx2", ".dds",
+}
 
-with zipfile.ZipFile(OUT_TMP, "w", allowZip64=True) as archive:
-    for index, (path, arcname) in enumerate(entries, 1):
-        extension = path.suffix.lower()
-        if extension in store_ext:
-            archive.write(path, arcname, compress_type=zipfile.ZIP_STORED)
-        else:
-            archive.write(path, arcname, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
-        done += path.stat().st_size
-        if index % 100 == 0 or index == len(entries):
-            print(
-                f"[{index}/{len(entries)}] {done / 1048576:.0f} MiB in {time.time() - started:.0f}s",
-                flush=True,
-            )
 
-zip_mib = OUT_TMP.stat().st_size / 1048576
-print(f"zip_mib={zip_mib:.1f}", flush=True)
+def excluded(relative: str) -> bool:
+    path = PurePosixPath(relative.lower())
+    if SKIP_DIRS.intersection(path.parts) or path.name in {"impostor.png", "impostor.json"}:
+        return True
+    if relative.lower().startswith(MODELS + "city_trees_scan/baked/"):
+        return True
+    if path.parent.as_posix() == EXPORT.rstrip("/") and path.suffix in {".exe", ".pck"}:
+        return path.name not in {"horizons.exe", "horizons.pck"}
+    return path.name.endswith((".import", ".lnk", ".native.tmp.zip", ".pyc", ".part", ".tmp"))
 
-with zipfile.ZipFile(OUT_TMP) as archive:
-    bad = archive.testzip()
-    names = set(archive.namelist())
-    required = {
-        PREFIX + "启动游戏.bat",
-        PREFIX + "创建桌面快捷方式.bat",
-        PREFIX + "APEX OVERFLOW.lnk",
-        PREFIX + "tools/create_desktop_shortcut.ps1",
-        PREFIX + "release/godot/ApexOverflow.exe",
-        PREFIX + "release/godot/ApexOverflow.pck",
-        PREFIX + "release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll",
-        PREFIX + "release/godot/assets/audio/engines/apex-gt.gab.gz",
-        PREFIX + "release/godot/assets/audio/music/simulacra_scott_buckley.mp3",
-        PREFIX + "release/godot/assets/audio/music/zhuru_zhi_ge.mp3",
-        PREFIX + "release/godot/assets/models/mclaren_p1.glb",
-        PREFIX + "release/godot/assets/models/mclaren_720s.glb",
-        PREFIX + "release/godot/assets/models/lamborghini_veneno.glb",
-        PREFIX + "release/godot/assets/models/koenigsegg_agera.glb",
-        PREFIX + "release/godot/assets/models/pagani_zonda_c12.glb",
-        PREFIX + "release/godot/assets/models/mercedes_slr_mclaren.glb",
-        PREFIX + "release/godot/assets/models/corvette_c8.glb",
-        PREFIX + "release/godot/assets/models/aston_martin_vulcan.glb",
-        PREFIX + "release/godot/assets/models/mazda_rx7.glb",
-        PREFIX + "release/godot/assets/models/audi_r8.glb",
-        PREFIX + "release/godot/assets/models/bmw_m3_e46.glb",
-        PREFIX + "release/godot/assets/ui/gallery_thumbs/mclaren-720s.png",
-        PREFIX + "release/godot/assets/ui/gallery_thumbs/bmw-m3-e46.png",
-        PREFIX + "release/godot/assets/models/city_trees_scan/tree_small_02/tree_small_02_1k.gltf",
-        PREFIX + "release/godot/assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
-        PREFIX + "engine/ApexOverflow/scripts/AiTrackAdaptation.cs",
-        PREFIX + "engine/ApexOverflow/scripts/FeatureAudit.cs",
-        PREFIX + "engine/ApexOverflow/scripts/GalleryDesign.cs",
-        PREFIX + "engine/ApexOverflow/scripts/GameMusic.cs",
-        PREFIX + "engine/ApexOverflow/scripts/HudStandingsBridge.cs",
-        PREFIX + "engine/ApexOverflow/scripts/HudStandingsWidget.cs",
-        PREFIX + "engine/ApexOverflow/scripts/MidgroundLod.cs",
-        PREFIX + "engine/ApexOverflow/scripts/RockMeshAudit.cs",
-        PREFIX + "engine/ApexOverflow/scripts/SettingsWheelSelector.cs",
-        PREFIX + "engine/ApexOverflow/scripts/CityTreeKit.cs",
-        PREFIX + "engine/ApexOverflow/project.godot",
-        PREFIX + "docs/TECHNICAL_ARCHITECTURE.md",
-    }
-    missing = sorted(required - names)
-    forbidden = sorted(
-        name
-        for name in names
-        if any(
-            token in name.lower()
-            for token in (
-                "/.preview-tmp/",
-                "/.collab/",
-                "/.godot/",
-                "/native-engine/",
-                "/__pycache__/",
-                ".native.tmp.zip",
-                "/node_modules/",
-                "/assets/models/city_trees_scan/baked/",
-                "/impostor.png",
-                "/impostor.json",
-            )
-        )
-    )
-    print("testzip:", bad, "entries:", len(names), flush=True)
-    print("missing:", missing, flush=True)
-    print("forbidden:", forbidden, flush=True)
-    if bad is not None or missing or forbidden:
+
+def hongkong_map_entry(name: str) -> bool:
+    return name.startswith(HONG_KONG) and not name.startswith((HONG_KONG + "routes/", HONG_KONG + "workshop/"))
+
+
+def collect() -> dict[str, Path]:
+    files = {name: ROOT / name for name in ROOT_FILES}
+    project = ROOT / "engine/ApexOverflow"
+    for file in project.iterdir():
+        if file.is_file():
+            files[file.relative_to(ROOT).as_posix()] = file
+
+    # Source assets are deliberately omitted. The export holds the complete runtime copy.
+    for base in (ROOT / "docs", ROOT / "tools", project / "scripts", project / "scenes",
+                 project / "tools", ROOT / EXPORT):
+        if not base.is_dir():
+            raise NotADirectoryError(base)
+        for folder, dirs, names in os.walk(base, onerror=raise_walk_error):
+            dirs[:] = sorted(name for name in dirs if name.lower() not in SKIP_DIRS)
+            for name in sorted(names):
+                file = Path(folder) / name
+                files[file.relative_to(ROOT).as_posix()] = file
+
+    # Keep the standalone player attribution identical to the root documentation.
+    files[EXPORT + "THIRD_PARTY_NOTICES.md"] = ROOT / "THIRD_PARTY_NOTICES.md"
+    return {name: file for name, file in files.items()
+            if not excluded(name) and not hongkong_map_entry(name)}
+
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def check_landmarks(sizes: dict[str, int], read: Callable[[str], bytes]) -> None:
+    base = HONG_KONG + "workshop/"
+    lines = read(base + "landmarks.csv").decode("utf-8-sig").splitlines()
+    for line in lines:
+        landmark = line.split(",", 1)[0]
+        folder = base + landmark + "/"
+        model = folder + landmark + ".gltf"
+        if not sizes.get(model):
+            raise ValueError(f"Missing landmark: {model}")
+        scene = json.loads(read(model))
+        for item in scene["buffers"] + scene.get("images", []):
+            uri = item.get("uri")
+            if uri and not uri.startswith("data:") and not sizes.get(folder + uri):
+                raise ValueError(f"Missing dependency: {folder}{uri}")
+    print(f"hongkong/workshop landmarks={len(lines)}", flush=True)
+
+
+def validate(sizes: dict[str, int], read: Callable[[str], bytes]) -> None:
+    missing = sorted(name for name in REQUIRED if not sizes.get(name))
+    forbidden = sorted(name for name in sizes if excluded(name))
+    errors = []
+    if missing:
+        errors.append(f"Missing or empty entries: {missing}")
+    if forbidden:
+        errors.append(f"Excluded entries: {forbidden}")
+    if len(sizes) != len({name.casefold() for name in sizes}):
+        errors.append("Duplicate Windows filenames")
+
+    # Geneva is texture-free: reject accidentally reintroduced photogrammetry
+    # meshes, orthophotos, masks or image sidecars before writing an archive.
+    scan_assets = sorted(name for name in sizes
+                         if name.startswith(GENEVA)
+                         and PurePosixPath(name.lower()).suffix in
+                         {".glb", ".jpg", ".jpeg", ".png", ".webp", ".dds", ".ktx", ".ktx2", ".ctex"})
+    if scan_assets:
+        errors.append(f"Geneva texture assets forbidden: {scan_assets[:8]}")
+    if errors:
+        raise ValueError("\n".join(errors))
+    check_landmarks(sizes, read)
+    if any(hongkong_map_entry(name) for name in sizes):
+        raise ValueError("Unexpected legacy Hong Kong map assets")
+
+
+def verify(path: Path, expected: dict[str, int] | None = None) -> None:
+    with zipfile.ZipFile(path, allowZip64=True) as archive:
+        sizes = {}
+        for item in archive.infolist():
+            if not item.filename.startswith(PREFIX):
+                raise ValueError(f"Unexpected archive root: {item.filename}")
+            name = item.filename[len(PREFIX):]
+            if name in sizes:
+                raise ValueError(f"Duplicate entry: {name}")
+            sizes[name] = item.file_size
+        validate(sizes, lambda name: archive.read(PREFIX + name))
+        if expected is not None and sizes != expected:
+            raise ValueError("Archive files or sizes differ from the input inventory")
+        print(f"Checking CRC for {len(sizes)} entries...", flush=True)
+        bad = archive.testzip()
+        if bad:
+            raise zipfile.BadZipFile(f"CRC mismatch: {bad}")
+    print(f"Verified {path.name} ({path.stat().st_size / 2**30:.2f} GiB)", flush=True)
+
+
+def build(files: dict[str, Path], sizes: dict[str, int]) -> None:
+    started = time.monotonic()
+    done = 0
+    # Staging on the destination volume keeps replacement atomic, including on retries.
+    with TemporaryDirectory(dir=OUTPUT.parent) as staging:
+        temporary = Path(staging) / OUTPUT.name
+        with zipfile.ZipFile(temporary, "w", allowZip64=True) as archive:
+            for index, (name, file) in enumerate(files.items(), 1):
+                entry = PREFIX + name
+                if file.suffix.lower() in STORED:
+                    info = zipfile.ZipInfo.from_file(file, entry)
+                    large = info.file_size >= zipfile.ZIP64_LIMIT
+                    with file.open("rb") as src, archive.open(info, "w", force_zip64=large) as dst:
+                        shutil.copyfileobj(src, dst, length=4 * 1024 * 1024)
+                else:
+                    archive.write(file, entry, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
+                done += sizes[name]
+                if index % 250 == 0 or index == len(files):
+                    print(f"[{index}/{len(files)}] {done / 2**30:.2f} GiB in "
+                          f"{time.monotonic() - started:.0f}s", flush=True)
+        verify(temporary, sizes)
         for attempt in range(20):
             try:
-                OUT_TMP.unlink()
+                os.replace(temporary, OUTPUT)
                 break
             except PermissionError:
                 if attempt == 19:
                     raise
                 time.sleep(0.25)
-        sys.exit(1)
+    print("Written", OUTPUT, flush=True)
 
-for attempt in range(20):
-    try:
-        os.replace(OUT_TMP, OUT_FINAL)
-        break
-    except PermissionError:
-        if attempt == 19:
-            raise
-        time.sleep(0.25)
-print("written", OUT_FINAL, flush=True)
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-only", action="store_true", help="Check the export inventory without writing a ZIP")
+    mode.add_argument("--verify", type=Path, metavar="ZIP", help="Validate an existing delivery and all CRCs")
+    args = parser.parse_args()
+    if args.verify:
+        verify(args.verify)
+        return
+    files = collect()
+    sizes = {name: file.stat().st_size for name, file in files.items()}
+    print(f"files={len(sizes)} raw={sum(sizes.values()) / 2**30:.2f} GiB", flush=True)
+    validate(sizes, lambda name: files[name].read_bytes())
+    if not args.check_only:
+        build(files, sizes)
+
+
+if __name__ == "__main__":
+    main()

@@ -54,8 +54,12 @@ public sealed partial class GameRoot
         for (int i = 0; i < roster.Count; i++)
         {
             AiCompanionEntrant entrant = roster[i];
-            RaceOpponent opponent = AttachOpponent(_world!.Route, entrant.Vehicle, obstacles, startS,
-                entrant.Profile.DriverName, entrant.Profile.LaneOffset, entrant.Profile);
+            // 窄路上两车一排，第二排保留整车长度与转向余量。
+            bool backRow = _selectedTrack.IsWorld && i > 0;
+            float gridS = backRow ? Mathf.Max(0f, startS - 6f) : startS;
+            float lane = backRow ? (i == 1 ? -VehiclePhysics.LaneOffset : VehiclePhysics.LaneOffset) : entrant.Profile.LaneOffset;
+            RaceOpponent opponent = AttachOpponent(_world!.Route, entrant.Vehicle, obstacles, gridS,
+                entrant.Profile.DriverName, lane, entrant.Profile);
             if (i == 0) _opponent = opponent;
             else _aiCompanions.Add(opponent);
         }

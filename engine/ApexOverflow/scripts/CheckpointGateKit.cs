@@ -215,7 +215,8 @@ public static class CheckpointGateKit
         Func<float, ThemeStyle>? styleAt = null)
     {
         var gates = new List<CheckpointGate>();
-        int gateCount = def.IsEndless ? route.ZoneThemes.Length : 8;
+        int gateCount = def.IsEndless ? route.ZoneThemes.Length
+            : def.CheckpointStations.Length > 0 ? def.CheckpointStations.Length + 1 : 8;
         for (int g = 0; g < gateCount; g++)
         {
             // 章节门放在各自章节中段，避免浮点取整把边界门归到上一章导致末章主题缺失。
@@ -224,6 +225,7 @@ public static class CheckpointGateKit
             bool flagship = g == 0 || isFinish;
             float s = g == 0 ? 46f : def.IsEndless
                 ? route.Length * (g + 0.5f) / gateCount
+                : def.CheckpointStations.Length > 0 ? def.CheckpointStations[g - 1]
                 : isFinish ? route.Length - 18f : route.Length * g / gateCount;
             ThemeStyle gateStyle = styleAt?.Invoke(s) ?? style;
             string title;
@@ -288,7 +290,7 @@ public static class CheckpointGateKit
             resolvedTheme = style.Theme == TrackTheme.Endless ? TrackTheme.Alpine : style.Theme;
         ThemeStyle themeStyle = style.Theme == resolvedTheme ? style : GameData.Style(resolvedTheme);
 
-        float halfSpan = route.HalfWidth + 2.95f;
+        float halfSpan = route.HalfWidth + (def.IsWorld ? 1.45f : 2.95f);
         const float shoulderLift = 0.035f;
         Vector3 roadBase = new(smp.Pos.X, smp.Pos.Y + shoulderLift, smp.Pos.Z);
         Vector3 leftBase = roadBase - smp.Right * halfSpan;

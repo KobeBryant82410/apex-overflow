@@ -20,6 +20,8 @@ node_modules/
 .playwright-cli/
 
 # Local scratch workspace
+/logs/hk-*/
+/logs/hk-start.png
 .preview-tmp/
 .collab/
 .workbuddy/

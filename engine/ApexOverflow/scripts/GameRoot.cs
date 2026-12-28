@@ -89,6 +89,7 @@ public sealed partial class GameRoot : Node3D
     private float _steerSensitivity = 1f;
     private int? _workshopForcedSeed;
     private int? _workshopForcedTheme;
+    private string _workshopSource = "classic";
     private bool _workshopRolled;
     private bool _workshopVisited;
     private bool _forceQuit;
@@ -126,8 +127,11 @@ public sealed partial class GameRoot : Node3D
     private Label _lblMusicInfo = null!;
     private Button _btnMusicToggle = null!;
     private Button _btnItemMode = null!;
+    private Button _btnHongKongSettings = null!;
     private SettingsToggleButton _btnMultiplayerLite = null!;
     private SettingsToggleButton _btnHiddenVehicleUnlock = null!;
+    private Label _lblHongKongSettingTitle = null!;
+    private Label _lblHongKongSettingDetail = null!;
     private SettingsSliderPaint _volumeRail = null!;
     private SettingsSliderPaint _musicVolumeRail = null!;
     private SettingsSliderPaint _sensitivityRail = null!;
@@ -197,6 +201,8 @@ public sealed partial class GameRoot : Node3D
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
+        if (args.Length == 0 && GetWindow().Mode == Window.ModeEnum.Windowed)
+            GetWindow().Mode = Window.ModeEnum.Maximized;
         if (args.Contains("--selftest"))
         {
             int exit = NativeSelfTest.Run(this);
@@ -211,6 +217,12 @@ public sealed partial class GameRoot : Node3D
         }
         PlayerProfile.EnsureLoaded();
         ParseArgs(args);
+        if (args.Contains("--track=hongkong") && _selectedTrack.Id != "hongkong")
+        {
+            GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查尖沙咀路线及街区文件。");
+            GetTree().Quit(1);
+            return;
+        }
         RenderQuality.SetMultiplayerLite(false, _showcaseQuality);
         RenderQuality.ApplyViewport(GetViewport());
         if (_captureFrame < 0 &&
@@ -231,6 +243,7 @@ public sealed partial class GameRoot : Node3D
         _gameMusic.SetEnabled(PlayerProfile.MusicEnabled);
         AddChild(_gameMusic);
         InitializeNetwork();
+        HongKongSettingsBridge.Changed += OnHongKongSettingsChanged;
         BuildUi();
         BuildNetworkUi();
         EnsureOverlayLayerOrder();
@@ -241,6 +254,7 @@ public sealed partial class GameRoot : Node3D
             ShowLobby();
             if (_openSettingsAtStart) OpenSettings(false);
             else if (_openGalleryAtStart) OpenGallery();
+            else if (args.Length == 0 || args.Contains("--modes")) ReturnToModes(true);
         }
         BeginQaFlowIfRequested();
         CallDeferred("StartNetworkFromCommandLine");
@@ -278,6 +292,12 @@ public sealed partial class GameRoot : Node3D
         _liteOverride = quality switch { "lite" => true, "balanced" => false, _ => null };
         if (int.TryParse(Val("--workshop-seed=", ""), out int ws)) _workshopForcedSeed = ws;
         if (int.TryParse(Val("--workshop-theme=", ""), out int wt)) _workshopForcedTheme = Mathf.Clamp(wt, 0, 3);
+        string workshop = Val("--workshop-source=");
+        if (_selectedTrack.Id == "workshop" && CityWorkshop.IsAvailable(workshop))
+        {
+            _workshopSource = workshop;
+            RollWorkshopPreview("cli");
+        }
         ParseQaArgs(args);
     }
 
@@ -476,6 +496,7 @@ public sealed partial class GameRoot : Node3D
         "redwood-rally" => "开放雨林拉力：大 S、反向弯与双发卡穿梭巨杉林，\n冲过终点即完赛，无需折返起点。",
         "dune-canyon" => "落日把红岩台地染成金红：高速大弧弯、盲弯S段\n与风蚀砂岩拱门，地平线被晚霞点燃。",
         "neon-metropolis" => "日光写实都会环线：双排浓密高模行道树、精品街墙、\n滨水港湾、南站枢纽与退台塔楼连续展开，\n按手绘线网重建 18.6km 城市赛道。",
+        "geneva" or "hongkong" => def.Description,
         "workshop" => $"{GameData.ThemeLabel(def.Theme)}随机狂想闭环：夸张连续弯与高低起伏，\n单圈 {def.LengthMeters / 1000f:0.0} km · 目标约 {Mathf.RoundToInt(def.TargetTimeSeconds / 60f)} 分钟 · 种子 {def.Seed % 100000:0000}。\n按 R 或返回大厅重掷线路；重开与再来一次保持当前赛道。",
         _ => "云湾九章写实都会远征：从晨曦老城一路穿行至暮色空港，\n九段城市片区各不重样，双倍油箱确保跑完全程，\n也可在燃油耗尽时按里程、速度与漂移结算。",
     };
@@ -518,7 +539,7 @@ public sealed partial class GameRoot : Node3D
             Color = _accentA,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         });
-        UseFont(MakeLabel(_lobbyUi, "APEX OVERFLOW", 58, new Color("#f7faff"), new Vector2(38, 30), new Vector2(700, 66), true), _fontDisplay);
+        UseFont(MakeLabel(_lobbyUi, "HORIZONS", 58, new Color("#f7faff"), new Vector2(38, 30), new Vector2(700, 66), true), _fontDisplay);
         MakeLabel(_lobbyUi, "原生高模竞速  ·  动态天气  ·  云湾九章无尽远征", 15, new Color("#a8c0dd"),
             new Vector2(42, 96), new Vector2(680, 24));
 
@@ -1004,29 +1025,36 @@ public sealed partial class GameRoot : Node3D
         Panel extrasCard = MakeSettingsCard(panel, new Vector2(568f, 492f), new Vector2(528f, 304f),
             "05", "玩法与性能", "GAMEPLAY");
         MakeSettingsLabel(extrasCard, "道具模式", 12, new Color("#DCE9F8"),
-            new Vector2(18f, 42f), new Vector2(338f, 20f), true);
+            new Vector2(18f, 40f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard, "驶过加速路块，获得 6 秒氮气加速。", 10, new Color("#8299B6"),
-            new Vector2(18f, 64f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 61f), new Vector2(332f, 26f), false, HorizontalAlignment.Left, true);
         _btnItemMode = MakeSettingsToggle(extrasCard, "ItemModeButton", "关 OFF",
-            new Vector2(368f, 48f), new Vector2(142f, 36f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
-        extrasCard.AddChild(SettingsRule(new Vector2(18f, 100f), new Vector2(492f, 1f)));
+            new Vector2(368f, 44f), new Vector2(142f, 36f), false, SettingsPalette.Cyan, ToggleItemModeSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 92f), new Vector2(492f, 1f)));
         MakeSettingsLabel(extrasCard, "隐藏车辆解锁  ·  900 HP", 12, SettingsPalette.Gold,
-            new Vector2(18f, 108f), new Vector2(338f, 20f), true);
+            new Vector2(18f, 100f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard, "解锁 McLaren P1 后，可在图鉴中编入车库。", 10, new Color("#8299B6"),
-            new Vector2(18f, 130f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
+            new Vector2(18f, 121f), new Vector2(332f, 26f), false, HorizontalAlignment.Left, true);
         _btnHiddenVehicleUnlock = MakeSettingsToggle(extrasCard, "HiddenVehicleUnlockButton", "未解锁",
-            new Vector2(368f, 114f), new Vector2(142f, 36f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
-        extrasCard.AddChild(SettingsRule(new Vector2(18f, 166f), new Vector2(492f, 1f)));
+            new Vector2(368f, 104f), new Vector2(142f, 36f), false, SettingsPalette.Gold, ToggleHiddenVehicleSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 152f), new Vector2(492f, 1f)));
         MakeSettingsLabel(extrasCard, "低负载模式 · 单人 / 联机", 12, SettingsPalette.CyanBright,
-            new Vector2(18f, 174f), new Vector2(338f, 20f), true);
+            new Vector2(18f, 160f), new Vector2(338f, 20f), true);
         MakeSettingsLabel(extrasCard,
-            "优化视野外渲染，精简阴影与远景，下次开赛生效。",
-            10, new Color("#8299B6"), new Vector2(18f, 196f), new Vector2(332f, 28f),
+            "优化视野外渲染与远景，3D 渲染比例 55%，下次开赛生效。",
+            10, new Color("#8299B6"), new Vector2(18f, 181f), new Vector2(332f, 28f),
             false, HorizontalAlignment.Left, true);
         _btnMultiplayerLite = MakeSettingsToggle(extrasCard, "MultiplayerLiteButton", "开 ON",
-            new Vector2(368f, 188f), new Vector2(142f, 36f), true, SettingsPalette.Cyan, ToggleMultiplayerLiteSetting);
-        MakeSettingsLabel(extrasCard, "下场联机比赛生效  ·  3D 渲染比例 55%  ·  单人和展厅画质不变", 11, SettingsPalette.Muted,
-            new Vector2(18f, 248f), new Vector2(492f, 24f));
+            new Vector2(368f, 164f), new Vector2(142f, 36f), true, SettingsPalette.Cyan, ToggleMultiplayerLiteSetting);
+        extrasCard.AddChild(SettingsRule(new Vector2(18f, 216f), new Vector2(492f, 1f)));
+        _lblHongKongSettingTitle = MakeSettingsLabel(extrasCard, HongKongSettingsBridge.Title, 12, SettingsPalette.Blue,
+            new Vector2(18f, 224f), new Vector2(338f, 20f), true);
+        _lblHongKongSettingDetail = MakeSettingsLabel(extrasCard, HongKongSettingsBridge.Detail, 10, new Color("#8299B6"),
+            new Vector2(18f, 245f), new Vector2(332f, 28f), false, HorizontalAlignment.Left, true);
+        _btnHongKongSettings = MakeSettingsFooterButton(extrasCard, HongKongSettingsBridge.ActionText,
+            new Vector2(368f, 228f), new Vector2(142f, 36f), ActivateHongKongSetting, false);
+        _btnHongKongSettings.Name = "HongKongSettingsButton";
+        _btnHongKongSettings.AddThemeFontSizeOverride("font_size", 11);
 
         // ---------- 底部操作区 ----------
         _btnSettingsReturnLobby = MakeSettingsFooterButton(panel, "返回大厅", new Vector2(24f, 810f),
@@ -1344,7 +1372,7 @@ public sealed partial class GameRoot : Node3D
 
         var wallTitle = new Label3D
         {
-            Text = "APEX OVERFLOW",
+            Text = "HORIZONS",
             Font = AppFonts.Display,
             FontSize = 86,
             PixelSize = 0.0065f,
@@ -1360,6 +1388,7 @@ public sealed partial class GameRoot : Node3D
         _lobbyVehicle = new VehicleVisual { Name = "ShowcaseVehicle" };
         _turntable.AddChild(_lobbyVehicle);
         _lobbyVehicle.Build(_selectedVehicle);
+        _lobbyVehicle.Scale = Vector3.One * 0.88f;
 
         _camera.Position = new Vector3(6.4f, 2.72f, 7.7f);
         _camera.Fov = 44f;
@@ -1384,6 +1413,7 @@ public sealed partial class GameRoot : Node3D
         _lobbyVehicle = new VehicleVisual { Name = "ShowcaseVehicle" };
         _turntable.AddChild(_lobbyVehicle);
         _lobbyVehicle.Build(_selectedVehicle);
+        _lobbyVehicle.Scale = Vector3.One * 0.88f;
     }
 
     private void ApplyLobbyThemeLegacy()
@@ -1469,6 +1499,7 @@ public sealed partial class GameRoot : Node3D
         _resultsPanel.Visible = false;
         _lobbyUi.Visible = true;
         BuildLobbyStage();
+        GetViewport().Scaling3DScale = 1f;
         UpdateLobbyUi();
         CallDeferred("ShowPendingNetworkMessage");
     }
@@ -1551,7 +1582,8 @@ public sealed partial class GameRoot : Node3D
     {
         if (_screen != RootScreen.Lobby || _fadePhase != 0) return;
         index = (index % GameData.Tracks.Length + GameData.Tracks.Length) % GameData.Tracks.Length;
-        if (_selectedTrack.Id == GameData.Tracks[index].Id) return;
+        if (_selectedTrack == GameData.Tracks[index]) return;
+        _workshopSource = "classic";
         _selectedTrack = GameData.Tracks[index];
         if (_selectedTrack.Id == "workshop")
         {
@@ -1562,15 +1594,33 @@ public sealed partial class GameRoot : Node3D
         UpdateLobbyUi();
     }
 
+    private void EnterWorkshop(string source)
+    {
+        _workshopSource = source;
+        _selectedTrack = GameData.Track("workshop");
+        RollWorkshopPreview("menu");
+        _workshopVisited = true;
+        _lobbyUi.Show();
+        UpdateLobbyUi();
+    }
+
     private void RollWorkshopPreview(string reason)
     {
         int? seed = _workshopForcedSeed;
         int? theme = _workshopForcedTheme;
         _workshopForcedSeed = null;
         _workshopForcedTheme = null;
-        GameData.PrepareWorkshopRun(seed, theme);
+        if (_workshopSource == "classic")
+        {
+            GameData.PrepareWorkshopRun(seed, theme);
+            _selectedTrack = GameData.Track("workshop");
+        }
+        else
+        {
+            _selectedTrack = CityWorkshop.Roll(_workshopSource, _selectedTrack.Seed, seed);
+        }
         _workshopRolled = true;
-        TrackDef def = GameData.Track("workshop");
+        TrackDef def = _selectedTrack;
         GD.Print($"[Workshop] roll reason={reason} seed={def.Seed} theme={def.Theme}({GameData.ThemeLabel(def.Theme)}) " +
                  $"length={def.LengthMeters:0}m halfWidth={def.HalfWidth:0.0}m target={def.TargetTimeSeconds:0}s name=\"{def.Name}\"");
     }
@@ -1608,6 +1658,11 @@ public sealed partial class GameRoot : Node3D
             return;
         }
         if ((NetworkRacing && _screen == RootScreen.Racing) || _fadePhase != 0) return;
+        if (_screen == RootScreen.Lobby && !_selectedTrack.Available)
+        {
+            ShowToast("香港路网接入中，完成后开放", new Color("#7fe4ff"));
+            return;
+        }
         _audio?.PlayUiConfirm();
         _fadePhase = 1;
         _fadeMidAction = () =>
@@ -1653,6 +1708,18 @@ public sealed partial class GameRoot : Node3D
 
     private void StartRaceImmediate(bool fromCli)
     {
+        if (!_selectedTrack.Available)
+        {
+            if (fromCli)
+            {
+                GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查尖沙咀路线及街区文件。");
+                GetTree().Quit(1);
+                return;
+            }
+            ShowLobby();
+            ShowToast("香港路网接入中，完成后开放", new Color("#7fe4ff"));
+            return;
+        }
         FreeRace();
         _loadStart = Time.GetTicksMsec();
         _fadeRect.Color = new Color(0.008f, 0.012f, 0.024f);
@@ -1700,7 +1767,8 @@ public sealed partial class GameRoot : Node3D
 
     private IEnumerable<string> LoadRace(bool fromCli)
     {
-        RenderQuality.SetMultiplayerLite(_liteOverride ?? PlayerProfile.MultiplayerLiteRendering, _showcaseQuality);
+        bool fullWorld = _selectedTrack.IsWorld && !NetworkRacing && _liteOverride == null;
+        RenderQuality.SetMultiplayerLite(_liteOverride ?? PlayerProfile.MultiplayerLiteRendering, _showcaseQuality || fullWorld);
         GD.Print($"[RaceLoad] mode={RenderQuality.Mode} start={Time.GetTicksMsec()}ms");
         RenderQuality.ApplyViewport(GetViewport());
         if (_selectedTrack.Id == "workshop" && !_workshopRolled)
@@ -1713,7 +1781,7 @@ public sealed partial class GameRoot : Node3D
         if (fromCli) FreeLobbyStage();
         if (RenderQuality.IsMultiplayerLite) VehicleVisual.TrimGlbCache(_selectedVehicle.Id, 1);
         _world = new RaceWorld(_selectedTrack, staged: true);
-        foreach (string stage in _world.BuildStages()) yield return stage;
+        foreach (string stage in _world.BuildStages(_startS >= 0f ? _startS : 8f)) yield return stage;
         yield return "检查赛道与场景";
         _world.SetWeatherVariant(_weatherVariant);
         AddChild(_world);
@@ -1812,6 +1880,7 @@ public sealed partial class GameRoot : Node3D
                  $"length={_world.Route.Length:0.0}m glb={_raceVehicle.UsingGlb} tris={_raceVehicle.RenderedTriangles} " +
                  $"crowd={CrowdSystem.SpawnedCount} crowdTris={CrowdSystem.SpawnedTriangles} " +
                  $"gates={_world.Gates.Count} obstacles={_physics.ObstacleCount} opponents={SoloOpponentCount}");
+        StartLapAudit();
         if (NetworkRacing)
         {
             _network.MarkLocalLoaded();
@@ -2252,7 +2321,7 @@ public sealed partial class GameRoot : Node3D
 
     private bool IsNeonChase()
     {
-        if (_selectedTrack.Id == "neon-metropolis") return true;
+        if (_selectedTrack.Id == "neon-metropolis" || _selectedTrack.IsWorld) return true;
         return _selectedTrack.Id == "endless-horizon" && _world != null && _world.CurrentStyle.Theme == TrackTheme.City;
     }
 
@@ -2704,10 +2773,12 @@ public sealed partial class GameRoot : Node3D
         string[] labels = { "晴朗", "多云", "雨雾" };
         int weatherIndex = Mathf.Clamp(_weatherVariant, 0, 2);
         var weatherItems = new string[3];
+        WeatherPreset Preset(int variant) => _selectedTrack.Id == "hongkong"
+            ? HongKongCircuit.Weather(variant) : WeatherSystem.PresetAt(theme, variant);
         for (int i = 0; i < 3; i++)
-            weatherItems[i] = $"{labels[i]}  ·  {WeatherSystem.PresetAt(theme, i).Name}";
+            weatherItems[i] = $"{labels[i]}  ·  {Preset(i).Name}";
         _weatherWheel?.SetItems(weatherItems, weatherIndex);
-        WeatherPreset preset = WeatherSystem.PresetAt(theme, weatherIndex);
+        WeatherPreset preset = Preset(weatherIndex);
         _lblWeatherValue.Text = $"{labels[weatherIndex]}  ·  {preset.Name}";
 
         if (_btnItemMode != null)
@@ -2764,8 +2835,29 @@ public sealed partial class GameRoot : Node3D
             _btnSettingsReturnLobby.Disabled = inLobby;
             _btnSettingsReturnLobby.Text = inLobby ? "已在车库大厅" : "返回大厅";
         }
+        RefreshHongKongSettingsSlot();
         RefreshAiSettingsUi();
     }
+
+    private void RefreshHongKongSettingsSlot()
+    {
+        if (_lblHongKongSettingTitle == null || _lblHongKongSettingDetail == null || _btnHongKongSettings == null) return;
+        _lblHongKongSettingTitle.Text = HongKongSettingsBridge.Title;
+        _lblHongKongSettingDetail.Text = HongKongSettingsBridge.Detail;
+        _btnHongKongSettings.Text = HongKongSettingsBridge.ActionText;
+        _btnHongKongSettings.Disabled = !HongKongSettingsBridge.CanActivate;
+        _btnHongKongSettings.MouseDefaultCursorShape = _btnHongKongSettings.Disabled
+            ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
+    }
+
+    private void ActivateHongKongSetting()
+    {
+        if (!HongKongSettingsBridge.Activate()) return;
+        _audio?.PlayUiClick();
+        RefreshHongKongSettingsSlot();
+    }
+
+    private void OnHongKongSettingsChanged() => RefreshHongKongSettingsSlot();
 
     private void OnVolumeChanged(double value)
     {
@@ -2849,6 +2941,7 @@ public sealed partial class GameRoot : Node3D
             return;
         }
         _weatherVariant = next;
+        UpdateWorldWeather();
         PlayerProfile.SetWeatherVariant(_weatherVariant);
         if (_world != null && _screen != RootScreen.Lobby)
             _world.SetWeatherVariant(_weatherVariant);
@@ -2919,7 +3012,7 @@ public sealed partial class GameRoot : Node3D
         {
             Texture2D icon = BuildFallbackTrayIcon();
             _trayIndicatorId = DisplayServer.CreateStatusIndicator(
-                icon, "APEX OVERFLOW · 左键恢复窗口 · 右键退出游戏",
+                icon, "HORIZONS · 左键恢复窗口 · 右键退出游戏",
                 Callable.From<int, Vector2I>(OnTrayActivated));
             if (_trayIndicatorId < 0)
             {
@@ -3043,6 +3136,7 @@ public sealed partial class GameRoot : Node3D
     {
         if (_raceLoad != null || @event is not InputEventKey key || !key.Pressed || key.Echo) return;
         var code = key.Keycode;
+        if (HandleModesKey(code)) return;
         if (_settingsOpen)
         {
             if (code is Key.Escape or Key.O) CloseSettings();
@@ -3085,10 +3179,15 @@ public sealed partial class GameRoot : Node3D
         if (_screen == RootScreen.Lobby && _fadePhase == 0)
         {
             VehicleDef[] lobbyDeck = HomeGarageDeck();
-            if (code == Key.O) OpenSettings(false);
+            if (code == Key.Escape) ReturnToModes();
+            else if (code == Key.O) OpenSettings(false);
+            else if (_selectedTrack.IsWorld && code == Key.Q) CycleWeatherSetting();
+            else if (_selectedTrack.IsWorld && code is Key.Left or Key.A) CycleWorld(-1);
+            else if (_selectedTrack.IsWorld && code is Key.Right or Key.D) CycleWorld(1);
+            else if (_selectedTrack.IsWorld && code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 or Key.Key5 or Key.Key6) return;
             else if (code == Key.G) OpenGallery();
-            else if (code is Key.Left or Key.A) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) - 1);
-            else if (code is Key.Right or Key.D) SelectTrack(Array.IndexOf(GameData.Tracks, _selectedTrack) + 1);
+            else if (code is Key.Left or Key.A) CycleClassic(-1);
+            else if (code is Key.Right or Key.D) CycleClassic(1);
             else if (code is Key.Up or Key.W) SelectVehicle(Array.IndexOf(lobbyDeck, _selectedVehicle) - 1);
             else if (code is Key.Down or Key.S or Key.Tab) SelectVehicle(Array.IndexOf(lobbyDeck, _selectedVehicle) + 1);
             else if (code is Key.Enter or Key.KpEnter or Key.Space) BeginFadeToRace();
@@ -3148,7 +3247,7 @@ public sealed partial class GameRoot : Node3D
         if (_raceLoad != null) return;
         if (_screen == RootScreen.Lobby)
         {
-            if (_turntable != null) _turntable.RotateY((float)delta * 0.27f);
+            if (!ModesVisible && _turntable != null) _turntable.RotateY((float)delta * 0.27f);
         }
         else if (_screen == RootScreen.Racing || _screen == RootScreen.Results)
         {
@@ -3167,6 +3266,7 @@ public sealed partial class GameRoot : Node3D
 
     public override void _ExitTree()
     {
+        HongKongSettingsBridge.Changed -= OnHongKongSettingsChanged;
         _raceLoad?.Dispose();
         if (IsInstanceValid(_world) && !_world!.IsInsideTree()) _world.Free();
         CleanupTray();

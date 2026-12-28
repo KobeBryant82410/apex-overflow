@@ -79,7 +79,19 @@ public sealed class TrackRoute
         var def = Def;
         List<Vector2> ctrl;
         bool closed = Closed;
-        if (def.Layout == "workshop")
+        if (def.Id == "hongkong")
+        {
+            ctrl = HongKongCircuit.BuildPath();
+        }
+        else if (def.CityRouteNumber > 0)
+        {
+            ctrl = CityWorkshop.Read(def.Layout, def.CityRouteNumber);
+        }
+        else if (def.Layout == "geneva")
+        {
+            ctrl = GenevaCircuit.BuildPath();
+        }
+        else if (def.Layout == "workshop")
         {
             ctrl = WorkshopRoute.BuildControlPoints(def.Seed, def.Theme, def.LengthMeters, def.HalfWidth);
         }
@@ -125,7 +137,7 @@ public sealed class TrackRoute
         // 先按目标里程整体缩放 XZ，再等弧长重采样。
         float rawLen = PolylineLength(ctrl, closed);
         PrepareElevationProfile(rawLen);
-        float scale = rawLen > 1e-3f ? def.LengthMeters / rawLen : 1f;
+        float scale = !def.IsWorld && rawLen > 1e-3f ? def.LengthMeters / rawLen : 1f;
         ControlScale = scale;
         for (int i = 0; i < ctrl.Count; i++) ctrl[i] *= scale;
         rawLen = PolylineLength(ctrl, closed);
@@ -165,6 +177,12 @@ public sealed class TrackRoute
             }
         }
 
+        BuildSamples(resampled);
+    }
+
+    private void BuildSamples(IReadOnlyList<Vector2> resampled, Vector3[]? surveyed = null)
+    {
+        bool closed = Closed;
         int count = resampled.Count;
         BlockLength = Length / ZoneThemes.Length;
         var samples = new RouteSample[count];
@@ -181,7 +199,7 @@ public sealed class TrackRoute
             int zIdx = Mathf.Clamp((int)(s / BlockLength), 0, ZoneThemes.Length - 1);
             samples[i] = new RouteSample
             {
-                Pos = new Vector3(p.X, ElevationAt(t, s), p.Y),
+                Pos = surveyed?[i] ?? new Vector3(p.X, ElevationAt(t, s), p.Y),
                 Tan = new Vector3(d.X, 0f, d.Y),
                 Right = new Vector3(d.Y, 0f, -d.X),
                 S = s,
@@ -990,15 +1008,16 @@ public sealed class TrackRoute
             if (best == 0 && s > Length - Ds * 1.5f) s = 0f;
         }
         else s = Mathf.Clamp(s, 0f, Length);
+        Vector3 point = Def.Id == "hongkong" ? SamplePosition(s) : smp.Pos;
         return new RouteProjection
         {
             S = s,
             Index = best,
             Lateral = lateral,
-            Point = smp.Pos,
+            Point = point,
             Tangent = smp.Tan,
             Right = smp.Right,
-            RoadY = smp.Pos.Y,
+            RoadY = point.Y,
             Offroad = Mathf.Abs(lateral) > HalfWidth + 0.4f,
             Theme = smp.Theme,
             ZoneIndex = smp.ZoneIndex,

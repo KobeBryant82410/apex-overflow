@@ -1,6 +1,6 @@
-# Apex Overflow Native · Godot 4.8 Mono
+# Horizons Native · Godot 4.8 Mono
 
-APEX OVERFLOW 的 Windows 原生桌面实现。全部场景、车辆、天气、音频、物理、HUD、首页、设置与存档由 Godot 4.8（Forward+ / Vulkan）与 C# 运行，不依赖浏览器、WebView2、Node.js 或在线服务。
+HORIZONS 的 Windows 原生桌面实现。全部场景、车辆、天气、音频、物理、HUD、首页、设置与存档由 Godot 4.8（Forward+ / Vulkan）与 C# 运行，不依赖浏览器、WebView2、Node.js 或在线服务。
 
 完整技术架构见 [`../../docs/TECHNICAL_ARCHITECTURE.md`](../../docs/TECHNICAL_ARCHITECTURE.md)。
 
@@ -8,7 +8,7 @@ APEX OVERFLOW 的 Windows 原生桌面实现。全部场景、车辆、天气、
 
 | 路径 | 内容 |
 | --- | --- |
-| `project.godot` / `export_presets.cfg` | Godot 工程与 Windows Desktop 导出配置（相对输出 `../../release/godot/ApexOverflow.exe`） |
+| `project.godot` / `export_presets.cfg` | Godot 工程与 Windows Desktop 导出配置（相对输出 `../../release/godot/Horizons.exe`） |
 | `scripts/` | C# 核心：`GameRoot`、路线、物理、云湾都会、天气、音频、首页、存档、QA |
 | `scenes/` | `Main.tscn`、`CityVisionPreview.tscn` |
 | `assets/models/` | 车辆 GLB（含隐藏 McLaren P1）、城市塔楼/街屋/街具、全精度扫描行道树与同源几何 LOD |
@@ -29,18 +29,18 @@ $env:DOTNET_MULTILEVEL_LOOKUP='0'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:MSBUILDDISABLENODEREUSE='1'; $env:NUGET_CERT_REVOCATION_MODE='offline'
 $env:DOTNET_NUGET_SIGNATURE_VERIFICATION='false'
 
-Set-Location 'D:\APEX OVERFLOW 轻量版\engine\ApexOverflow'
+Set-Location 'D:\HORIZONS 轻量版\engine\ApexOverflow'
 & 'D:\Tools\dotnet\dotnet.exe' restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
 & 'D:\Tools\dotnet\dotnet.exe' build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
 
 $godot='D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
-& $godot --path . --export-release 'Windows Desktop' 'D:/APEX OVERFLOW 轻量版/release/godot/ApexOverflow.exe'
-robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
+& $godot --path . --export-release 'Windows Desktop' 'D:/HORIZONS 轻量版/release/godot/Horizons.exe'
+robocopy .\assets 'D:\HORIZONS 轻量版\release\godot\assets' /MIR
 ```
 
 - 导出必须使用窗口模式 Godot；Mono headless 导出失败。
 - 导出后同步 `assets/`，否则 4K 天空、城市高模与音频会缺失。
-- 打包完整 zip：`python D:\APEX OVERFLOW 轻量版\tools\package_native_zip.py`。
+- 打包完整 zip：`python D:\HORIZONS 轻量版\tools\package_native_zip.py`。
 
 ## 高模树木与场景渲染（当前）
 
@@ -71,7 +71,7 @@ robocopy .\assets 'D:\APEX OVERFLOW 轻量版\release\godot\assets' /MIR
 ## 自检
 
 ```powershell
-$exe='D:\APEX OVERFLOW 轻量版\release\godot\ApexOverflow.exe'
+$exe='D:\HORIZONS 轻量版\release\godot\Horizons.exe'
 $p=Start-Process -FilePath $exe -ArgumentList @('--headless','--','--selftest') -Wait -PassThru -WindowStyle Hidden
 $env:APEX_JUMP_AUDIT='1'
 $q=Start-Process -FilePath $exe -ArgumentList @('--headless','--','--selftest') -Wait -PassThru -WindowStyle Hidden

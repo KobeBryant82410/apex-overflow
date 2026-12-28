@@ -1,6 +1,33 @@
 # Third-Party Notices
 
-> **当前交付说明**：`release/godot/` 与 `APEX-OVERFLOW-v1.0-win64.zip` 是 Godot 4.8 Mono 原生桌面版，不包含下列 Three.js / Rapier / Vite 网页运行时。历史网页源码与临时目录已从工作树清理、保留在 Git 历史中；下列提及 `public/`、`src/`、`.collab/` 的条目仅用于历史溯源，当前原生资产统一位于 `engine/ApexOverflow/assets/`。
+> Windows 原生版 `Horizons-v1.0-win64.zip` 的运行资源位于 `release/godot/assets/`。文中以 `engine/ApexOverflow/assets/` 开头的路径指同一批资源在源码工程中的位置。涉及 `public/`、`src/`、`.collab/` 的条目用于历史溯源。
+
+## 香港世界地图及工坊 / Hong Kong circuit and workshop
+
+© The Government of the Hong Kong Special Administrative Region. The Government and the relevant organisations retain their intellectual property rights in the source data and copies. Data supplied by the Lands Department, Transport Department and Civil Engineering and Development Department via [DATA.GOV.HK](https://data.gov.hk/), [Open3Dhk](https://3d.map.gov.hk/) and the [CSDI Portal](https://portal.csdi.gov.hk/). Retain these acknowledgements with copies. [DATA.GOV.HK Terms and Conditions](https://data.gov.hk/en/terms-and-conditions)
+
+- **Map from Lands Department. Aerial Photograph from Lands Department.** The world map selects Open3Dhk sheets along the circuit. The workshop uses selected landmark models from sheets `11-SW-9A` and `11-SW-4D`. The importer translates HK80 coordinates to the local game origin and updates texture format metadata. Original glTF mesh buffers and textures are retained. Optional runtime scenes use mipmapped texture copies. The Open3Dhk Download API conditions specify the Lands Department logo and copyright notice for Map API use in map applications. [3D Visualisation Map (Individualised models)](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-3d-visualisation-map-individualised-models) · [Open3Dhk Download API and conditions](https://3d.map.gov.hk/mapviewer/app/download-api?l=en-US)
+- **© OpenStreetMap contributors — workshop only**. Building outlines, streets, parks and shoreline were selected, projected into local coordinates and adapted for race clearance. The resulting database `assets/models/hongkong/workshop/district.bin` is included under the Open Database License 1.0. [Geofabrik Hong Kong extract](https://download.geofabrik.de/asia/china/hong-kong.html) · [OpenStreetMap copyright](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · [Conversion script](tools/hongkong_district.py)
+- **Transport Department.** The circuit and Hong Kong workshop routes adapt road centre lines from the [Road Network (2nd Generation)](https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2), [CENTERLINE.kmz](https://static.data.gov.hk/td/road-network-v2/CENTERLINE.kmz). The game selects, joins and smooths road segments for closed-course racing. Route adjustments, racing surfaces, tunnel interiors and checkpoint placements are game adaptations. The data are supplied as is. The Government provides no warranty of accuracy, completeness or suitability for navigation.
+- **Lands Department and Civil Engineering and Development Department — world map.** The circuit adapts the Lands Department's [5 m Digital Terrain Model](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-5m-grid-dtm) and Open3Dhk terrain and infrastructure meshes, supplemented where available by the Civil Engineering and Development Department's [LiDAR Data](https://data.gov.hk/en-data/dataset/hk-cedd-csu-lidar) (2020 digital terrain model). The road profile is smoothed and tunnel depths are designed for gameplay, not survey measurements. Photogrammetry studies use the Lands Department's [3D Visualisation Map (Tile-based models)](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-3d-visualisation-map-tile-based-models).
+
+## 日内瓦湖岸环线 / Geneva
+
+The Geneva map is built from texture-free procedural geometry and materials. Supporting geographic layers were adapted from
+[emmanpi/slop-geneva, revision 94f8819](https://github.com/emmanpi/slop-geneva/tree/94f8819bc6c75e99938b831f8d5fde7e1db13457).
+The upstream software uses the [MIT license](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/LICENSE).
+No photogrammetry mesh, orthophoto, water mask or photo texture from that upstream project is redistributed. The following credits and terms apply to the geographic data.
+
+- **© OpenStreetMap contributors**. Roads, water and building outlines are derived from OpenStreetMap. The adapted database `district.bin` is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The game includes the database in its assets directory. The source inputs, filtering, geometry edits and binary layout are documented in [the rebuild script](tools/build_geneva.py). [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
+- **SITG, État de Genève, OCAN**. Inventaire cantonal des arbres isolés. We selected tree locations along the circuit, adjusted heights and instantiated game vegetation there. [Tree inventory](https://opendata.swiss/en/dataset/inventaire-cantonal-des-arbres-isoles)
+- **SITG, État de Genève**. The surveyed street surfaces, islands and road markings use CAD_DOMROUTIER_OBJETS_NIV0, OTC_MARQUAGE_LIGNE and OTC_MARQUAGE_SURFACE. The game uses the upstream binary extracts for the Geneva city centre. [Street surveys](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/fetch-sitg-roadway.mjs)
+- **OFS, Registre fédéral des bâtiments et des logements (RegBL), canton de Genève**. The upstream facade palette combines building age, type and storeys from RegBL with numeric facade archetypes derived from SITG Photomaillage 3D 2019. Only those non-image parameters are used to drive procedural geometry and shaders. [Federal register](https://www.housing-stat.ch/) · [Facade processing](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/build-geneva-facades.mjs)
+- **© swisstopo**. Surrounding relief uses two resampled swissALTIRegio grids. Building height and roof data use swissBUILDINGS3D 3.0. The circuit uses local Swiss LV95 coordinates. Runtime ground materials are procedural and no SWISSIMAGE orthophoto is bundled. [swisstopo open government data terms](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices)
+
+## 大厅目的地背景 / Lobby destination backdrops
+
+- `engine/ApexOverflow/assets/ui/lobby/geneva.jpg` — Geneva lakeside backdrop retained from the project's earlier lobby UI.
+- `engine/ApexOverflow/assets/ui/lobby/hongkong.jpg` — Victoria Harbour panorama supplied by the project owner for the Hong Kong destination preview.
 
 ## 历史网页工程依赖（不随 Godot 原生包分发）
 
@@ -441,7 +468,7 @@ metadata for future cloud-density work.
 
 ## Godot Engine
 
-`release/godot/ApexOverflow.exe` and `engine/ApexOverflow/` are built with
+`release/godot/Horizons.exe` and `engine/ApexOverflow/` are built with
 **Godot Engine 4.8** (MIT — https://godotengine.org/license). Godot's own license
 and third-party notices are bundled by its export templates.
 

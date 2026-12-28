@@ -92,6 +92,7 @@ public sealed class TrackDef
     public int Difficulty = 2;
     public string[] Tags = Array.Empty<string>();
     public string[] CheckpointNames = Array.Empty<string>();
+    public float[] CheckpointStations = Array.Empty<float>();
 
     public string LengthText => LengthMeters >= 1000f ? $"{LengthMeters / 1000f:0.0} km" : $"{LengthMeters:0} m";
     public string DurationText
@@ -109,6 +110,9 @@ public sealed class TrackDef
         _ => "计时环线",
     };
     public bool IsEndless => Mode == "endless";
+    public int CityRouteNumber;
+    public bool IsWorld => Layout is "geneva" or "hongkong";
+    public bool Available = true;
 }
 
 public sealed class ThemeStyle
@@ -1217,7 +1221,7 @@ public static class GameData
         GarageVehicles(PlayerProfile.SelectedGarageVehicleIds, hiddenUnlocked);
 
     public static readonly TrackDef[] Tracks =
-    {
+    [
         new TrackDef
         {
             Id = "apex-grand",
@@ -1255,7 +1259,7 @@ public static class GameData
             Theme = TrackTheme.Redwood,
             LengthMeters = 26000f,
             WorldHalf = 4200f,
-            TargetTimeSeconds = 780f,
+            TargetTimeSeconds = 600f,
             Laps = 1,
             HalfWidth = 10.5f,
             ElevationAmp = 24f,
@@ -1356,7 +1360,19 @@ public static class GameData
             Tags = new[] { "随机生成", "创意工坊", "狂想环线", "多样地貌" },
             CheckpointNames = new[] { "冰川发车台", "雪线一号弯", "冰湖回旋", "鹰嘴发卡弯", "云顶高架", "北坡隧道", "雪崩 S 弯", "终点冲刺" },
         },
-    };
+        new TrackDef
+        {
+            Id = "geneva", Layout = "geneva", Theme = TrackTheme.City,
+            Name = "日内瓦湖岸环线", ShortName = "日内瓦", En = "GENEVA · LAC LÉMAN",
+            Tagline = "瑞士 · 跨河长环与湖岸追逐", Region = "瑞士 · 日内瓦",
+            Description = "从普兰帕莱广场出发，穿过西岸街区与北部林荫道，绕回勃朗峰桥。湖岸直道尽头留意连续反向弯。",
+            LengthMeters = 21828.725f, WorldHalf = 3800f, TargetTimeSeconds = 780f,
+            HalfWidth = 5.6f, ElevationAmp = 0f, Seed = 1205, Difficulty = 5,
+            Tags = new[] { "实景街区", "跨河", "连续变向" },
+            CheckpointNames = new[] { "普兰帕莱北口", "西北大道", "湖滨北岸", "国际区西弯", "北城林荫道", "勃朗峰桥", "东区连弯" },
+        },
+        .. HongKongCircuit.CatalogueTracks(),
+    ];
 
     /// <summary>
     /// 城市预览专用线路；正式五图中的 neon-metropolis 已使用同一路线与构建器。

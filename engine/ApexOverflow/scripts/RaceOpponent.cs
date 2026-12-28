@@ -125,7 +125,7 @@ public sealed partial class RaceOpponent : Node3D
 			Text = (IsAi ? ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name)) : ("ONLINE · " + DisplayName)),
 			Font = AppFonts.SansBold,
 			FontSize = 40,
-			PixelSize = 0.007f,
+			PixelSize = route.Def.IsWorld ? 0.0032f : 0.007f,
 			Position = new Vector3(0f, vehicle.CarHeight + 0.85f, 0f),
 			Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
 			Modulate = new Color("#7fe4ff"),
@@ -161,7 +161,15 @@ public sealed partial class RaceOpponent : Node3D
 			_recoveryStableTime = 0f;
 		}
 		float num = RecoveryHeadingError();
-		float num2 = _laneOffset + _trafficOffset - Physics.Proj.Lateral;
+		float laneOrigin = _laneOffset;
+		if (Physics.Route.Def.IsWorld)
+		{
+			// 连弯收窄基准走线。恢复驾驶与正常驾驶共用当前目标，防止交替抢方向。
+			float horizon = Mathf.Clamp(Physics.ForwardSpeed * 1.8f, 50f, 145f);
+			float bend = Physics.Route.MaxCurvatureAhead(Physics.Proj.S, horizon, 24);
+			laneOrigin *= Mathf.Lerp(1f, 0.48f, Mathf.SmoothStep(0.002f, 0.011f, bend));
+		}
+		float num2 = laneOrigin + _trafficOffset - Physics.Proj.Lateral;
 		DriveInput input;
 		if (IsRecovering = _recoveryTimer > 0f || Mathf.Abs(num) > 0.85f || Mathf.Abs(num2) > 4f)
 		{
@@ -185,15 +193,16 @@ public sealed partial class RaceOpponent : Node3D
 				{
 					num3 += Mathf.Clamp((playerRaceS - RaceS) / 900f, -0.05f, 0.07f);
 				}
-				input = Physics.AutoPilot(num3, 1.35f, _laneOffset);
+				input = Physics.AutoPilot(num3, 1.35f, laneOrigin);
 				input.Boost = Physics.NitroReady;
 			}
 			else
 			{
-				input = CompanionInput(dt, playerRaceS);
+				input = CompanionInput(dt, playerRaceS, laneOrigin);
 			}
 			_recoveryStableTime = 0f;
 		}
+		if (Physics.Route.Def.IsWorld) KeepFollowingDistance(ref input);
 		string trafficSuffix = _trafficAction switch
 		{
 			AiTrafficAdvisor.ActionOvertake => " · 超车",
@@ -207,7 +216,7 @@ public sealed partial class RaceOpponent : Node3D
 		return UpdateProgress(raceTime);
 	}
 
-	private DriveInput CompanionInput(float dt, float playerRaceS)
+	private DriveInput CompanionInput(float dt, float playerRaceS, float laneOrigin)
 	{
 		AiStrategy strategy = _effectiveStrategy!;
 		_strategyClock += dt;
@@ -223,7 +232,7 @@ public sealed partial class RaceOpponent : Node3D
 
 		float routeLimit = Mathf.Max(2.4f, Physics.Route.HalfWidth - 2.35f);
 		float weave = Mathf.Sin(_strategyClock * (0.42f + strategy.LaneWeave * 0.21f) + Profile!.GridSlot * 1.7f);
-		float lane = _laneOffset;
+		float lane = laneOrigin;
 		float lookMeters = Mathf.Clamp(Physics.ForwardSpeed * 1.35f * _trackTuning.LookAheadScale, 26f, 124f);
 		float kNear = SignedCurvatureAt(Physics.Proj.S + lookMeters * 0.55f);
 		float kFar = SignedCurvatureAt(Physics.Proj.S + lookMeters);
@@ -347,6 +356,25 @@ public sealed partial class RaceOpponent : Node3D
 		}
 		if (gap > -25f && gap < 60f)
 			_neighbors.Add(new AiTrafficNeighbor(gap, other.Proj.Lateral, other.ForwardSpeed, slot));
+	}
+
+	private void KeepFollowingDistance(ref DriveInput input)
+	{
+		// 双排起步和窄道出弯时，恢复驾驶也要给前车留出刹车空间。
+		float speed = Physics.ForwardSpeed;
+		if (speed < 1f) return;
+		float spacing = 6.5f + speed * 0.12f;
+		foreach (var other in _neighbors)
+		{
+			if (other.DeltaS < 0.5f || other.DeltaS > 24f) continue;
+			if (Mathf.Abs(other.Lateral - Physics.Proj.Lateral) > 2.35f) continue;
+			float closingSpeed = speed - other.ForwardSpeed;
+			float excessSpeed = closingSpeed + (spacing - other.DeltaS) * 1.25f;
+			if (excessSpeed <= 0f) continue;
+			input.Boost = false;
+			input.Throttle = 0f;
+			input.Brake = Mathf.Max(input.Brake, Mathf.Clamp(excessSpeed * 0.12f, 0f, 1f));
+		}
 	}
 
 	private float ApplyTrafficAwareness(float dt, AiStrategy strategy, ref float lane, float routeLimit)

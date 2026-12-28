@@ -310,6 +310,7 @@ internal sealed class OccupiedGrid
 internal sealed class FacadeBatch
 {
     private readonly SurfaceTool _st = new();
+    private bool _streetChannels;
 
     public FacadeBatch() => _st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -340,6 +341,26 @@ internal sealed class FacadeBatch
         Vector3 d = center + Rot(l3.X, l3.Y, l3.Z, yaw);
         Vert(a, n, u0, color); Vert(b, n, u1, color); Vert(c, n, u2, color);
         Vert(a, n, u0, color); Vert(c, n, u2, color); Vert(d, n, u3, color);
+    }
+
+    public void StreetWall(Vector3 a, Vector3 b, float height, Color tint, GenevaFrontage.FacadeStyle style, float storey)
+    {
+        Vector3 top = Vector3.Up * height;
+        Vector3 normal = top.Cross(b - a).Normalized();
+        float u = a.DistanceTo(b) / 3.2f, v = height / storey;
+        if (!_streetChannels)
+        {
+            _st.SetCustomFormat(0, SurfaceTool.CustomFormat.Rgba8Unorm);
+            _st.SetCustomFormat(1, SurfaceTool.CustomFormat.Rgba8Unorm);
+            _streetChannels = true;
+        }
+        Vector3 window = style.Opening;
+        _st.SetCustom(0, new Color(window.X, window.Y, window.Z, style.Glazing));
+        _st.SetCustom(1, new Color(style.Texture, style.ShopChance, 0f));
+        // Each edge can end partway through a bay after road-clearance clipping.
+        _st.SetUV2(new Vector2(u, v));
+        Quad(Vector3.Zero, 0f, a, b, b + top, a + top,
+            Vector2.Zero, new(u, 0), new(u, v), new(0, v), EncodeStyle(tint, style.Type), normal);
     }
 
     public void BoxWalls(Vector3 center, float w, float h, float d, float yaw, Color wall, int style, float baseY)
@@ -392,20 +413,23 @@ internal sealed class FacadeBatch
         Vert(wa, n, ua, color); Vert(wb, n, ub, color); Vert(wc, n, uc, color);
     }
 
-    public MeshInstance3D Commit(Node parent)
+    public MeshInstance3D Commit(Node parent, ShaderMaterial? material = null)
     {
         ArrayMesh mesh = _st.Commit();
-        var mat = new ShaderMaterial
+        if (material == null)
         {
-            ResourceName = "VisionFacadeMaterial",
-            Shader = new Shader { Code = FacadeShaderCode },
-        };
-        mat.SetShaderParameter("seed", 0.173f);
+            material = new ShaderMaterial
+            {
+                ResourceName = "VisionFacadeMaterial",
+                Shader = new Shader { Code = FacadeShaderCode },
+            };
+            material.SetShaderParameter("seed", 0.173f);
+        }
         var mi = new MeshInstance3D
         {
-            Name = "VisionCityFacades",
+            Name = material.ResourceName == "VisionFacadeMaterial" ? "VisionCityFacades" : material.ResourceName,
             Mesh = mesh,
-            MaterialOverride = mat,
+            MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
         };
         parent.AddChild(mi);

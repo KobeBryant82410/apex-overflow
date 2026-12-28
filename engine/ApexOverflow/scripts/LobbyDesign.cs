@@ -14,6 +14,9 @@ public sealed partial class GameRoot
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
+uniform sampler2D lobby_view : source_color, filter_linear_mipmap;
+uniform int scene = 1;
+uniform int conditions = 0;
 uniform vec4 color_top : source_color = vec4(0.039, 0.086, 0.200, 1.0);
 uniform vec4 color_bottom : source_color = vec4(0.018, 0.039, 0.102, 1.0);
 uniform vec4 accent : source_color = vec4(0.18, 0.90, 0.84, 1.0);
@@ -56,6 +59,16 @@ void fragment() {
     float n = hash12(floor(FRAGCOORD.xy * 0.5) + floor(TIME * 12.0) * 13.0);
     col += (n - 0.5) * 0.003;
 
+    if (scene > 0) {
+        vec2 p = scene == 2
+            ? vec2(uv.x * 0.70 + 0.17, uv.y * 0.95 + 0.025)
+            : vec2(uv.x * 0.82 + 0.18, uv.y * 0.77 + 0.10);
+        vec3 view = texture(lobby_view, p).rgb;
+        if (conditions == 1) view = mix(view, vec3(dot(view, vec3(0.30, 0.59, 0.11))), 0.42);
+        if (conditions == 2) view = view * vec3(1.35, 0.85, 0.58) + vec3(0.065, 0.024, 0.01);
+        col = mix(col, view * 0.86, smoothstep(0.0, 0.21, uv.y) * (1.0 - smoothstep(0.78, 1.0, uv.y)));
+    }
+
     ALBEDO = col;
 }
 """;
@@ -94,6 +107,8 @@ void fragment() {
     private readonly List<Button> _dVehicleButtons = new();
     private readonly List<LobbyVehicleRowPaint> _dVehiclePaints = new();
 
+    private ImageTexture? _lobbyViewTexture;
+    private string _lobbyViewPath = "";
     private ShaderMaterial? _dScreenMat;
     private Label3D? _dScreenTitle;
     private Label3D? _dScreenEn;
@@ -238,8 +253,9 @@ void fragment() {
         if (selected)
         {
             var selectedStyle = LobbyDraw.Rounded(
-                LobbyPalette.A(LobbyPalette.Cyan, 0.095f),
-                LobbyPalette.A(LobbyPalette.Cyan, 0.86f), 1f, 8);
+                new Color("#124451"),
+                LobbyPalette.A(LobbyPalette.Cyan, 0.96f), 1f, 5);
+            selectedStyle.BorderWidthLeft = 5;
             var hoverStyle = LobbyDraw.Rounded(
                 LobbyPalette.A(LobbyPalette.Cyan, 0.125f),
                 LobbyPalette.A(LobbyPalette.CyanBright, 0.92f), 1f, 8);
@@ -282,6 +298,101 @@ void fragment() {
         return (PlayerProfile.FormatTime(rec.BestTimeSeconds), "PB");
     }
 
+    private Control _classicStrip = null!;
+    private Control _worldStrip = null!;
+    private readonly Button[] _worldWeather = new Button[3];
+    private readonly LobbyWeatherPreview[] _weatherArt = new LobbyWeatherPreview[3];
+    private Control _swissFlag = null!;
+
+    private Label _worldHeading = null!;
+    private Button _worldCity = null!;
+    private Label _worldHint = null!;
+    private Label _worldCredit = null!;
+
+    private void BuildWorldStrip()
+    {
+        _worldStrip = AddLobbyGlass(_lobbyUi, "WorldWeather", new Vector2(24, 682), new Vector2(1168, 190), 12,
+            new Color("#071627a8"), 0.28f);
+        _worldHeading = LobbyText(_worldStrip, "", new(22, 14), new(360, 24), LobbyFonts.Caps, 13, LobbyPalette.CyanBright);
+        _worldCity = new Button { Position = new(22, 48), Size = new(355, 62) };
+        StyleQuietLobbyButton(_worldCity, 22);
+        _worldCity.AddThemeStyleboxOverride("disabled", LobbyDraw.Rounded(
+            LobbyPalette.A(LobbyPalette.Cyan, 0.06f), LobbyPalette.A(LobbyPalette.Cyan, 0.24f), 1f, 8));
+        _worldCity.AddThemeColorOverride("font_disabled_color", LobbyPalette.Text);
+        _worldCity.Pressed += () =>
+        {
+            if (_selectedTrack.Id == "workshop") RerollWorkshopInLobby();
+            else CycleWorld(1);
+        };
+        _worldStrip.AddChild(_worldCity);
+        _worldHint = LobbyText(_worldStrip, "", new(24, 118), new(350, 26), LobbyFonts.CjkMedium, 14, LobbyPalette.Muted);
+        _worldCredit = LobbyText(_worldStrip, "", new(24, 155), new(365, 22), LobbyFonts.BarlowSemi, 14, LobbyPalette.Muted);
+        LobbyRule(_worldStrip, new(392, 21), new(1, 148), 0.20f);
+        LobbyText(_worldStrip, "比赛天气   /   WEATHER", new(409, 13), new(340, 28), LobbyFonts.Caps, 14, LobbyPalette.Text);
+        LobbyText(_worldStrip, "Q   切换天气", new(980, 13), new(154, 26), LobbyFonts.CjkMedium, 13, LobbyPalette.CyanBright, HorizontalAlignment.Right);
+        for (int i = 0; i < _worldWeather.Length; i++)
+        {
+            int choice = i;
+            var button = new Button { Position = new(408 + i * 247, 48), Size = new(232, 120),
+                Flat = true, FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+            var art = new LobbyWeatherPreview { Variant = i, Size = button.Size, MouseFilter = Control.MouseFilterEnum.Ignore };
+            button.AddChild(art);
+            button.MouseEntered += () => art.Hover(true);
+            button.MouseExited += () => art.Hover(false);
+            _weatherArt[i] = art;
+            button.Pressed += () => SelectWeatherSetting(choice);
+            _worldWeather[i] = button;
+            _worldStrip.AddChild(button);
+        }
+    }
+
+    private void UpdateWorldWeather()
+    {
+        UpdateLobbyStageScreen(_selectedTrack);
+        if (_worldStrip == null || !_worldStrip.Visible) return;
+        bool workshop = _selectedTrack.Id == "workshop";
+        bool harbour = _selectedTrack.Layout == "hongkong";
+        bool canCycle = GameData.Tracks.Length - ClassicCount > 1;
+        string city = harbour ? "香港" : "日内瓦";
+        _worldHeading.Text = workshop ? "创意工坊   /   WORKSHOP" : "世界地图   /   DESTINATION";
+        _worldCity.Text = workshop ? $"{city}路网    /    R 重掷"
+            : _selectedTrack.Available ? $"{city}    /    {_selectedTrack.LengthText}" : $"{city}    /    待接入";
+        _worldCity.Disabled = !workshop && !canCycle;
+        _worldCity.MouseDefaultCursorShape = _worldCity.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
+        _worldHint.Text = workshop ? $"本次路线    {_selectedTrack.LengthText}    ·    种子 {_selectedTrack.Seed % 100000:0000}"
+            : !_selectedTrack.Available ? "日内瓦 ⇄ 香港（待接入）    ·    A / D 切换"
+            : canCycle ? "日内瓦 ⇄ 香港    ·    A / D 或点击切换" : "普兰帕莱广场出发    ·    瑞士";
+        _worldCredit.Text = harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
+            : "© OpenStreetMap contributors · SITG · © swisstopo";
+        _worldCredit.TooltipText = harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
+        for (int i = 0; i < _weatherArt.Length; i++)
+            _weatherArt[i].Refresh(i == _weatherVariant, harbour);
+    }
+
+    private void UpdateLobbyStageScreen(TrackDef def)
+    {
+        bool harbour = def.Layout == "hongkong";
+        string path = harbour ? "res://assets/ui/lobby/hongkong.jpg" : "res://assets/ui/lobby/geneva.jpg";
+        if (_lobbyViewTexture == null || _lobbyViewPath != path)
+        {
+            _lobbyViewPath = path;
+            _lobbyViewTexture = null;
+            if (RuntimeAssets.Exists(path))
+            {
+                using var image = new Image();
+                if (image.LoadJpgFromBuffer(RuntimeAssets.GetBytes(path)) == Error.Ok)
+                {
+                    image.GenerateMipmaps();
+                    _lobbyViewTexture = ImageTexture.CreateFromImage(image);
+                }
+            }
+        }
+        if (_dScreenMat == null) return;
+        if (_lobbyViewTexture != null) _dScreenMat.SetShaderParameter("lobby_view", _lobbyViewTexture);
+        _dScreenMat.SetShaderParameter("scene", _lobbyViewTexture == null ? 0 : harbour ? 2 : 1);
+        _dScreenMat.SetShaderParameter("conditions", _weatherVariant);
+    }
+
     private void BuildLobbyUi()
     {
         _dTrackButtons.Clear();
@@ -296,10 +407,16 @@ void fragment() {
         // 顶部统一停靠栏：品牌、个人最佳与入口按钮共享一条基线。
         _dPbGlass = AddLobbyGlass(_lobbyUi, "TopDockGlass", new Vector2(20f, 12f), new Vector2(1560f, 62f), 14f,
             new Color(0.032f, 0.052f, 0.090f, 0.15f), 0.34f, 4.6f);
-        LobbyText(_dPbGlass, "APEX OVERFLOW", new Vector2(16f, 2f), new Vector2(310f, 35f),
-            LobbyFonts.BarlowBold, 32, LobbyPalette.Text);
-        LobbyText(_dPbGlass, "MOTORSPORT   /   GARAGE", new Vector2(18f, 38f), new Vector2(310f, 14f),
-            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
+        for (int stripe = 0; stripe < 3; stripe++)
+        {
+            var mark = LobbyRule(_dPbGlass, new(21 + stripe * 9, 31 - stripe * 6), new(6, 15 + stripe * 6));
+            mark.Color = LobbyPalette.Cyan;
+            mark.RotationDegrees = 18f;
+        }
+        LobbyText(_dPbGlass, "HORIZONS", new Vector2(57, 6), new Vector2(181, 52),
+            LobbyFonts.Numeric, 39, LobbyPalette.Text);
+        LobbyText(_dPbGlass, "GARAGE", new Vector2(218, 23), new Vector2(116, 26),
+            LobbyFonts.CapsWide, 15, LobbyPalette.CyanBright);
         LobbyRule(_dPbGlass, new Vector2(340f, 10f), new Vector2(1f, 42f), 0.12f);
         LobbyText(_dPbGlass, "个人最佳  /  PERSONAL BEST", new Vector2(362f, 8f), new Vector2(300f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted);
@@ -316,10 +433,17 @@ void fragment() {
             Text = $"Gallery 图鉴  ·  {GameData.AllVehicles.Length:00}",
             TooltipText = "打开汽车 Gallery（快捷键 G）",
         };
-        StyleGalleryNavButton(_galleryEntryButton, 11);
+        StyleGalleryNavButton(_galleryEntryButton, 13);
         _galleryEntryButton.Pressed += OpenGallery;
         _lobbyUi.AddChild(_galleryEntryButton);
 
+        var modes = new Button
+        {
+            Position = new Vector2(1274f, 24f), Size = new Vector2(142f, 38f), Text = "模式选择  ·  Esc",
+        };
+        StyleQuietLobbyButton(modes, 13);
+        modes.Pressed += () => ReturnToModes();
+        _lobbyUi.AddChild(modes);
         var settingsButton = new Button
         {
             Name = "SettingsEntryButton",
@@ -327,12 +451,19 @@ void fragment() {
             Size = new Vector2(136f, 38f),
             Text = "设置  ·  O",
         };
-        StyleQuietLobbyButton(settingsButton, 12);
+        StyleQuietLobbyButton(settingsButton, 13);
         settingsButton.Pressed += () => OpenSettings(false);
         _lobbyUi.AddChild(settingsButton);
 
         // 左侧：赛道简报（紧凑信息层级，小字号、宽留白）。
-        _dTrackGlass = AddLobbyGlass(_lobbyUi, "TrackBriefingGlass", new Vector2(24f, 88f), new Vector2(366f, 552f), 16f);
+        _dTrackGlass = AddLobbyGlass(_lobbyUi, "TrackBriefingGlass", new Vector2(24f, 88f), new Vector2(366f, 576f), 12f,
+            new Color("#071628aa"), 0.32f);
+        _swissFlag = new Control { Position = new(316, 50), Size = new(34, 34), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _dTrackGlass.AddChild(_swissFlag);
+        var flag = LobbyRule(_swissFlag, Vector2.Zero, new(34, 34));
+        flag.Color = new Color("#ED233B");
+        LobbyRule(_swissFlag, new(14, 6), new(6, 22)).Color = Colors.White;
+        LobbyRule(_swissFlag, new(6, 14), new(22, 6)).Color = Colors.White;
         LobbyText(_dTrackGlass, "赛道信息", new Vector2(16f, 12f), new Vector2(90f, 18f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
         LobbyText(_dTrackGlass, "CIRCUIT BRIEFING", new Vector2(106f, 14f), new Vector2(244f, 16f),
@@ -341,11 +472,11 @@ void fragment() {
 
         _dTrackMode = LobbyText(_dTrackGlass, "", new Vector2(16f, 40f), new Vector2(334f, 17f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Cyan);
-        _dTrackName = LobbyText(_dTrackGlass, "", new Vector2(16f, 57f), new Vector2(334f, 38f),
+        _dTrackName = LobbyText(_dTrackGlass, "", new Vector2(16f, 54f), new Vector2(334f, 45f),
             LobbyFonts.CjkHeavy, 25, LobbyPalette.Text);
         _dTrackEn = LobbyText(_dTrackGlass, "", new Vector2(16f, 96f), new Vector2(334f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted);
-        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(16f, 112f), new Vector2(334f, 51f),
+        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(16f, 114f), new Vector2(334f, 58f),
             LobbyFonts.CjkRegular, 11, LobbyPalette.Muted, HorizontalAlignment.Left,
             TextServer.AutowrapMode.Arbitrary, 2);
 
@@ -389,20 +520,32 @@ void fragment() {
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         _dRouteMeta = LobbyText(_dTrackGlass, "", new Vector2(206f, 323f), new Vector2(144f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
+        var chart = new Control { Position = new(16, 344), Size = new(334, 218), MouseFilter = Control.MouseFilterEnum.Ignore };
+        chart.Draw += () =>
+        {
+            chart.DrawRect(new Rect2(Vector2.Zero, chart.Size), new Color("#04132586"));
+            for (int x = 9; x < 334; x += 16)
+            for (int y = 11; y < 217; y += 16)
+                chart.DrawRect(new Rect2(x, y, 1, 1), LobbyPalette.A(Colors.White, 0.23f));
+        };
+        _dTrackGlass.AddChild(chart);
         _dRoute = new LobbyRouteProfile
         {
             Position = new Vector2(16f, 344f),
-            Size = new Vector2(334f, 192f),
+            Size = new Vector2(334f, 216f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dRoute);
 
-        // 底部赛道选择标题。
-        LobbyText(_lobbyUi, "选择赛道", new Vector2(24f, 658f), new Vector2(68f, 17f),
+        _classicStrip = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _lobbyUi.AddChild(_classicStrip);
+        _classicStrip.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        BuildWorldStrip();
+        LobbyText(_classicStrip, "选择赛道", new Vector2(24f, 658f), new Vector2(68f, 17f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
-        LobbyText(_lobbyUi, "TRACK SELECT", new Vector2(96f, 660f), new Vector2(150f, 15f),
+        LobbyText(_classicStrip, "TRACK SELECT", new Vector2(96f, 660f), new Vector2(150f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        LobbyText(_lobbyUi, "← / → 切换赛道   ·   R 重掷创意工坊   ·   ENTER 发车",
+        LobbyText(_classicStrip, "← / → 切换赛道   ·   R 重掷创意工坊   ·   ENTER 发车",
             new Vector2(600f, 660f), new Vector2(592f, 15f), LobbyFonts.Caps, 10,
             LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
@@ -446,9 +589,11 @@ void fragment() {
 
         // 右侧：首页六车编组（由 Gallery 从完整车辆目录中挑选，始终保持六辆不重复）。
         VehicleDef[] vehicleDeck = HomeGarageDeck();
-        _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 16f);
-        LobbyText(_dGarageGlass, "我的车库", new Vector2(16f, 10f), new Vector2(90f, 18f),
-            LobbyFonts.CjkHeavy, 13, LobbyPalette.Text);
+        _dGarageGlass = AddLobbyGlass(_lobbyUi, "GarageGlass", new Vector2(1216f, 88f), new Vector2(360f, 784f), 12f,
+            new Color("#08162aa6"), 0.32f);
+        LobbyRule(_dGarageGlass, new(16, 12), new(4, 16)).Color = LobbyPalette.Cyan;
+        LobbyText(_dGarageGlass, "我的车库", new Vector2(27f, 7f), new Vector2(90f, 25f),
+            LobbyFonts.CjkHeavy, 15, LobbyPalette.Text);
         _dGarageCount = LobbyText(_dGarageGlass, $"LINEUP  /  {Mathf.Min(vehicleDeck.Length, GallerySlotCount):00}", new Vector2(176f, 14f), new Vector2(168f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
@@ -479,7 +624,7 @@ void fragment() {
         }
 
         LobbyRule(_dGarageGlass, new Vector2(16f, 264f), new Vector2(328f, 1f), 0.085f);
-        _dVehicleName = LobbyText(_dGarageGlass, "", new Vector2(16f, 270f), new Vector2(328f, 30f),
+        _dVehicleName = LobbyText(_dGarageGlass, "", new Vector2(16f, 266f), new Vector2(328f, 33f),
             LobbyFonts.TitleMixed, 21, LobbyPalette.Text);
         _dVehicleMeta = LobbyText(_dGarageGlass, "", new Vector2(16f, 299f), new Vector2(328f, 16f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Cyan);
@@ -533,7 +678,7 @@ void fragment() {
         _dGarageGlass.AddChild(_dStartBtn);
 
         string hint1 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
-            "←/→ 选赛道 · ↑/↓ 选首页载具 · G Gallery · Enter 发车", 10, 328f);
+            "Esc 模式选择 · ↑/↓ 选车 · G 图鉴 · Enter 发车", 10, 328f);
         string hint2 = LobbyDraw.Fit(LobbyFonts.CjkRegular,
             "W/S 油门 · A/D 转向 · Space 手刹 · Shift 氮气", 10, 328f);
         LobbyText(_dGarageGlass, hint1, new Vector2(16f, 714f), new Vector2(328f, 15f),
@@ -782,6 +927,7 @@ void fragment() {
             Shader = new Shader { Code = ScreenShaderCode },
             ResourceName = "StudioCircuitScreen",
         };
+        UpdateLobbyStageScreen(_selectedTrack);
         var screen = new MeshInstance3D
         {
             Name = "CircuitScreen",
@@ -861,15 +1007,11 @@ void fragment() {
         _lobbyVehicle = new VehicleVisual { Name = "ShowcaseVehicle" };
         _turntable.AddChild(_lobbyVehicle);
         _lobbyVehicle.Build(_selectedVehicle);
+        _lobbyVehicle.Scale = Vector3.One * 0.88f;
 
         _camera.Position = new Vector3(0.73f, 2.30f, 7.55f);
         _camera.Fov = 43.5f;
         _camera.LookAt(new Vector3(0f, 1.06f, 0f), Vector3.Up);
-    }
-
-    private void UpdateLobbyStageScreen(TrackDef def)
-    {
-        _ = def;
     }
 
     private void UpdateLobbyUi()
@@ -878,25 +1020,40 @@ void fragment() {
             _dTrackDesc == null || _dTrackLength == null || _dTrackDuration == null || _dRouteMeta == null) return;
         TrackDef td = _selectedTrack;
         int minutes = Mathf.Max(1, Mathf.RoundToInt(td.TargetTimeSeconds / 60f));
-        int trackIndex = Array.IndexOf(GameData.Tracks, td);
+        int trackIndex = Array.FindIndex(GameData.Tracks, track => track.Id == td.Id);
+        _classicStrip.Visible = !td.IsWorld;
+        _worldStrip.Visible = !_classicStrip.Visible;
+        UpdateWorldWeather();
+        string source = td.Layout switch
+        {
+            "hongkong" => "香港路网",
+            "geneva" => "日内瓦路网",
+            _ => GameData.ThemeLabel(td.Theme),
+        };
         _dTrackMode.Text = td.Id == "workshop"
-            ? $"创意工坊  ·  {GameData.ThemeLabel(td.Theme)}  ·  种子 {td.Seed % 100000:0000}"
+            ? $"创意工坊  ·  {source}  ·  种子 {td.Seed % 100000:0000}"
             : $"{td.ModeLabel}  ·  {td.Region}  ·  #{trackIndex + 1:00}";
-        int nameSize = 25;
-        while (nameSize > 19 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > 334f) nameSize--;
+        _swissFlag.Visible = td.Layout == "geneva";
+        int nameSize = td.IsWorld ? 29 : 25;
+        float availableWidth = _swissFlag.Visible ? 292f : 334f;
+        while (nameSize > 19 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > availableWidth) nameSize--;
         _dTrackName.AddThemeFontSizeOverride("font_size", nameSize);
-        _dTrackName.Text = td.Name;
+        _dTrackName.Text = LobbyDraw.Fit(LobbyFonts.CjkHeavy, td.Name, nameSize, availableWidth);
         _dTrackEn.Text = LobbyDraw.Fit(LobbyFonts.Caps, td.En.ToUpperInvariant(), 10, 334f);
-        _dTrackDesc.Text = LobbyTrackDescription(td);
-        _dTrackLength.Text = td.LengthText.ToUpperInvariant();
-        _dTrackDuration.Text = $"约 {minutes} 分钟";
+        _dTrackDesc.AddThemeFontSizeOverride("font_size", td.IsWorld ? 12 : 11);
+        _dTrackDesc.Text = td.Id == "workshop" && td.IsWorld
+            ? td.Description.Replace("。", "。\n").TrimEnd()
+            : LobbyTrackDescription(td);
+        _dTrackLength.Text = td.Available ? td.LengthText.ToUpperInvariant() : "待接入";
+        _dTrackDuration.Text = td.Available ? $"约 {minutes} 分钟" : "接入后开放";
         _dDifficultyDots?.SetValue(td.Difficulty, 6f, 3.6f);
         if (_dDifficultyText != null) _dDifficultyText.Text = $"{Mathf.Clamp(td.Difficulty, 0, 5)} / 5";
         _dTags?.SetTags(td.Tags);
-        _dRoute?.SetRoute(td);
+        if (td.Available) _dRoute?.SetRoute(td);
+        else _dRoute?.ClearRoute();
         _dRouteMeta.Text = td.Id == "workshop"
             ? $"SEED {td.Seed % 100000:0000}  ·  R 重掷"
-            : (td.IsEndless ? "DYNAMIC ROUTE" : "LIVE ROUTE");
+            : (!td.Available ? "COMING SOON" : td.IsEndless ? "DYNAMIC ROUTE" : "LIVE ROUTE");
 
         TrackRecord? activeRec = PlayerProfile.GetRecord(td);
         bool hasActive = activeRec != null && activeRec.CompletedRuns > 0;
@@ -910,6 +1067,7 @@ void fragment() {
             TrackDef def = GameData.Tracks[i];
             bool selected = def.Id == td.Id;
             var button = _dTrackButtons[i];
+            button.Visible = _classicStrip.Visible && i < ClassicCount;
             float baseX = 24f + i * 196f;
             button.Position = new Vector2(baseX, 686f - (selected ? 4f : 0f));
             button.Scale = selected ? new Vector2(1.02f, 1.028f) : Vector2.One;
@@ -922,7 +1080,7 @@ void fragment() {
         VehicleDef vd = _selectedVehicle;
         if (_dVehicleName != null)
         {
-            int titleSize = 23;
+            int titleSize = 25;
             while (titleSize > 16 && LobbyDraw.Measure(LobbyFonts.TitleMixed, vd.Name, titleSize) > 326f) titleSize--;
             _dVehicleName.AddThemeFontSizeOverride("font_size", titleSize);
             _dVehicleName.Text = vd.Name;
@@ -947,7 +1105,6 @@ void fragment() {
             _dVehiclePaints[i].SetVehicle(i, def, selected, LoadGalleryThumb(def));
         }
 
-        UpdateLobbyStageScreen(td);
         ApplyLobbyTheme();
         if (_settingsOpen) RefreshSettingsUi();
     }
@@ -965,7 +1122,7 @@ void fragment() {
         _dTrackButtons.Clear();
         _dTrackPaints.Clear();
         BuildLobbyUi();
-        if (_network != null) BuildNetworkEntryButton();
+
         UpdateLobbyUi();
     }
 

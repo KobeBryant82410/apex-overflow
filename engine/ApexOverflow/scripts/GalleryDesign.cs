@@ -348,6 +348,7 @@ public sealed partial class GameRoot
     {
         if (!_galleryOpen) return;
         _galleryOpen = false;
+        if (_galleryFromModes) ReturnToModes();
         _galleryDraft.Clear();
         if (_galleryScrim != null) _galleryScrim.Visible = false;
         _audio?.PlayUiClick();
@@ -378,6 +379,8 @@ public sealed partial class GameRoot
         if (!_galleryOpen || _galleryDraft.Count != GallerySlotCount) return;
         var first = _galleryDraft[0];
         PlayerProfile.SetGarageVehicles(_galleryDraft.Select(vehicle => vehicle.Id).ToArray());
+        bool returnToModes = _galleryFromModes;
+        _galleryFromModes = false;
         CloseGallery();
         bool changed = _selectedVehicle.Id != first.Id;
         _selectedVehicle = first;
@@ -385,6 +388,7 @@ public sealed partial class GameRoot
         _audio?.SetVehicle(first.Id);
         UpdateLobbyUi();
         if (changed) RebuildLobbyVehicle();
+        if (returnToModes) ReturnToModes();
     }
 
 

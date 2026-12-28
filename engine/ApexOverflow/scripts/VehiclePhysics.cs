@@ -246,7 +246,13 @@ public sealed class VehiclePhysics
         Def = def;
         Route = route;
         FuelTankScale = Mathf.Max(0.1f, fuelTankScale);
-        RailLateralOffset = route.Def.Layout == "city-vision" ? 0.22f : DefaultRailLateralOffset;
+        RailLateralOffset = route.Def.Layout switch
+        {
+            "city-vision" => 0.22f,
+            "geneva" => GenevaCircuit.Shoulder,
+            "hongkong" => HongKongCircuit.Shoulder,
+            _ => DefaultRailLateralOffset,
+        };
         Fuel = TankCapacity;
         ResetAt(8f, true);
     }
@@ -659,7 +665,8 @@ public sealed class VehiclePhysics
                     _activeRampIndex = -1;
                     OnRamp = false;
                     float targetY = q.Point.Y;
-                    Position = new Vector3(Position.X, Mathf.Lerp(Position.Y, targetY, 1f - Mathf.Exp(-dt * 18f)), Position.Z);
+                    float groundY = Route.Def.Id == "hongkong" ? targetY : Mathf.Lerp(Position.Y, targetY, 1f - Mathf.Exp(-dt * 18f));
+                    Position = new Vector3(Position.X, groundY, Position.Z);
                     if (Mathf.Abs(Position.Y - targetY) > 2.5f) Position.Y = targetY;
                     AirHeight = 0f;
                     _verticalVelocity = 0f;
@@ -1179,16 +1186,26 @@ public sealed class VehiclePhysics
         {
             float horizon = Mathf.Clamp(speed * 3.4f, 50f, 240f);
             float margin = 6f + speed * 0.48f;
-            float safeSquared = desiredSpeed * desiredSpeed;
-            for (int sample = 0; sample <= 30; sample++)
+            float brakeDecel = Def.BrakeDecel * 0.62f;
+            int samples = 30;
+            if (Route.Def.IsWorld)
             {
-                float distance = horizon * sample / 30f;
+                // 湖岸高速直道接窄弯。按刹停距离延长前瞻，采样间隔控制在 4 米内。
+                horizon = Mathf.Max(horizon, margin + speed * speed / (2f * brakeDecel));
+                samples = Mathf.Max(samples, Mathf.CeilToInt(horizon / 4f));
+                // 在窄弯给跟车、变线和漂移预留横向抓地余量。
+                latGrip = Mathf.Min(latGrip * 0.52f, 16f);
+            }
+            float safeSquared = desiredSpeed * desiredSpeed;
+            for (int sample = 0; sample <= samples; sample++)
+            {
+                float distance = horizon * sample / samples;
                 float position = p.S + distance;
                 if (!Route.Closed && position >= Route.Length) break;
                 int index = Mathf.Clamp(Mathf.RoundToInt(Route.WrapS(position) / Route.Ds), 0, Route.Samples.Length - 1);
                 float curvature = Mathf.Max(0.0012f, Mathf.Abs(Route.Samples[index].Curvature));
                 float brakeDistance = Mathf.Max(0f, distance - margin);
-                float allowed = latGrip * 0.85f / curvature + 2f * Def.BrakeDecel * 0.62f * brakeDistance;
+                float allowed = latGrip * 0.85f / curvature + 2f * brakeDecel * brakeDistance;
                 safeSquared = Mathf.Min(safeSquared, allowed);
             }
             desiredSpeed = Mathf.Sqrt(safeSquared);

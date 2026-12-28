@@ -1,0 +1,158 @@
+namespace ApexOverflowNative;
+
+internal static class GenevaFacade
+{
+    // UV counts horizontal 3.2 m bays and surveyed storeys. UV2 contains the wall extents.
+    public const string Code = """
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+varying vec3 plaster;
+varying vec3 opening;
+varying float period;
+varying float house;
+varying float window_share;
+varying float texture_strength;
+varying float retail;
+
+float random_cell(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+void vertex() {
+    // The surveyed palette stores sRGB. Vertex colours in a custom shader are raw.
+    plaster = pow(max(COLOR.rgb, vec3(0.001)), vec3(2.2));
+    house = random_cell(COLOR.rg * 259.0 + COLOR.b * 11.0);
+    period = floor(COLOR.a * 8.0);
+    opening = CUSTOM0.rgb;
+    window_share = CUSTOM0.a;
+    // The source measures tonal variation on a wall, rather than BRDF roughness.
+    texture_strength = smoothstep(0.06, 0.29, CUSTOM1.r);
+    retail = CUSTOM1.g;
+}
+
+float band(float d, float radius, float pixel) {
+    // Box-filter the projected strip so a distant mullion keeps its true area.
+    float a = max(d - pixel, -radius);
+    float b = min(d + pixel, radius);
+    return clamp((b - a) / (2.0 * pixel), 0.0, 1.0);
+}
+
+void fragment() {
+    vec2 cell = floor(UV);
+    vec2 p = fract(UV);
+    vec2 span = max(vec2(0.0005), fwidth(UV) * 0.5);
+    float px = max(span.x, span.y);
+    float detail = 1.0 - smoothstep(0.015, 0.09, px);
+    float distance_mix = smoothstep(0.10, 0.56, px);
+    vec2 resolved = vec2(1.0) - smoothstep(vec2(0.16), vec2(0.49), span);
+    float variation = mix(0.52, random_cell(cell + house * 93.0), resolved.x * resolved.y);
+    bool ground = cell.y < 0.5;
+    bool historic = period < 1.5 || period > 4.5;
+    bool office = period == 2.0 || period == 4.0;
+    vec3 bay = ground ? vec3(mix(0.65, 0.79, retail), 0.105, 0.83) : opening;
+    float side = abs(p.x - 0.5);
+    float edge = side - 0.5 * bay.x;
+    float top = bay.z;
+    if (ground && historic) {
+        float arch = clamp(side / (bay.x * 0.5), 0.0, 1.0);
+        top -= 0.22 * (1.0 - sqrt(max(0.0, 1.0 - arch * arch)));
+    }
+    float dy = max(bay.y - p.y, p.y - top);
+    float recess = max(edge, dy);
+    float complete = step(cell.x + 0.99, UV2.x) * step(cell.y + bay.z + 0.035, UV2.y);
+    // Oblique street views can leave a storey legible after its individual panes have merged.
+    float pane_x = mix(bay.x, band(side, bay.x * 0.5, span.x), resolved.x);
+    float pane_y = mix(bay.z - bay.y, band(p.y - 0.5 * (bay.y + top), (top - bay.y) * 0.5, span.y), resolved.y);
+    float pane = pane_x * pane_y * complete;
+
+    // Alternating dressed limestone courses, darker at street level and below sills.
+    vec2 joint = UV * vec2(2.7, 6.0);
+    joint.x += 0.5 * mod(floor(joint.y), 2.0);
+    float stone = random_cell(floor(joint) + house);
+    vec2 seam = abs(fract(joint + 0.5) - 0.5) / vec2(2.7, 6.0);
+    float mortar = band(min(seam.x, seam.y), 0.003, px);
+    float masonry = (ground ? 1.0 : (historic ? 0.62 : 0.18)) * detail * (0.55 + texture_strength);
+    vec3 wall = plaster * (1.0 + masonry * ((stone - 0.5) * 0.20 - mortar * 0.31));
+    vec3 trim = mix(plaster, vec3(0.84, 0.78, 0.64), 0.36);
+    wall *= mix(0.64, 1.0, smoothstep(0.0, 0.33, UV.y));
+    float lintel = band(recess - 0.017, 0.024, px) * complete;
+    wall = mix(wall, trim, lintel * resolved.x * resolved.y);
+    wall *= 1.0 - 0.26 * detail * band(p.y - bay.y + 0.07, 0.022, px)
+        * (1.0 - smoothstep(0.01, 0.06, edge)) * complete;
+
+    // Painted wood banks flank the deep windows of the older apartment blocks.
+    if (historic && !ground && house > 0.14 && complete > 0.5) {
+        float shutter_width = min(0.43 - 0.5 * bay.x, 0.18);
+        float shutter_edge = max(max(0.035 - edge, edge - shutter_width - 0.035), dy);
+        float shutter = 1.0 - smoothstep(-px, px, shutter_edge);
+        vec3 paint = house < 0.48 ? vec3(0.042, 0.115, 0.083) :
+            (house < 0.80 ? vec3(0.063, 0.111, 0.148) : vec3(0.19, 0.064, 0.046));
+        float louvre = fract(UV.y * 29.0);
+        float slat = (smoothstep(0.12, 0.82, louvre) - 0.5) * (1.0 - smoothstep(0.005, 0.017, px));
+        paint *= 1.0 + slat * 0.78 - 0.26 * band(shutter_edge + 0.014, 0.009, px);
+        float average = 2.0 * shutter_width * pane_y;
+        wall = mix(wall, paint, mix(average, shutter, resolved.x * resolved.y));
+    }
+
+    // Parallax shifts the fabric behind the outer glazing when the car passes.
+    float incidence = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+    float shift = dot(cross(normalize(NORMAL), normalize(VIEW)), VIEW_MATRIX[1].xyz) * 0.042;
+    float x = (p.x - 0.5) / bay.x + shift;
+    float y = (p.y - bay.y) / (bay.z - bay.y);
+    float drape = smoothstep(0.09 + 0.34 * variation, 0.125 + 0.34 * variation, abs(x));
+    vec3 linen = mix(vec3(0.29, 0.26, 0.21), vec3(0.50, 0.47, 0.40), variation);
+    linen *= 0.85 + 0.14 * detail * sin(x * 66.0);
+    vec3 inside = mix(vec3(0.016, 0.025, 0.033), linen, drape * (historic && !ground ? 0.78 : 0.0));
+    vec3 sky = mix(vec3(0.095, 0.135, 0.175), vec3(0.36, 0.50, 0.62), smoothstep(0.28, 0.93, y));
+    vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, normalize(NORMAL));
+    float horizon = smoothstep(-0.14, 0.24, reflected.y + house * 0.08);
+    vec3 reflection = mix(vec3(0.065, 0.09, 0.115), vec3(0.38, 0.52, 0.64), horizon);
+    sky = mix(reflection, sky, 0.22 * resolved.y);
+    float fresnel = pow(1.0 - incidence, 3.0);
+    float reflectance = 0.22 + 0.30 * window_share + 0.39 * fresnel;
+    vec3 glass = mix(inside, sky, reflectance);
+    glass *= 0.61 + 0.55 * variation;
+    // At oblique and distant angles the pane average must stay luminous enough
+    // to read as glazing instead of collapsing into a black window opening.
+    vec3 distant_glass = mix(vec3(0.16, 0.205, 0.245), vec3(0.49, 0.58, 0.67),
+        0.34 + 0.38 * y + 0.10 * variation);
+    glass = mix(glass, distant_glass, distance_mix * 0.48);
+    if (ground) {
+        vec3 distant_shop = mix(vec3(0.16, 0.185, 0.20), vec3(0.39, 0.425, 0.43), retail);
+        glass = mix(glass, distant_shop, distance_mix * 0.34);
+    }
+    vec3 near_metal = historic && !ground ? trim : vec3(0.037, 0.041, 0.042);
+    vec3 distant_metal = mix(vec3(0.18, 0.205, 0.225), trim, 0.46);
+    vec3 metal_tint = mix(near_metal, distant_metal, distance_mix * 0.62);
+    float metal = max(band(side, 0.008, span.x), band(y - 0.72, 0.012, span.y / bay.z));
+    if (office && !ground) {
+        float panel_count = house < 0.33 ? 2.0 : (house < 0.72 ? 3.0 : 4.0);
+        float panel = (p.x - 0.5) * panel_count / bay.x + panel_count * 0.5;
+        float column = random_cell(vec2(cell.x * panel_count + floor(panel), house * 17.0));
+        float blinds = smoothstep(0.46 + 0.53 * variation, 0.49 + 0.53 * variation, y);
+        glass = mix(glass, reflection, 0.35 + 0.3 * window_share);
+        glass *= 1.0 + (column - 0.5) * 0.48 * resolved.x;
+        glass = mix(glass, linen, 0.37 * blinds * resolved.y);
+        float divider = band(fract(panel + 0.5) - 0.5, 0.022, span.x * panel_count / bay.x);
+        metal = max(divider, band(y - 0.84, 0.017, span.y / (bay.z - bay.y)));
+    }
+    glass = mix(glass, metal_tint, metal);
+    float glazed = pane * (1.0 - metal);
+    vec3 surface = mix(wall, glass, pane);
+    // Continuous slab edges remain visible at distances where the trim meshes are culled.
+    float cornice = band(p.y - 0.93, office ? 0.034 : 0.018, span.y);
+    float shadow = band(p.y - 0.88, 0.028, span.y);
+    vec3 ledge = office ? mix(plaster, metal_tint, 0.50) : trim;
+    surface = mix(surface, ledge, cornice * resolved.y);
+    surface *= 1.0 - shadow * 0.26 * resolved.y;
+    ALBEDO = surface;
+    ROUGHNESS = mix(0.66 + 0.27 * texture_strength, 0.13 + 0.08 * variation + 0.17 * (1.0 - detail), glazed);
+    METALLIC = 0.12 * glazed;
+    SPECULAR = mix(0.33, 0.68, glazed);
+    EMISSION = vec3(0.18, 0.10, 0.035) * glazed * step(ground ? 0.58 : 0.94, variation) * resolved.x * resolved.y;
+}
+""";
+}

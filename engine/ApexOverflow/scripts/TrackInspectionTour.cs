@@ -62,7 +62,17 @@ public sealed partial class TrackInspectionTour : Node3D
                 Fov = 62f,
             };
             AddChild(camera);
+            Node? root = GetParent()?.GetParent();
+            if (root != null)
+            {
+                int guard = 0;
+                while (root.GetNodeOrNull("PlayerVehicle") == null && guard++ < 900)
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                for (int frame = 0; frame < 20; frame++)
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            }
             camera.Current = true;
+            var hongKong = GetParent().GetNodeOrNull<HongKongScenery>("HongKongOpen3Dhk");
 
             int count = Route.Samples.Length;
             int total = _steps * _modes.Length;
@@ -77,6 +87,13 @@ public sealed partial class TrackInspectionTour : Node3D
                     camera.Current = true;
                     for (int f = 0; f < _settleFrames; f++)
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    if (hongKong != null)
+                    {
+                        ulong deadline = Time.GetTicksMsec() + 2800;
+                        while (!hongKong.Settled && Time.GetTicksMsec() < deadline)
+                            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        if (!hongKong.Settled) GD.PushWarning($"[TrackInspectionTour] scenery still loading at {s:F0}m");
+                    }
                     Image image = GetViewport().GetTexture().GetImage();
                     string file = Path.Combine(OutDir, $"{Prefix}_{i:00}_s{s:00000}_{mode}.png");
                     Error err = image.SavePng(file);

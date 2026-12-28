@@ -10,8 +10,10 @@ config_version=5
 
 [application]
 
-config/name="Apex Overflow"
-config/description="Apex Overflow — 原生 Godot 4.8 高模竞速 / 无尽远征"
+config/name="Horizons"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Apex Overflow"
+config/description="Horizons — 原生 Godot 4.8 高模竞速 / 无尽远征"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 boot_splash/bg_color=Color(0.015, 0.025, 0.055, 1)

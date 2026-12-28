@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace ApexOverflowNative;
 
 /// <summary>
-/// 端到端闭环 QA 驱动（仅通过 --qa-flow=full / verify-profile 显式启用，不影响正常游玩）：
+/// 端到端闭环 QA 驱动（通过 --qa-flow=modes / full / verify-profile 等显式启用）：
 /// 使用与大厅按钮、热键完全相同的回调，串联 首页→选图/选车→设置→创意工坊重掷→开局→
 /// 暂停/设置/继续→中途换车→自动跑完→结算写档→返回大厅→重开/返回大厅→设置持久化→冷启动回读。
 /// 任一步骤不满足都会打印 [QaFlow] FAIL，并以退出码 1 结束；全部通过退出码为 0。
@@ -46,6 +46,7 @@ public sealed partial class GameRoot
         try
         {
             if (flow == "full") await QaRunFullAsync();
+            else if (flow == "modes") await QaRunModesAsync();
             else if (flow == "ai-grid") await QaAiGridAsync();
             else if (flow == "gallery") await QaRunGalleryAsync();
             else if (flow == "gallery-race")
@@ -94,6 +95,123 @@ public sealed partial class GameRoot
     }
 
     private void QaFail(string label) => QaCheck(false, label);
+
+    private async Task QaRunModesAsync()
+    {
+        if (!ModesVisible) ReturnToModes(true);
+        QaCheck(ModesVisible && !_lobbyUi.Visible, "opening-visible");
+        await QaPressKey(Key.Space);
+        await QaWaitFrames(3);
+        QaCheck(ModesVisible && _screen == RootScreen.Lobby && _fadePhase == 0, "skip-opening-stays-in-menu");
+        QaCapture("modes-home");
+
+        await QaPressKey(Key.Key1);
+        await QaWaitFrames(2);
+        QaCheck(!ModesVisible && _lobbyUi.Visible && _worldStrip.IsVisibleInTree() && !_classicStrip.Visible
+            && _selectedTrack.Id == "geneva" && _worldWeather.All(button => button.IsVisibleInTree()), "world-geneva-weather");
+        QaCapture("modes-world");
+        await QaPressKey(Key.Right);
+        TrackDef nextWorld = GameData.Tracks.Skip(ClassicCount + 1).FirstOrDefault() ?? GameData.Track("geneva");
+        QaCheck(_selectedTrack == nextWorld, "world-city-cycle", _selectedTrack.Id);
+        await QaPressKey(Key.Key6);
+        QaCheck(_selectedTrack == nextWorld, "world-stays-out-of-classic");
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_lobbyUi.Visible, "world-back");
+
+        await QaPressKey(Key.Key2);
+        await QaWaitFrames(2);
+        QaCheck(!ModesVisible && _classicStrip.IsVisibleInTree() && !_worldStrip.Visible
+            && !_selectedTrack.IsWorld && _dTrackButtons.Count(b => b.IsVisibleInTree()) == ClassicCount,
+            "classic-cards-only");
+        QaCheckLobbyLayout();
+        QaCapture("modes-classic");
+        await QaPressKey(Key.Key1);
+        await QaPressKey(Key.Left);
+        QaCheck(_selectedTrack.Id == "workshop", "classic-wrap-to-workshop");
+        await QaPressKey(Key.Right);
+        QaCheck(_selectedTrack == GameData.Tracks[0], "classic-wrap-to-first");
+        await QaPressKey(Key.G);
+        await QaPressKey(Key.Escape);
+        QaCheck(!ModesVisible && !_galleryOpen && _classicStrip.IsVisibleInTree(), "garage-gallery-back");
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_lobbyUi.Visible, "classic-back");
+
+        await QaPressKey(Key.Key3);
+        await QaWaitFrames(2);
+        QaCheck(!ModesVisible && !_lobbyUi.Visible && _networkPanel.IsVisibleInTree(), "online-panel");
+        QaCapture("modes-online");
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_networkScrim.Visible && !_network.Active, "online-back");
+
+        await QaPressKey(Key.G);
+        await QaWaitFrames(2);
+        QaCheck(!ModesVisible && _galleryOpen && _galleryScrim?.IsVisibleInTree() == true, "mode-gallery");
+        QaCapture("modes-gallery");
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_galleryOpen && !_galleryFromModes, "mode-gallery-back");
+
+        await QaPressKey(Key.Key5);
+        await QaWaitFrames(2);
+        QaCheck(ModesVisible && !_lobbyUi.Visible && _modePicker!.ChoosingWorkshop, "workshop-source-picker");
+        QaCapture("modes-workshop");
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_modePicker!.ChoosingWorkshop, "workshop-picker-back");
+        await QaWorkshopSourceAsync(Key.Key1, "workshop");
+        await QaWorkshopSourceAsync(Key.Key2, "geneva");
+        await QaWorkshopSourceAsync(Key.Key3, "hongkong");
+        await QaPressKey(Key.Key2);
+        await QaPressKey(Key.Key6);
+        QaCheck(_classicStrip.IsVisibleInTree() && _selectedTrack == GameData.Track("workshop") && !_selectedTrack.IsWorld,
+            "workshop-classic-entry-restored");
+        await QaPressKey(Key.Escape);
+    }
+
+    private async Task QaWorkshopSourceAsync(Key shortcut, string layout)
+    {
+        await QaPressKey(Key.R);
+        await QaPressKey(shortcut);
+        bool city = layout != "workshop";
+        if (city && !RuntimeAssets.Exists($"res://assets/models/{layout}/routes/01.path"))
+        {
+            QaCheck(ModesVisible && _modePicker!.ChoosingWorkshop, $"workshop-{layout}-unavailable");
+            await QaPressKey(Key.Escape);
+            return;
+        }
+        await QaWaitFrames(2);
+        QaCheck(!ModesVisible && _lobbyUi.Visible && _selectedTrack.Id == "workshop" && _selectedTrack.Layout == layout
+            && _worldStrip.IsVisibleInTree() == city && _classicStrip.IsVisibleInTree() != city,
+            $"workshop-source-{layout}", $"{_selectedTrack.Id} / {_selectedTrack.Layout}");
+        if (city)
+        {
+            string cityName = layout == "geneva" ? "日内瓦" : "香港";
+            QaCheck(_worldWeather.All(button => button.IsVisibleInTree()) && !_worldCity.Disabled
+                && _worldCity.Text.Contains(cityName) && QaTrackModeText.Contains(cityName), $"workshop-weather-{layout}");
+        }
+        QaCapture($"modes-workshop-{layout}");
+        int seed = _selectedTrack.Seed;
+        if (city && !string.IsNullOrEmpty(OS.GetEnvironment("APEX_PROFILE_PATH")))
+        {
+            int weather = _weatherVariant;
+            await QaPressKey(Key.Q);
+            QaCheck(_weatherVariant == (weather + 1) % _worldWeather.Length && _selectedTrack.Seed == seed,
+                $"workshop-weather-change-{layout}");
+            SelectWeatherSetting(weather);
+        }
+        await QaPressKey(Key.R);
+        QaCheck(_selectedTrack.Id == "workshop" && _selectedTrack.Layout == layout && _selectedTrack.Seed != seed
+            && QaRouteMetaText.Contains($"{_selectedTrack.Seed % 100000:0000}") && QaRouteMetaText.Contains("R 重掷")
+            && (!city || _worldHint.Text.Contains(_selectedTrack.LengthText)), $"workshop-reroll-{layout}",
+            $"seed={seed}->{_selectedTrack.Seed} route={_selectedTrack.LengthText}");
+        if (city)
+        {
+            seed = _selectedTrack.Seed;
+            _worldCity.EmitSignal(Button.SignalName.Pressed);
+            QaCheck(_selectedTrack.Layout == layout && _selectedTrack.Id == "workshop" && _selectedTrack.Seed != seed,
+                $"workshop-reroll-button-{layout}");
+        }
+        await QaPressKey(Key.Escape);
+        QaCheck(ModesVisible && !_lobbyUi.Visible && !_modePicker!.ChoosingWorkshop, $"workshop-back-{layout}");
+    }
 
     private async Task QaRunCollisionRecoveryAsync()
     {
@@ -175,26 +293,28 @@ public sealed partial class GameRoot
     private void QaCheckLobbyLayout()
     {
         Button? galleryEntry = _lobbyUi.FindChild("GalleryEntryButton", true, false) as Button;
-        Button? networkEntry = _lobbyUi.FindChild("NetworkEntryButton", true, false) as Button;
+        Button? modesEntry = _lobbyUi.GetChildren().OfType<Button>().FirstOrDefault(b => b.Text.Contains("模式选择"));
         Button? settingsEntry = _lobbyUi.FindChild("SettingsEntryButton", true, false) as Button;
-        bool topEntriesPresent = galleryEntry != null && networkEntry != null && settingsEntry != null;
-        QaCheck(topEntriesPresent, "top-navigation-has-gallery-network-settings");
+        bool topEntriesPresent = galleryEntry != null && modesEntry != null && settingsEntry != null;
+        QaCheck(topEntriesPresent && _lobbyUi.FindChild("NetworkEntryButton", true, false) == null,
+            "top-navigation-has-gallery-modes-settings");
         if (topEntriesPresent)
         {
             Rect2 g = galleryEntry!.GetGlobalRect();
-            Rect2 n = networkEntry!.GetGlobalRect();
+            Rect2 n = modesEntry!.GetGlobalRect();
             Rect2 s = settingsEntry!.GetGlobalRect();
             bool clear = !g.Intersects(n) && !n.Intersects(s) && !g.Intersects(s);
             bool inDock = g.Position.Y >= 12f && g.End.Y <= 75f && s.End.X <= 1580f && n.End.Y <= 75f;
             QaCheck(clear && inDock && g.End.X <= 1266f && n.Position.X >= 1270f,
                 "top-navigation-gallery-independent-and-clear",
                 $"gallery=({g.Position.X:0},{g.Position.Y:0} {g.Size.X:0}x{g.Size.Y:0}) " +
-                $"network=({n.Position.X:0},{n.Position.Y:0} {n.Size.X:0}x{n.Size.Y:0})");
+                $"modes=({n.Position.X:0},{n.Position.Y:0} {n.Size.X:0}x{n.Size.Y:0})");
         }
         var rects = new List<Rect2>();
         int trackCount = QaTrackCardCount;
         for (int i = 0; i < trackCount; i++)
         {
+            if (!QaTrackButton(i).IsVisibleInTree()) continue;
             Rect2 r = QaTrackButton(i).GetGlobalRect();
             rects.Add(r);
             bool inside = r.Position.X >= -0.5f && r.Position.Y >= -0.5f && r.End.X <= 1601f && r.End.Y <= 901f;
@@ -306,7 +426,8 @@ public sealed partial class GameRoot
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby, "boot-into-lobby", $"screen={_screen}");
         QaCheck(_lobbyUi.Visible && _lobbyRoot != null && !_hud.Visible, "lobby-visible");
-        QaCheck(GameData.Tracks.Length == 6 && GameData.Vehicles.Length == 21
+        QaCheck(ClassicCount == 6 && GameData.Tracks[ClassicCount].Id == "geneva"
+                && GameData.Tracks.Skip(ClassicCount).All(track => track.IsWorld) && GameData.Vehicles.Length == 21
                 && GameData.AllVehicles.Length == 22 && GameData.DefaultGarageIds.Length == 6
                 && GameData.GarageSlotCount == 6, "catalog-counts",
             $"tracks={GameData.Tracks.Length} vehicles={GameData.Vehicles.Length} all={GameData.AllVehicles.Length}");
@@ -434,7 +555,7 @@ public sealed partial class GameRoot
     private async Task QaContinueFullAsync()
     {
 
-        // ---- 六张赛道卡逐个切换，检查大厅标题/说明/标签同步 ----
+        // ---- 赛道卡逐个切换，检查大厅标题/说明/标签同步 ----
         for (int i = 0; i < GameData.Tracks.Length; i++)
         {
             SelectTrack(i);
@@ -445,6 +566,8 @@ public sealed partial class GameRoot
         }
 
         // ---- 创意工坊：动态信息、R 重掷、数字键 6、连续重掷路线有效性 ----
+        SelectTrack(5);
+        await QaWaitFrames(1);
         TrackDef w = GameData.Track("workshop");
         string themeLabel = GameData.ThemeLabel(w.Theme);
         QaCheck(_selectedTrack.Id == "workshop" && QaTrackNameText == w.Name, "workshop-selected", $"seed={w.Seed} theme={w.Theme} name=\"{w.Name}\"");
@@ -818,7 +941,7 @@ public sealed partial class GameRoot
         QaCheck(QaPbRecordText.Contains("尚无战绩"), "lobby-record-strip-new-preview-empty", QaPbRecordText);
         QaCheck(cardAfterRace.Best == "--:--.-" && cardAfterRace.Caption == "PB",
             "lobby-card-new-preview-empty", $"{cardAfterRace.Caption} {cardAfterRace.Best}");
-        QaCheck(QaPbSummaryText.Contains("已完成 1/6"), "lobby-completed-count", QaPbSummaryText);
+        QaCheck(QaPbSummaryText.Contains($"已完成 1/{GameData.Tracks.Length}"), "lobby-completed-count", QaPbSummaryText);
         QaCheck(_audio.StatusSummary.Contains("lobby=True"), "audio-back-to-lobby-mode", _audio.StatusSummary);
         QaCheck(_gameMusic.IsLobbyMode && _gameMusic.TrackIndex == GameMusic.LobbyTrackIndex && _gameMusic.IsLooping,
             "music-lobby-returns-fixed", _gameMusic.StatusSummary);
@@ -965,9 +1088,9 @@ public sealed partial class GameRoot
         QaCheck(_selectedTrack.Id == "workshop", "verify-workshop-selected", _selectedTrack.Id);
         QaCheck(QaPbRecordText.Contains("最佳") && QaPbRecordText.Contains(PlayerProfile.FormatTime(rec?.BestTimeSeconds ?? 0f)),
             "verify-lobby-record-strip", QaPbRecordText);
-        QaCheck(QaPbSummaryText.Contains("已完成 1/6"), "verify-lobby-completed-summary", QaPbSummaryText);
+        QaCheck(QaPbSummaryText.Contains($"已完成 1/{GameData.Tracks.Length}"), "verify-lobby-completed-summary", QaPbSummaryText);
         var verifyCard = QaTrackCardState(5);
-        QaCheck(QaTrackCardCount == 6 && verifyCard.Best.Contains(PlayerProfile.FormatTime(rec?.BestTimeSeconds ?? 0f)),
+        QaCheck(QaTrackCardCount == GameData.Tracks.Length && verifyCard.Best.Contains(PlayerProfile.FormatTime(rec?.BestTimeSeconds ?? 0f)),
             "verify-lobby-card-best", $"{verifyCard.Caption} {verifyCard.Best}");
         await QaWaitFrames(3);
         QaCapture("11-verify-profile-lobby");

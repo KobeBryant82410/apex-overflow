@@ -476,6 +476,9 @@ uniform float snow_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float dust_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float night_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float brightness : hint_range(0.02, 0.5) = 0.082;
+uniform bool hk_road_paint = false;
+uniform sampler2D hk_tst : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D hk_central : filter_linear_mipmap_anisotropic, repeat_disable;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -546,6 +549,17 @@ void fragment() {
 	grain *= 1.0 + (streaks - 0.5) * 0.14 * mix(0.35, 1.0, long_fade);
 
 	vec3 albedo = v_color * tx * grain * brightness;
+	if (hk_road_paint) {
+		vec2 tst_uv = (p - vec2(774.512, 1672.257)) / vec2(80.6394, 27.0577);
+		vec2 central_uv = (p - vec2(-483.049, 2698.257)) / vec2(43.8773, 41.8538);
+		float paint = 0.0;
+		if (abs(v_world_pos.y - 3.73) < 1.5 && all(lessThan(abs(tst_uv - 0.5), vec2(0.5)))) {
+			paint = texture(hk_tst, tst_uv).r;
+		} else if (abs(v_world_pos.y - 5.55) < 1.5 && all(lessThan(abs(central_uv - 0.5), vec2(0.5)))) {
+			paint = texture(hk_central, central_uv).r;
+		}
+		albedo = mix(albedo, vec3(0.69, 0.42, 0.050) * grain, 0.88 * paint * long_fade);
+	}
 	albedo *= 1.0 - wear * (0.11 + 0.05 * streaks);
 	// Fine rumble grooves just inside both edge lines give the carriageway a
 	// constructed, tactile shoulder without adding flat decals.

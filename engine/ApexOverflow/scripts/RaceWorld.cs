@@ -23,6 +23,9 @@ public sealed partial class RaceWorld : Node3D
     private WorldEnvironment _worldEnv = null!;
     private Godot.Environment _env = null!;
     private SkyAtmosphere _skyAtmosphere = null!;
+    internal ShaderMaterial? PavementMaterial { get; set; }
+    internal ShaderMaterial? GrassMaterial { get; set; }
+    internal ShaderMaterial? LakeMaterial { get; set; }
     private WeatherFx _weatherFx = null!;
     private DirectionalLight3D _sun = null!;
     private ShaderMaterial _roadMat = null!;
@@ -49,15 +52,28 @@ public sealed partial class RaceWorld : Node3D
         CurrentStyle = def.IsEndless ? ZoneStyle(0) : GameData.Style(def.Theme);
         foreach (TrackTheme theme in Enum.GetValues<TrackTheme>())
             _weatherByTheme[theme] = WeatherSystem.Pick(theme, def.Seed + (int)theme * 29);
+        if (def.Id == "hongkong") _weatherByTheme[TrackTheme.City] = HongKongCircuit.Weather(0);
         if (!staged)
             foreach (string stage in BuildStages()) { }
     }
 
-    internal IEnumerable<string> BuildStages()
+    internal IEnumerable<string> BuildStages(float startM = 8f)
     {
         DemMountainKit.ResetPlacementStats();
         BuildAtmosphere();
-        if (UsesCityVisionCity)
+        if (Def.Layout == "hongkong")
+        {
+            yield return "铺设香港街道";
+            BuildRoadAndTerrain();
+            foreach (string stage in HongKongWorkshop.BuildDistrict(this)) yield return stage;
+        }
+        else if (Def.Layout == "geneva")
+        {
+            BuildGroundPlane();
+            BuildRoadAndTerrain();
+            foreach (string stage in GenevaCircuit.BuildDistrict(this, startM)) yield return stage;
+        }
+        else if (UsesCityVisionCity)
         {
             // 云湾都会：只复用城市主题的建筑/树/街具与独立地面；正式的柏油路、标线、
             // 路肩、路侧地形与天气走 RaceWorld 管线，远景高楼由 CityVision 自建，
@@ -86,7 +102,8 @@ public sealed partial class RaceWorld : Node3D
         yield return "布置赛道设施";
         BuildGates();
         BuildRoadsideDressing();
-        BuildJumpRamps();
+        if (Def.Layout == "geneva") GenevaStreet.Build(this);
+        else if (!Def.IsWorld) BuildJumpRamps();
         RebuildSpeedPads();
         string tourDir = OS.GetEnvironment("APEX_CITY_TOUR_DIR");
         if (!string.IsNullOrEmpty(tourDir) && Def.Layout == "city-vision")
@@ -112,7 +129,8 @@ public sealed partial class RaceWorld : Node3D
     public override void _Ready()
     {
         _streamingDirector?.RefreshNow();
-        RunSceneClosureAudit();
+        if (!Def.IsWorld || OS.GetEnvironment("HORIZONS_AUDIT") == "1")
+            RunSceneClosureAudit();
     }
 
     private static void ApplyDebugVisibility(Node root)
@@ -146,6 +164,7 @@ public sealed partial class RaceWorld : Node3D
 
     public void BuildCrowd()
     {
+        if (Def.Id == "hongkong") return;
         var infos = new List<CheckpointGateInfo>(Gates.Count);
         foreach (CheckpointGate gate in Gates) infos.Add(gate.Info);
         CrowdSystem.BuildForGates(this, Route, CurrentStyle, infos, StyleAt);
@@ -156,6 +175,7 @@ public sealed partial class RaceWorld : Node3D
         if (index < 0) return;
         foreach (TrackTheme theme in Enum.GetValues<TrackTheme>())
             _weatherByTheme[theme] = WeatherSystem.PresetAt(theme, index);
+        if (Def.Id == "hongkong") _weatherByTheme[TrackTheme.City] = HongKongCircuit.Weather(index);
         _lastAtmoS = -9999f;
         ApplyStyle(CurrentStyle);
     }
@@ -165,6 +185,7 @@ public sealed partial class RaceWorld : Node3D
         if (Mathf.Abs(s - _lastAtmoS) < 2.5f) return;
         _lastAtmoS = s;
         ApplyStyle(StyleAt(s));
+        if (Def.Layout == "hongkong") _weatherFx.Visible = !IsInsideTunnel(s);
     }
 
     public ThemeStyle StyleAt(float s)
@@ -339,6 +360,9 @@ public sealed partial class RaceWorld : Node3D
         WeatherPreset? weather = _weatherByTheme.TryGetValue(s.Theme, out var preset) ? preset : null;
         _skyAtmosphere.Apply(s, s.AccentA, s.AccentB, weather);
         _weatherFx.SetWeather(s.Theme, weather, s.Night);
+        LakeMaterial?.SetShaderParameter("rain", weather?.Rain ?? 0f);
+        PavementMaterial?.SetShaderParameter("rain", weather?.Rain ?? 0f);
+        GrassMaterial?.SetShaderParameter("rain", weather?.Rain ?? 0f);
         string weatherSig = $"{s.Theme}|{weather?.Name ?? "none"}|{s.Night}|{s.Wet}";
         if (weatherSig != _lastWeatherLog)
         {
@@ -425,7 +449,7 @@ public sealed partial class RaceWorld : Node3D
             Name = "DistantGround",
             Mesh = new PlaneMesh { Size = new Vector2(span, span) },
             MaterialOverride = _groundMat,
-            Position = new Vector3(0f, -7.5f, 0f),
+            Position = new Vector3(0f, Def.Layout == "geneva" ? 4.75f : -7.5f, 0f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(plane);
@@ -441,6 +465,9 @@ public sealed partial class RaceWorld : Node3D
         int segs = Route.Closed ? n : n - 1;
         float halfW = Route.HalfWidth;
         bool cityStreet = UsesCityVisionCity;
+        bool geneva = Def.Layout == "geneva";
+        bool hongKong = Def.Layout == "hongkong";
+        float shoulder = hongKong ? HongKongCircuit.Shoulder : geneva ? GenevaCircuit.Shoulder : 3.2f;
         var road = new MeshBatch();
         var lines = new MeshBatch();
         var shoulders = new MeshBatch();
@@ -478,6 +505,12 @@ public sealed partial class RaceWorld : Node3D
 
             void DetailQuad(float lat0, float lat1, Color color)
             {
+                if (geneva || hongKong)
+                {
+                    lat0 = Mathf.Clamp(lat0, -halfW, halfW);
+                    lat1 = Mathf.Clamp(lat1, -halfW, halfW);
+                    if (lat0 >= lat1) return;
+                }
                 Vector3 dp0 = l0.Lerp(r0, (lat0 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
                 Vector3 dp1 = l1.Lerp(r1, (lat0 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
                 Vector3 dq0 = l0.Lerp(r0, (lat1 + halfW) / (halfW * 2f)) + Vector3.Up * 0.010f;
@@ -528,12 +561,19 @@ public sealed partial class RaceWorld : Node3D
                 }
             }
 
-            // 路肩：道路两侧 3.2m 缓冲带。
-            Color shoulderColor = st.GroundNear.Lerp(st.RockColor, 0.3f).Darkened(0.08f);
-            Vector3 sl0 = upA - a.Right * (halfW + 3.2f), sl1 = upB - b.Right * (halfW + 3.2f);
-            Vector3 sr0 = upA + a.Right * (halfW + 3.2f), sr1 = upB + b.Right * (halfW + 3.2f);
+            // 路肩与护栏沿同一条赛道边界延伸。
+            Color shoulderColor = hongKong ? st.RoadColor.Lightened(0.18f) : st.GroundNear.Lerp(st.RockColor, 0.3f).Darkened(0.08f);
+            Vector3 sl0 = upA - a.Right * (halfW + shoulder), sl1 = upB - b.Right * (halfW + shoulder);
+            Vector3 sr0 = upA + a.Right * (halfW + shoulder), sr1 = upB + b.Right * (halfW + shoulder);
             shoulders.Quad(sl0, sl1, l1, l0, shoulderColor, Vector3.Up);
             shoulders.Quad(r0, r1, sr1, sr0, shoulderColor, Vector3.Up);
+            if (hongKong)
+            {
+                Vector3 drop = Vector3.Down * 0.65f;
+                Color fascia = new("#6e7375");
+                curbs.Quad(sl0, sl0 + drop, sl1 + drop, sl1, fascia, -a.Right);
+                curbs.Quad(sr0, sr1, sr1 + drop, sr0 + drop, fascia, a.Right);
+            }
 
             // 标线整体抬高 2.5cm，避免与路面共面产生断线和闪烁。
             Vector3 lineA = upA + Vector3.Up * 0.025f;
@@ -544,15 +584,22 @@ public sealed partial class RaceWorld : Node3D
                 Vector3 q0 = c0 + right0 * (lat + width), q1 = c1 + right1 * (lat + width);
                 lines.Quad(p0, p1, q1, q0, col, Vector3.Up);
             }
-            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -(halfW - 0.54f), 0.19f, st.RoadEdge);
-            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW - 0.73f, 0.19f, st.RoadEdge);
-            // 中央双实线 + 两侧车道虚线，干净利落且不会在透视下碎裂。
-            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -0.25f, 0.13f, st.RoadEdge.Lightened(0.06f));
-            LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, 0.12f, 0.13f, st.RoadEdge.Lightened(0.06f));
-            if (i % 9 < 5)
+            if (hongKong)
             {
-                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
-                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
+                HongKongCircuit.MarkLanes(lines, lineA, lineB, a, b, halfW);
+            }
+            else if (!geneva)
+            {
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -(halfW - 0.54f), 0.19f, st.RoadEdge);
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW - 0.73f, 0.19f, st.RoadEdge);
+                // 中央双实线 + 两侧车道虚线，干净利落且不会在透视下碎裂。
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -0.25f, 0.13f, st.RoadEdge.Lightened(0.06f));
+                LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, 0.12f, 0.13f, st.RoadEdge.Lightened(0.06f));
+                if (i % 9 < 5)
+                {
+                    LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, -halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
+                    LineSegment(lineA, lineB, a.Tan, b.Tan, a.Right, b.Right, halfW * 0.38f, 0.12f, st.RoadEdge.Darkened(0.08f));
+                }
             }
 
             // 赛道牙线：立体路缘块，受光面、立面与投影让边界不再像平面贴纸。
@@ -573,7 +620,7 @@ public sealed partial class RaceWorld : Node3D
             // 护栏：W 型三折受光截面 + 下横梁 + 立柱，接近真实赛道路侧钢板护栏。
             for (int side = -1; side <= 1 && !cityStreet; side += 2)
             {
-                float lat = halfW + 3.1f;
+                float lat = halfW + (Def.IsWorld ? shoulder : VehiclePhysics.DefaultRailLateralOffset);
                 Vector3 base0 = upA + a.Right * side * lat;
                 Vector3 base1 = upB + b.Right * side * lat;
                 Vector3 outN = a.Right * side;
@@ -599,7 +646,7 @@ public sealed partial class RaceWorld : Node3D
 
             // 都会/无尽都会段：暖色路缘示廓与冷白湿地反光，不采用霓虹配色。
             TrackTheme midTheme = Route.ThemeAt((s0 + s1) * 0.5f);
-            if (midTheme == TrackTheme.City && !cityStreet)
+            if (midTheme == TrackTheme.City && !cityStreet && !Def.IsWorld)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -615,6 +662,7 @@ public sealed partial class RaceWorld : Node3D
         }
 
         _roadMat = SurfaceMaterials.CreateRoadMaterial(Mathf.Clamp(CurrentStyle.Roughness * 0.86f, 0.15f, 0.9f), CurrentStyle.Wet ? 0.28f : 0.05f);
+
         float initialRain = _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var initialWeather) ? initialWeather.Rain : 0f;
         SurfaceMaterials.SetRoadStyle(_roadMat, CurrentStyle, CurrentStyle.AccentA, CurrentStyle.AccentB, initialRain);
         _markingMat = RoadMarkingMaterial.Create();
@@ -622,7 +670,7 @@ public sealed partial class RaceWorld : Node3D
         _detailMat = RoadDetailMaterial.Create();
         RoadDetailMaterial.SetStyle(_detailMat, CurrentStyle, initialRain);
         road.Commit(this, "RoadSurface", _roadMat, false);
-        lines.Commit(this, "RoadMarkings", _markingMat, false);
+        if (!geneva) lines.Commit(this, "RoadMarkings", _markingMat, false);
         details.Commit(this, "RoadHistoryOverlay", _detailMat, false);
         shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
         curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
@@ -630,7 +678,7 @@ public sealed partial class RaceWorld : Node3D
         glowA.Commit(this, "RoadEdgeWarmReflectors", MeshBatch.EmissiveMaterial(new Color("#e2ad5e"), 0.72f), false);
         glowB.Commit(this, "RoadEdgeCoolReflectors", MeshBatch.EmissiveMaterial(new Color("#d7e0e5"), 0.64f), false);
 
-        BuildTerrainStrips();
+        if (!Def.IsWorld) BuildTerrainStrips();
     }
 
     private void BuildTerrainStrips()
@@ -1926,7 +1974,7 @@ public sealed partial class RaceWorld : Node3D
         var gateInfos = new List<CheckpointGateInfo>(Gates.Count);
         foreach (CheckpointGate gate in Gates) gateInfos.Add(gate.Info);
         // 云湾都会使用城市自身的真实路灯/路牌/街具体系，避免通用路标与街景重叠。
-        Roadside = UsesCityVisionCity
+        Roadside = UsesCityVisionCity || Def.IsWorld
             ? new List<Node3D>()
             : RoadsideKit.BuildAll(this, Route, Def, CurrentStyle, gateInfos);
 

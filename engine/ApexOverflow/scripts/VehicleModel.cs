@@ -79,7 +79,17 @@ public sealed partial class VehicleVisual : Node3D
     public void Sync(VehiclePhysics physics, float dt)
     {
         GlobalPosition = physics.Position;
-        Rotation = new Vector3(0f, physics.Yaw, 0f);
+        if (physics.Route.Def.Id == "hongkong")
+        {
+            float station = physics.Proj.S;
+            float slope = (physics.Route.SamplePosition(station + 1.5f).Y - physics.Route.SamplePosition(station - 1.5f).Y) / 3f;
+            var normal = (Vector3.Up - physics.Proj.Tangent * slope).Normalized();
+            var heading = new Vector3(Mathf.Sin(physics.Yaw), 0f, Mathf.Cos(physics.Yaw));
+            var right = normal.Cross(heading).Normalized();
+            Basis = new Basis(right, normal, right.Cross(normal));
+            GlobalPosition += Vector3.Up * 0.02f;
+        }
+        else Rotation = new Vector3(0f, physics.Yaw, 0f);
         if (BodyRoot == null) return;
         float speedFrac = Mathf.Clamp(physics.SpeedKph / (physics.Def.TopSpeed * 3.6f), 0f, 1f);
         float targetRoll = Mathf.Clamp(physics.LateralG * 0.0042f, -0.085f, 0.085f);
