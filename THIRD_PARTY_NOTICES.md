@@ -489,7 +489,7 @@ CC0 does not require attribution; authors and source URLs are documented in
 - `857147` — jtvdb, “Ferrari_motor_idle”
 - `536281` — eklensounds, “Rally Bohemia V2 / Opel Ascona passby”
 
-The legacy generator `engine/ApexOverflow/tools/render_engine_audio_bank.cjs` and
+The legacy generator `engine/ApexOverflow/tools/legacy/render_engine_audio_bank.cjs` and
 the superseded Python generator reference
 `rawcommit-dev/engine-sound-synth` (MIT); it is not used to build the shipped
 banks. All runtime resampling, load blending and event mixing code in

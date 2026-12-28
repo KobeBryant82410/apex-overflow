@@ -62,7 +62,7 @@ git diff --check
 
 ```powershell
 git add engine/ApexOverflow/scripts/NetworkRaceSession.cs
-git add docs/AUDIT-2026-12-26.md
+git add docs/archive/AUDIT-2026-12-26.md
 git commit -m "feat: add race reconnect window"
 git push -u origin feat/reconnect-timer
 ```

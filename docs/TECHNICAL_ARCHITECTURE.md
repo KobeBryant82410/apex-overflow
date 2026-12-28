@@ -51,9 +51,16 @@ D:\APEX OVERFLOW 轻量版\
 │        ├─ audio/                   # 引擎 bank、音乐与来源说明
 │        └─ fonts/                   # 中文与数字/英文 UI 字体
 ├─ docs/
-│  └─ TECHNICAL_ARCHITECTURE.md      # 唯一保留的核心技术架构文档
+│  ├─ README.md                      # 文档与截图索引
+│  ├─ TECHNICAL_ARCHITECTURE.md      # 当前技术架构
+│  ├─ COLLABORATION.md               # 协作与提交流程
+│  ├─ archive/                       # 历史审计存档
+│  └─ screenshots/                   # 当前发布说明使用的界面/场景验收截图
 ├─ tools/
-│  └─ package_native_zip.py          # 生成自包含 Windows 完整包
+│  ├─ README.md                      # 数据准备、烘焙、审计与打包工具索引
+│  ├─ build_*.py / hongkong_*.py     # 城市数据生成与烘焙工具（见 tools/README.md）
+│  ├─ package_native_zip.py          # 生成自包含 Windows 完整包
+│  └─ create_desktop_shortcut.ps1    # 创建桌面与 Games 快捷方式
 └─ release/                          # 本地运行版与完整 zip（Git 忽略）
 ```
 
@@ -308,7 +315,7 @@ v22 导出版自检结果：
 
 ### 5.8 音频与背景音乐
 
-**引擎声。** 当前生成器为 `engine/ApexOverflow/tools/rebuild_engine_banks.py`，输入为 `tools/audio-sources/` 中 7 段 CC0 Freesound 实录采样，输出 `assets/audio/engines/*.gab.gz` 与 `manifest.json`。构建流程包括稳态 RPM 锚点选取、音高拉平、整周期截取、抗混叠重采样、共同点火相位旋转与首尾交叉淡化。`render_engine_audio_bank.py` 为已标记 superseded 的第一代生成器，仅保留用于溯源。
+**引擎声。** 当前生成器为 `engine/ApexOverflow/tools/rebuild_engine_banks.py`，输入为 `engine/ApexOverflow/tools/audio-sources/` 中 7 段 CC0 Freesound 实录采样，输出 `assets/audio/engines/*.gab.gz` 与 `manifest.json`。构建流程包括稳态 RPM 锚点选取、音高拉平、整周期截取、抗混叠重采样、共同点火相位旋转与首尾交叉淡化。第一代生成器 `render_engine_audio_bank.py` 与 `.cjs` 已归档到 `engine/ApexOverflow/tools/legacy/`，仅保留用于溯源，不应再运行。
 
 `EngineSampleBank.cs` 解析 APAB v1；`GameAudio.cs` 以 44.1 kHz 浮点合成缓冲播放引擎循环，并叠加进气/涡轮/路面/风噪、氮气、碰撞、检查点与 UI 提示音。Ferrari/Audi/GR Supra 使用采样 bank，C7、Camaro 与 McLaren P1 使用独立调校的 `SynthCore` profile（同时作为 bank 加载失败兜底）。
 
