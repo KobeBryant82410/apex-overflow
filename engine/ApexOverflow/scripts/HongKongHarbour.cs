@@ -5,15 +5,17 @@ namespace ApexOverflowNative;
 
 internal static class HongKongHarbour
 {
-    private const string Coast = "res://assets/models/hongkong/harbour.bin";
+    private const string Coast = "res://assets/models/hongkong/routes/harbour.bin";
     private const string Reflections = """
         shader_type spatial;
         render_mode cull_disabled, specular_schlick_ggx;
         uniform float sea_level;
+        uniform float night=0.;
         uniform float rain = 0.0;
         varying vec2 position_m;
         void vertex() {
             position_m = VERTEX.xz;
+            VERTEX.y+=UV.x*(.15*sin(dot(position_m,vec2(.21,.16))+TIME*1.6)+.09*sin(dot(position_m,vec2(-.16,.36))-TIME*1.94));
         }
         vec2 slope(vec2 direction, float frequency, float speed, float steepness) {
             float phase = dot(position_m, direction) * frequency + TIME * speed;
@@ -33,9 +35,13 @@ internal static class HongKongHarbour
             NORMAL = normalize(mat3(VIEW_MATRIX) * direction);
             float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
             vec3 tint = mix(vec3(0.030, 0.145, 0.135), vec3(0.014, 0.093, 0.11), exposure);
-            ALBEDO = mix(tint, vec3(0.027, 0.077, 0.092), grazing);
+            ALBEDO = mix(tint, vec3(0.027, 0.077, 0.092), grazing)*mix(1.,.44,night);
             ROUGHNESS = 0.19 + 0.13 * rain;
-            SPECULAR = 0.31;
+            SPECULAR = 0.46;
+            vec2 ray=normalize(position_m-CAMERA_POSITION_WORLD.xz);
+            float column=atan(ray.y,ray.x)*113.+surface.x*31.;
+            float shimmer=pow(max(0.,sin(column)*cos(column*.41)),5.);
+            EMISSION=night*mix(vec3(.07,.29,.48),vec3(.95,.47,.16),step(0.,sin(column*.13)))*shimmer*.32;
         }
         """;
 

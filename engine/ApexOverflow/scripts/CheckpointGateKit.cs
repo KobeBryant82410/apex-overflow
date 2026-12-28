@@ -326,6 +326,7 @@ public static class CheckpointGateKit
             TangentYaw = tangentYaw,
         };
         gate.Info = info;
+        if(def.Id=="hongkong") return HarbourSigns.Build(gate);
 
         switch (resolvedTheme)
         {

@@ -170,6 +170,40 @@ public sealed partial class RaceWorld : Node3D
         CrowdSystem.BuildForGates(this, Route, CurrentStyle, infos, StyleAt);
     }
 
+    internal ShaderMaterial? HarbourNeon;
+    internal ShaderMaterial? HarbourWalls;
+    internal Node3D? HarbourLighting;
+    internal bool HarbourNight {get;private set;}
+    internal void SetHarbourNight(bool night)
+    {
+        if (Def.Id!="hongkong") return;
+        HarbourNight=night;
+        float target=night?1f:0f;
+        if(!IsInsideTree()) { SetDusk(target); return; }
+        _duskTween?.Kill();
+        _duskTween=CreateTween().SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        _duskTween.TweenMethod(Callable.From<float>(SetDusk),_dusk,target,2.4);
+    }
+    private Tween? _duskTween;
+    private float _dusk;
+    internal ShaderMaterial? HarbourGlass;
+    private void SetDusk(float level)
+    {
+        _dusk=level;
+        HarbourNeon?.SetShaderParameter("night",level);
+        HarbourGlass?.SetShaderParameter("night",level);
+        if (HarbourLighting!=null)
+        {
+            HarbourLighting.Visible=level>0;
+            foreach(var child in HarbourLighting.GetChildren()) if(child is OmniLight3D lamp)
+            {
+                if(!lamp.HasMeta("peak"))lamp.SetMeta("peak",lamp.LightEnergy);
+                lamp.LightEnergy=lamp.GetMeta("peak").AsSingle()*level;
+            }
+        }
+        ApplyStyle(StyleAt(0));
+    }
+
     public void SetWeatherVariant(int index)
     {
         if (index < 0) return;
@@ -190,6 +224,21 @@ public sealed partial class RaceWorld : Node3D
 
     public ThemeStyle StyleAt(float s)
     {
+        if (Def.Id=="hongkong")
+        {
+            var day=GameData.Style(TrackTheme.City);
+            day.AmbientColor=new("#e2e3dc"); day.AmbientEnergy=.58f;
+            day.SunColor=new("#fff1d9"); day.SunEnergy=1.82f;
+            day.FogColor=new("#aed1d3"); day.SkyHorizon=new("#b8d9dc");
+            day.RoadColor=new("#464646");day.GlowIntensity=.21f;
+            if(_dusk<=0) return day;
+            var style=GameData.Style(TrackTheme.City);
+            style.Night=true; style.SkyTop=new("#07112b"); style.SkyHorizon=new("#233452");
+            style.SkyGround=new("#0b1925"); style.AmbientColor=new("#7787ac"); style.AmbientEnergy=.39f;
+            style.SunColor=new("#abcaff"); style.SunEnergy=.15f; style.FogColor=new("#243453");
+            style.GlowIntensity=.74f; style.Exposure=1.05f;
+            return _dusk>=1?style:BlendStyles(day,style,_dusk);
+        }
         if (!Def.IsEndless) return GameData.Style(Def.Theme);
         float block = Route.BlockLength;
         int n = Route.ZoneThemes.Length;
@@ -356,6 +405,8 @@ public sealed partial class RaceWorld : Node3D
     private void ApplyStyle(ThemeStyle s)
     {
         CurrentStyle = s;
+        HarbourWalls?.SetShaderParameter("night",_dusk);
+        if (Def.Id=="hongkong") LakeMaterial?.SetShaderParameter("night",_dusk);
         if (_skyAtmosphere == null) return;
         WeatherPreset? weather = _weatherByTheme.TryGetValue(s.Theme, out var preset) ? preset : null;
         _skyAtmosphere.Apply(s, s.AccentA, s.AccentB, weather);
@@ -369,6 +420,7 @@ public sealed partial class RaceWorld : Node3D
             _lastWeatherLog = weatherSig;
             GD.Print($"[Weather] theme={s.Theme} preset={weather?.Name ?? "none"} rain={weather?.Rain ?? 0f:0.00} wet={s.Wet}");
         }
+        if(Def.Id=="hongkong")_env.BackgroundEnergyMultiplier=Mathf.Lerp(1f,.063f,_dusk);
         _env.AmbientLightColor = s.AmbientColor;
         _env.AmbientLightEnergy = s.AmbientEnergy;
         _env.TonemapExposure = s.Exposure * (weather?.ExposureScale ?? 1f);
@@ -618,7 +670,7 @@ public sealed partial class RaceWorld : Node3D
             }
 
             // 护栏：W 型三折受光截面 + 下横梁 + 立柱，接近真实赛道路侧钢板护栏。
-            for (int side = -1; side <= 1 && !cityStreet; side += 2)
+            for (int side = -1; side <= 1 && !cityStreet && Def.Id != "hongkong"; side += 2)
             {
                 float lat = halfW + (Def.IsWorld ? shoulder : VehiclePhysics.DefaultRailLateralOffset);
                 Vector3 base0 = upA + a.Right * side * lat;
@@ -674,7 +726,8 @@ public sealed partial class RaceWorld : Node3D
         details.Commit(this, "RoadHistoryOverlay", _detailMat, false);
         shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
         curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
-        rails.Commit(this, "GuardRails", MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f), true);
+        if (Def.Id=="hongkong") HongKongRailings.Build(this);
+        else rails.Commit(this, "GuardRails", MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f), true);
         glowA.Commit(this, "RoadEdgeWarmReflectors", MeshBatch.EmissiveMaterial(new Color("#e2ad5e"), 0.72f), false);
         glowB.Commit(this, "RoadEdgeCoolReflectors", MeshBatch.EmissiveMaterial(new Color("#d7e0e5"), 0.64f), false);
 

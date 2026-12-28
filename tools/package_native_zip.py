@@ -66,10 +66,18 @@ REQUIRED = {
     "engine/ApexOverflow/scripts/GenevaRoadway.cs",
     "engine/ApexOverflow/scripts/GenevaStreet.cs",
     "engine/ApexOverflow/scripts/HongKongWorkshop.cs",
+    "engine/ApexOverflow/scripts/HarbourFrontage.cs",
+    "engine/ApexOverflow/scripts/HarbourSigns.cs",
+    "engine/ApexOverflow/scripts/HarbourVerge.cs",
+    "engine/ApexOverflow/scripts/HongKongRailings.cs",
+    "engine/ApexOverflow/scripts/KowloonMesh.cs",
     "tools/build_geneva_routes.py",
     "tools/build_hongkong_workshop.py",
     "tools/build_hongkong_sprint.py",
     "tools/hongkong_district.py",
+    "tools/build_kowloon_mesh.py",
+    "tools/build_kowloon_frontage.py",
+    "tools/audit_kowloon_course.py",
     EXPORT + "THIRD_PARTY_NOTICES.md",
     EXPORT + "data_ApexOverflowNative_windows_x86_64/coreclr.dll",
     *(GENEVA + name for name in (
@@ -77,7 +85,10 @@ REQUIRED = {
         "roadmarks.bin", "roadway.bin", "streetlights.bin", "surroundings.bin",
     )),
     *(city + f"routes/{n:02}.path" for city in (GENEVA, HONG_KONG) for n in range(1, 9)),
-    HONG_KONG + "routes/tsim-sha-tsui.path",
+    *(HONG_KONG + "routes/" + name for name in (
+        "victoria-harbour.path", "harbour.csv", "kowloon.bin", "kowloon.png",
+        "harbour.bin", "frontage.csv", "pavement.bin",
+    )),
     HONG_KONG + "routes/tunnels.csv",
     HONG_KONG + "workshop/district.bin",
     HONG_KONG + "workshop/landmarks.csv",
@@ -134,8 +145,9 @@ def raise_walk_error(error: OSError) -> None:
 
 def check_landmarks(sizes: dict[str, int], read: Callable[[str], bytes]) -> None:
     base = HONG_KONG + "workshop/"
-    lines = read(base + "landmarks.csv").decode("utf-8-sig").splitlines()
-    for line in lines:
+    workshop = read(base + "landmarks.csv").decode("utf-8-sig").splitlines()
+    circuit = read(HONG_KONG + "routes/harbour.csv").decode("utf-8-sig").splitlines()
+    for line in [*workshop, *[row.split(",", 1)[0] for row in circuit]]:
         landmark = line.split(",", 1)[0]
         folder = base + landmark + "/"
         model = folder + landmark + ".gltf"
@@ -146,7 +158,7 @@ def check_landmarks(sizes: dict[str, int], read: Callable[[str], bytes]) -> None
             uri = item.get("uri")
             if uri and not uri.startswith("data:") and not sizes.get(folder + uri):
                 raise ValueError(f"Missing dependency: {folder}{uri}")
-    print(f"hongkong/workshop landmarks={len(lines)}", flush=True)
+    print(f"hongkong/workshop landmarks={len(workshop)} circuit_models={len(circuit)}", flush=True)
 
 
 def validate(sizes: dict[str, int], read: Callable[[str], bytes]) -> None:

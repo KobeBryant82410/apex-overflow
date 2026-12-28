@@ -9,11 +9,11 @@ public sealed partial class GameRoot
     private int _lastClassic;
     private int ClassicCount => Array.FindIndex(GameData.Tracks, track => track.IsWorld);
 
-    private void CycleWorld(int direction)
+    private bool _harbourNight;
+    private void OpenDestinations()
     {
-        int current = Array.IndexOf(GameData.Tracks, _selectedTrack) - ClassicCount;
-        if (current < 0) return; // A generated workshop route is outside the world catalogue.
-        SelectTrack(ClassicCount + Mathf.PosMod(current + direction, GameData.Tracks.Length - ClassicCount));
+        ReturnToModes();
+        _modePicker!.OpenWorld(_harbourNight);
     }
 
     private void ReturnToModes(bool animate = false)
@@ -34,6 +34,7 @@ public sealed partial class GameRoot
     {
         if (!_selectedTrack.IsWorld)
             _lastClassic = Array.FindIndex(GameData.Tracks, track => track.Id == _selectedTrack.Id);
+        if(index==0) { _modePicker!.OpenWorld(_harbourNight); return; }
         if (index == 4)
         {
             _modePicker!.OpenWorkshop(_workshopSource);
@@ -51,7 +52,7 @@ public sealed partial class GameRoot
             OpenNetworkPanel();
             return;
         }
-        SelectTrack(index == 0 ? ClassicCount : _lastClassic);
+        SelectTrack(_lastClassic);
         _lobbyUi.Show();
         UpdateLobbyUi();
     }
@@ -77,6 +78,15 @@ public sealed partial class GameRoot
             {
                 _audio?.PlayUiConfirm();
                 EnterMode(index);
+            };
+            _modePicker.ChooseWorld = (id, night) =>
+            {
+                HideModes();
+                _audio?.PlayUiConfirm();
+                if(id=="hongkong") _harbourNight=night;
+                SelectTrack(Array.FindIndex(GameData.Tracks,t=>t.Id==id));
+                _lobbyUi.Show();
+                UpdateLobbyUi();
             };
             _modePicker.ChooseWorkshop = source =>
             {
@@ -143,7 +153,12 @@ internal sealed partial class ModePicker : Control
     private readonly bool _hasHongKongWorld = Array.Exists(GameData.Tracks, track => track.Id == "hongkong");
     private readonly bool[] _sourceReady = Array.ConvertAll(Sources, source => source == "classic" || CityWorkshop.IsAvailable(source));
     internal bool ChoosingWorkshop { get; private set; }
-    private Rect2[] CurrentAreas => ChoosingWorkshop ? WorkshopAreas : Areas;
+    internal Action<string,bool> ChooseWorld = null!;
+    internal bool ChoosingWorld {get;private set;}
+    private bool _night;
+    private readonly Texture2D?[] _cityArt = new Texture2D?[2];
+    private static readonly Rect2[] CityAreas = {new(78,202,708,502),new(814,202,708,502),new(78,750,190,66),new(1146,750,178,66),new(1336,750,186,66)};
+    private Rect2[] CurrentAreas => ChoosingWorld ? CityAreas : ChoosingWorkshop ? WorkshopAreas : Areas;
     private readonly float[] _glow = new float[Areas.Length];
     private readonly TrackDef _geneva = GameData.Track("geneva");
     private Vector2[] _profile = Array.Empty<Vector2>();
@@ -177,6 +192,63 @@ internal sealed partial class ModePicker : Control
         QueueRedraw();
     }
 
+    internal void OpenWorld(bool night)
+    {
+        SetPage(false,0);
+        ChoosingWorld=true;
+        _night=night;
+        _selection=-1;
+        Array.Clear(_glow);
+        for(int i=0;i<2;i++)
+        {
+            string file="res://assets/ui/lobby/"+(i==0?"geneva":"hongkong")+".jpg";
+            if(_cityArt[i]!=null || !RuntimeAssets.Exists(file)) continue;
+            using var img=new Image();
+            if(img.LoadJpgFromBuffer(RuntimeAssets.GetBytes(file))!=Error.Ok)continue;
+            img.GenerateMipmaps(); _cityArt[i]=ImageTexture.CreateFromImage(img);
+        }
+        QueueRedraw();
+    }
+
+    private void DrawWorld()
+    {
+        DrawRect(new Rect2(0,0,1600,900),new Color("#07131efb"));
+        LobbyDraw.Text(this,LobbyFonts.CapsWide,"HORIZONS    /    WORLD MAP",78,51,17,LobbyPalette.CyanBright);
+        LobbyDraw.Text(this,LobbyFonts.CjkHeavy,"选择目的地",76,92,49,Colors.White);
+        LobbyDraw.Text(this,LobbyFonts.CjkMedium,"点击城市进入车库",1190,124,19,LobbyPalette.Muted,330,HorizontalAlignment.Right);
+        for(int i=0;i<2;i++)
+        {
+            Rect2 r=CityAreas[i];float x=r.Position.X;bool hk=i==1;
+            Color accent=hk?new("#ffc178"):LobbyPalette.CyanBright;
+            DrawRect(r,new Color("#132539"));
+            if(_cityArt[i] is Texture2D art)
+            {
+                float width=art.GetHeight()*r.Size.X/r.Size.Y;
+                DrawTextureRectRegion(art,r,new Rect2((art.GetWidth()-width)*.5f,0,width,art.GetHeight()),hk&&_night?new Color(.49f,.61f,.86f):Colors.White);
+            }
+            Color dark=new("#061321fa"),transparent=new("#06132100");
+            DrawPolygon(new Vector2[]{new(x,332),new(x+708,332),r.End,new(x,704)},new[]{transparent,transparent,dark,dark});
+            DrawRect(new(x,624,708,80),dark);
+            DrawRect(new(x,202,708,4+4*_glow[i]),accent);
+            Band(new(x+30,230,188,39),dark,dark,8);
+            LobbyDraw.Text(this,LobbyFonts.CapsWide,hk?"02    /    HKG":"01    /    GVA",x+53,239,16,accent);
+            LobbyDraw.Text(this,LobbyFonts.CapsWide,hk?"HONG KONG":"GENEVA",x+37,476,21,accent);
+            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,hk?"香港":"日内瓦",x+34,504,68,Colors.White);
+            LobbyDraw.Text(this,LobbyFonts.Numeric,hk?"10.00 KM":"21.83 KM",x+386,544,38,Colors.White,282,HorizontalAlignment.Right);
+            LobbyDraw.Text(this,LobbyFonts.CjkMedium,hk?"维多利亚港环线   /   "+(_night?"夜晚":"日间"):"日内瓦湖岸环线   /   瑞士",x+37,647,20,Colors.White);
+            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,hk&&!_hasHongKongWorld?"未安装":"进入车库  →",x+464,645,21,accent,200,HorizontalAlignment.Right);
+            if(_glow[i]>0)DrawRect(r,LobbyPalette.A(accent,_glow[i]),false,3);
+        }
+        LobbyDraw.Text(this,LobbyFonts.CjkMedium,"香港时段",1001,767,20,LobbyPalette.Muted);
+        for(int i=2;i<5;i++)
+        {
+            Rect2 r=CityAreas[i];bool active=i==(_night?4:3);
+            Color fill=active?new Color("#ffc178"):new Color("#192d40").Lerp(new("#31516a"),_glow[i]);
+            Band(r,fill,fill,10);
+            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,i==2?"←  返回":i==3?"日间":"夜晚",r.Position.X,767,21,active?LobbyPalette.BgDeep:Colors.White,r.Size.X,HorizontalAlignment.Center);
+        }
+    }
+
     internal void OpenWorkshop(string source)
     {
         int index = Array.IndexOf(Sources, source);
@@ -185,6 +257,7 @@ internal sealed partial class ModePicker : Control
 
     private void SetPage(bool workshop, int selection)
     {
+        ChoosingWorld=false;
         ChoosingWorkshop = workshop;
         FocusChoice(selection);
         Array.Clear(_glow);
@@ -195,9 +268,16 @@ internal sealed partial class ModePicker : Control
 
     private bool Enabled(int index) => !ChoosingWorkshop || index == Sources.Length || _sourceReady[index];
 
-    private void Activate(int index)
+    internal void Activate(int index)
     {
         if (!Enabled(index)) return;
+        if(ChoosingWorld)
+        {
+            if(index==2) SetPage(false,0);
+            else if(index>=3) { _night=index==4; QueueRedraw(); }
+            else if(index==0||_hasHongKongWorld) { SetPage(false,0); ChooseWorld(index==0?"geneva":"hongkong",_night); }
+            return;
+        }
         _selection = index;
         if (!ChoosingWorkshop) Choose(index);
         else if (index < Sources.Length) ChooseWorkshop(Sources[index]);
@@ -235,6 +315,11 @@ internal sealed partial class ModePicker : Control
         if (_time < Opening)
         {
             _time = Opening;
+            return;
+        }
+        if(ChoosingWorld)
+        {
+            if(key==Key.Escape) Activate(2);
             return;
         }
         switch (key)
@@ -317,6 +402,7 @@ internal sealed partial class ModePicker : Control
 
     public override void _Draw()
     {
+        if(ChoosingWorld) { DrawWorld(); return; }
         float reveal = Mathf.SmoothStep(0.97f, 1.89f, _time);
         Color dark = LobbyPalette.BgDeep;
         Band(new(0, 0, 820, 900), dark, LobbyPalette.A(dark, 0f));

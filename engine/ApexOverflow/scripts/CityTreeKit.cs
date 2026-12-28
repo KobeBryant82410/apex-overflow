@@ -614,7 +614,7 @@ public static class CityTreeKit
                 VisibilityRangeEnd = tier.End,
                 VisibilityRangeEndMargin = tier.EndMargin,
                 VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                ExtraCullMargin = RenderQuality.IsMultiplayerLite ? 2f : 32f,
+                ExtraCullMargin = parent is RaceWorld { Def.Id: "hongkong" } ? 1f : RenderQuality.IsMultiplayerLite ? 2f : 32f,
             };
             if (hasBounds) node.CustomAabb = localBounds.Grow(4f);
             if (streetTreeAudit)
@@ -623,6 +623,17 @@ public static class CityTreeKit
             nodes++;
         }
         return nodes;
+    }
+
+    internal static void BuildHarbourTrees(IReadOnlyList<TreeSpec> specs, Node parent)
+    {
+        EnsureLoaded();
+        var asset=Resolve(TreeSpecies.Oak,0);
+        int level=asset.LodTriangles[2]>=200000?2:0;
+        int triangles=RuntimeAssets.MeshTriangles(asset.LodMeshes[level]);
+        if(triangles<200000) throw new InvalidOperationException("Street tree below detail target");
+        int nodes=BuildTier(TreeLod.Street,new(level,16,0,86,false,0,0),specs,parent,true);
+        GD.Print($"[HarbourTrees] count={specs.Count} mesh={triangles} nodes={nodes}");
     }
 
     public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent)

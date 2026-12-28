@@ -359,7 +359,8 @@ public sealed class VehiclePhysics
     }
 
     /// <summary>护栏内侧碰撞面所允许的车辆中心横向范围（随车宽变化，和可视 W 型护栏对齐）。</summary>
-    public float GuardCenterLimit => Route.HalfWidth + RailLateralOffset - RailInnerFaceInset - RailClearance - Def.CarWidth * 0.5f;
+    private float CourseInset => Route.Def.Id == "hongkong" ? .155f : RailInnerFaceInset;
+    public float GuardCenterLimit => Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - Def.CarWidth * 0.5f;
 
     public void SetVehicle(VehicleDef def, bool refuel = true)
     {
@@ -578,7 +579,7 @@ public sealed class VehiclePhysics
             Vector3 cfwd = new(Mathf.Sin(Yaw), 0f, Mathf.Cos(Yaw));
             Vector3 cright = new(cfwd.Z, 0f, -cfwd.X);
             float lateralExtent = halfW * Mathf.Abs(cright.Dot(q.Right)) + halfL * Mathf.Abs(cfwd.Dot(q.Right));
-            float guardCenter = Route.HalfWidth + RailLateralOffset - RailInnerFaceInset - RailClearance - lateralExtent;
+            float guardCenter = Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
             if (Mathf.Abs(q.Lateral) > guardCenter)
             {
                 float sign = Mathf.Sign(q.Lateral);
@@ -750,7 +751,7 @@ public sealed class VehiclePhysics
         {
             float halfW = Def.CarWidth * 0.5f;
             float safeLateral = Mathf.Max(1.2f, Route.HalfWidth + RailLateralOffset
-                                                   - RailInnerFaceInset - RailClearance - halfW - 0.85f);
+                                                   - CourseInset - RailClearance - halfW - 0.85f);
             float heldLateral = Mathf.Clamp(q.Lateral * AirLaneHold + steerInput * 1.8f, -safeLateral, safeLateral);
             float lookahead = Mathf.Clamp(horizontalSpeed * 0.20f, 7f, 24f);
             float lookS = Mathf.Clamp(q.S + lookahead, 0f, Route.Length);
@@ -802,7 +803,7 @@ public sealed class VehiclePhysics
             Vector3 cfwd = new(Mathf.Sin(Yaw), 0f, Mathf.Cos(Yaw));
             Vector3 cright = new(cfwd.Z, 0f, -cfwd.X);
             float lateralExtent = halfW * Mathf.Abs(cright.Dot(q.Right)) + halfL * Mathf.Abs(cfwd.Dot(q.Right));
-            float guardCenter = Route.HalfWidth + RailLateralOffset - RailInnerFaceInset - RailClearance - lateralExtent;
+            float guardCenter = Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
             if (Mathf.Abs(q.Lateral) > guardCenter)
                 Position -= q.Right * Mathf.Sign(q.Lateral) * (Mathf.Abs(q.Lateral) - guardCenter);
             q = Route.Project(Position, q.Index);

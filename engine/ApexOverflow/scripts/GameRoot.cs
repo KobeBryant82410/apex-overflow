@@ -219,7 +219,7 @@ public sealed partial class GameRoot : Node3D
         ParseArgs(args);
         if (args.Contains("--track=hongkong") && _selectedTrack.Id != "hongkong")
         {
-            GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查尖沙咀路线及街区文件。");
+            GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查维港路线及街区文件。");
             GetTree().Quit(1);
             return;
         }
@@ -254,6 +254,7 @@ public sealed partial class GameRoot : Node3D
             ShowLobby();
             if (_openSettingsAtStart) OpenSettings(false);
             else if (_openGalleryAtStart) OpenGallery();
+            else if (args.Contains("--world-picker")) OpenDestinations();
             else if (args.Length == 0 || args.Contains("--modes")) ReturnToModes(true);
         }
         BeginQaFlowIfRequested();
@@ -274,6 +275,7 @@ public sealed partial class GameRoot : Node3D
         _selectedVehicle = string.IsNullOrEmpty(vehicleId) ? HomeGarageDeck()[0] : GameData.Vehicle(vehicleId);
         string screen = Val("--screen=");
         _raceArgs = screen == "race";
+        _harbourNight=args.Contains("--hk-night");
         _autoDrive = args.Contains("--auto");
         _autoNitro = args.Contains("--auto-nitro");
         _timeScale = Mathf.Clamp(float.TryParse(Val("--time-scale=", "1"), out var ts) ? ts : 1f, 0.25f, 8f);
@@ -880,14 +882,49 @@ public sealed partial class GameRoot : Node3D
             new Vector2(0, 446), new Vector2(480, 18), false, HorizontalAlignment.Center);
     }
 
+    private Label _finishTime=null!, _finishScore=null!, _finishRank=null!, _finishRecord=null!;
+    private readonly Label[] _finishStats=new Label[4], _finishNames=new Label[3], _finishGaps=new Label[3];
+    private Button _resultsExit=null!;
     private void BuildResultsUi()
     {
-        _resultsPanel = MakePanel(_uiRoot, new Vector2(500, 220), new Vector2(600, 450), new Color(0.025f, 0.04f, 0.075f, 0.97f), new Color(0.38f, 0.7f, 0.92f, 0.9f), 18);
-        _resultsPanel.Visible = false;
-        _resultsTitle = UseFont(MakeLabel(_resultsPanel, "冲线完成", 48, Colors.White, new Vector2(0, 22), new Vector2(600, 60), true, HorizontalAlignment.Center), _fontDisplay);
-        _resultsBody = MakeLabel(_resultsPanel, "", 18, new Color("#c9d9ed"), new Vector2(60, 100), new Vector2(480, 240), false, HorizontalAlignment.Center, true);
-        _resultsRestartButton = MakeButton(_resultsPanel, "再来一次  ENTER", new Vector2(70, 350), new Vector2(220, 58), () => BeginFadeToRace(), 17);
-        MakeButton(_resultsPanel, "返回大厅  ESC", new Vector2(310, 350), new Vector2(220, 58), () => BeginFadeToLobby(), 17);
+        _resultsPanel=MakePanel(_uiRoot,new(326,146),new(948,608),new("#07111bf7"),new("#35505e"),16);
+        _resultsPanel.Hide();
+        Color cyan=new("#62eee0"),gold=new("#ffbb60"),muted=new("#aac0cf");
+        Label Line(string text,int x,int y,int w,int h,int size,Color color,bool right=false)
+        {
+            var line=MakeLabel(_resultsPanel,text,size,color,new(x,y),new(w,h),true,
+                right?HorizontalAlignment.Right:HorizontalAlignment.Left);
+            line.VerticalAlignment=VerticalAlignment.Center;
+            line.ClipText=true;line.TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis;
+            return line;
+        }
+        Line("H O R I Z O N S     /     R A C E   R E S U L T S",42,24,570,26,15,cyan);
+        _resultsTitle=Line("",42,53,735,64,38,Colors.White);
+        _finishRank=Line("",720,42,185,70,42,gold,true);
+        MakePanel(_resultsPanel,new(40,128),new(868,112),new("#112431"),new("#213c4c"),9);
+        Line("比赛用时",64,138,220,28,16,muted);
+        _finishTime=Line("",64,164,350,64,42,Colors.White);
+        Line("最终评分",500,138,382,28,16,muted,true);
+        _finishScore=Line("",502,164,380,64,42,gold,true);
+        string[] labels={"行驶里程","极速","燃油","漂移得分"};
+        for(int i=0;i<4;i++)
+        {
+            Line(labels[i],46+218*i,254,208,26,16,muted);
+            _finishStats[i]=Line("",46+218*i,280,208,38,22,Colors.White);
+        }
+        MakePanel(_resultsPanel,new(42,334),new(864,1),muted.Darkened(.72f),Colors.Transparent,0);
+        _resultsBody=Line("",46,351,399,106,17,Colors.White);
+        _resultsBody.AddThemeConstantOverride("line_spacing",5);
+        Line("对手成绩",476,346,240,24,15,muted);
+        for(int i=0;i<3;i++)
+        {
+            _finishNames[i]=Line("",476,374+30*i,315,29,16,Colors.White);
+            _finishGaps[i]=Line("",798,374+30*i,105,29,16,cyan,true);
+        }
+        _finishRecord=Line("",46,467,850,36,18,cyan);
+        _resultsRestartButton=MakeButton(_resultsPanel,"再来一次   ENTER",new(42,516),new(420,58),BeginFadeToRace,18);
+        _resultsRestartButton.AddThemeStyleboxOverride("normal",CardStyle(new("#136463"),cyan));
+        _resultsExit=MakeButton(_resultsPanel,"返回大厅   ESC",new(486,516),new(420,58),BeginFadeToLobby,18);
     }
 
     private void BuildSettingsUi()
@@ -1712,7 +1749,7 @@ public sealed partial class GameRoot : Node3D
         {
             if (fromCli)
             {
-                GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查尖沙咀路线及街区文件。");
+                GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查维港路线及街区文件。");
                 GetTree().Quit(1);
                 return;
             }
@@ -1784,6 +1821,7 @@ public sealed partial class GameRoot : Node3D
         foreach (string stage in _world.BuildStages(_startS >= 0f ? _startS : 8f)) yield return stage;
         yield return "检查赛道与场景";
         _world.SetWeatherVariant(_weatherVariant);
+        _world.SetHarbourNight(_harbourNight);
         AddChild(_world);
         yield return "布置观众与起点";
         _world.BuildCrowd();
@@ -2425,6 +2463,7 @@ public sealed partial class GameRoot : Node3D
         _playerFinishTime = _raceTime;
         _screen = RootScreen.Results;
         _resultsPanel.Visible = true;
+        _hud.Visible = false;
         _pausePanel.Visible = false;
         _resultsRestartButton.Text = NetworkRacing ? "返回大厅" : "再来一次  ENTER";
         int position = PlayerPosition(!fuelOut);
@@ -2432,7 +2471,6 @@ public sealed partial class GameRoot : Node3D
         float km = _physics.TotalDistance / 1000f;
         bool completedStage = !fuelOut && !_world.Def.IsEndless;
         int score = Mathf.RoundToInt(_physics.TotalDistance * 0.45f + _physics.DriftScore + _physics.SpeedKph * 1.2f + (completedStage ? 5000f : 0f));
-        string fuelLine = fuelOut ? $"燃油耗尽  ·  已用 {_physics.FuelUsed:0.0} L" : $"剩余燃油 {_physics.Fuel:0.0} L";
         RunRecordResult recordResult = PlayerProfile.RecordRun(
             _world.Def, _raceTime, fuelOut, score, km, _runTopSpeedKph, _selectedVehicle.Id, _selectedVehicle.Name);
         string recordLine;
@@ -2450,13 +2488,28 @@ public sealed partial class GameRoot : Node3D
             ? $"赛道  {_world.Def.Name}\n主题  {GameData.ThemeLabel(_world.Def.Theme)}  ·  种子 {_world.Def.Seed % 100000:0000}  ·  {_world.Def.LengthMeters / 1000f:0.0} km\n载具  {_selectedVehicle.Name}\n"
             : $"赛道  {_world.Def.Name}\n载具  {_selectedVehicle.Name}\n\n";
         int participants = (NetworkRacing ? (_opponent == null ? 0 : 1) : SoloOpponentCount) + 1;
-        string opponentLine = RaceOpponentSummary();
-        _resultsBody.Text = resultHeader +
-                            $"最终名次  第 {position} / {participants} 名\n{opponentLine}\n" +
-                            $"用时  {FormatTime(_raceTime)}      里程  {km:0.00} km\n" +
-                            $"{fuelLine}      漂移  {_physics.DriftScore:0}\n" +
-                            $"极速  {_runTopSpeedKph:0} km/h      最终评分  {score:N0}\n" +
-                            recordLine;
+        _resultsBody.Text=resultHeader.TrimEnd();
+        _finishTime.Text=FormatTime(_raceTime);
+        _finishRank.Text=fuelOut?"DNF":$"P{position} / {participants}";
+        _finishScore.Text=score.ToString("N0");
+        _finishStats[0].Text=$"{km:0.00} km";
+        _finishStats[1].Text=$"{_runTopSpeedKph:0} km/h";
+        _finishStats[2].Text=fuelOut?$"已用 {_physics.FuelUsed:0.0} L":$"剩余 {_physics.Fuel:0.0} L";
+        _finishStats[3].Text=$"{_physics.DriftScore:N0}";
+        _finishRecord.Text=recordLine;
+        _resultsExit.Visible=!NetworkRacing;
+        _resultsRestartButton.Position=new(NetworkRacing?264:42,516);
+        var rivals=Enumerable.Range(0,participants-1).Select(SoloOpponentAt)
+            .OrderByDescending(o=>o.Finished).ThenBy(o=>o.Finished?o.FinishTime:-o.RaceS).ToArray();
+        for(int i=0;i<_finishNames.Length;i++)
+        {
+            _finishNames[i].Text=_finishGaps[i].Text="";
+            if(i>=rivals.Length)continue;
+            var o=rivals[i];
+            _finishNames[i].Text=NetworkRacing?OpponentDisplayName:$"{o.DisplayName}   {o.Physics.Def.ShortName} · {o.StrategyLabel}";
+            _finishGaps[i].Text=o.Finished?FormatTime(o.FinishTime):$"{o.ProgressRatio*100:0.0}%";
+        }
+        if(rivals.Length==0)_finishNames[0].Text=NetworkRacing?"等待联机对手":"单人计时";
         GD.Print($"[ApexNative] result title={title} track={_world.Def.Id} theme={_world.Def.Theme} seed={_world.Def.Seed} " +
                  $"time={_raceTime:0.0}s km={km:0.00} fuel={_physics.Fuel:0.0} drift={_physics.DriftScore:0} score={score} " +
                  $"position={position}/{participants} opponent_time={_opponent?.FinishTime:0.0} " +
@@ -3182,8 +3235,7 @@ public sealed partial class GameRoot : Node3D
             if (code == Key.Escape) ReturnToModes();
             else if (code == Key.O) OpenSettings(false);
             else if (_selectedTrack.IsWorld && code == Key.Q) CycleWeatherSetting();
-            else if (_selectedTrack.IsWorld && code is Key.Left or Key.A) CycleWorld(-1);
-            else if (_selectedTrack.IsWorld && code is Key.Right or Key.D) CycleWorld(1);
+            else if (_selectedTrack.IsWorld && code is Key.Left or Key.Right or Key.A or Key.D) return;
             else if (_selectedTrack.IsWorld && code is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 or Key.Key5 or Key.Key6) return;
             else if (code == Key.G) OpenGallery();
             else if (code is Key.Left or Key.A) CycleClassic(-1);
@@ -3202,6 +3254,12 @@ public sealed partial class GameRoot : Node3D
         if (_screen == RootScreen.Racing)
         {
             if (code == Key.Escape) TogglePause();
+            else if (code == Key.L && _selectedTrack.Id=="hongkong" && !_paused)
+            {
+                _harbourNight=!_harbourNight;
+                _world?.SetHarbourNight(_harbourNight);
+                ShowToast(_harbourNight?"维港夜景":"维港日间", Colors.White);
+            }
             else if (code == Key.R && _physics != null && !_paused && !NetworkRacing)
             {
                 _physics.ResetAt(_physics.Proj.S, false);
@@ -3345,6 +3403,10 @@ public sealed partial class TrackMinimap : Control
     }
     private readonly List<MapGate> _gates = new();
     private Rect2 _mapRect;
+    private ImageTexture? _kowloon;
+    // Pixel bounds inside the supplied 1500x1000 plot, excluding axes and labels.
+    private static readonly Rect2 KowloonPixels = new(72, 22, 1399, 905);
+    private static readonly Rect2 KowloonWorld = new(-1500, -1000, 4750, 3250);
     private float _minX, _minZ, _centerX, _centerZ, _scale = 1f;
     private TrackRoute? _route;
     private Vector2 _carPoint;
@@ -3381,7 +3443,19 @@ public sealed partial class TrackMinimap : Control
         float rangeZ = MathF.Max(1f, maxZ - minZ);
         _scale = MathF.Min(_mapRect.Size.X / rangeX, _mapRect.Size.Y / rangeZ) * 0.94f;
 
-        int stride = Math.Max(1, route.Samples.Length / 190);
+        _kowloon = null;
+        const string chart = HongKongCircuit.Root + "routes/kowloon.png";
+        if (route.Def.Id == "hongkong" && RuntimeAssets.Exists(chart))
+        {
+            using var image = new Image();
+            if (image.LoadPngFromBuffer(RuntimeAssets.GetBytes(chart)) == Error.Ok)
+            {
+                image.GenerateMipmaps();
+                _kowloon = ImageTexture.CreateFromImage(image);
+                _mapRect = new Rect2(12, 38, Size.X - 24, Size.Y - 75);
+            }
+        }
+        int stride = Math.Max(1, route.Samples.Length / (_kowloon == null ? 190 : 500));
         var pts = new List<Vector2>();
         for (int i = 0; i < route.Samples.Length; i += stride) pts.Add(MapWorld(route.Samples[i].Pos));
         if (route.Closed && pts.Count > 0) pts.Add(pts[0]);
@@ -3430,6 +3504,8 @@ public sealed partial class TrackMinimap : Control
 
     private Vector2 MapWorld(Vector3 p)
     {
+        if (_kowloon != null)
+            return _mapRect.Position + (new Vector2(p.X, p.Z) - KowloonWorld.Position) / KowloonWorld.Size * _mapRect.Size;
         return new Vector2(
             _mapRect.Position.X + _mapRect.Size.X * 0.5f + (p.X - _centerX) * _scale,
             _mapRect.Position.Y + _mapRect.Size.Y * 0.5f + (p.Z - _centerZ) * _scale);
@@ -3472,6 +3548,11 @@ public sealed partial class TrackMinimap : Control
             DrawLine(new Vector2(_mapRect.Position.X + 4f, gy), new Vector2(_mapRect.End.X - 4f, gy), grid, 1f);
         }
 
+        if (_kowloon != null)
+        {
+            DrawTextureRectRegion(_kowloon, _mapRect, KowloonPixels, new Color(.88f,.93f,.96f,.89f));
+            DrawCircle(new Vector2(Size.X - 26, 58), 13, new Color("#112536"));
+        }
         // 指北针。
         float nx = Size.X - 26f, ny = 58f;
         DrawLine(new Vector2(nx, ny + 10f), new Vector2(nx, ny - 7f), new Color(0.85f, 0.93f, 1f, 0.55f), 1.3f, true);
@@ -3482,7 +3563,7 @@ public sealed partial class TrackMinimap : Control
         {
             DrawPolyline(_routePts, new Color(0f, 0f, 0f, 0.48f), 8f, true);
             DrawPolyline(_routePts, new Color(0.055f, 0.09f, 0.15f, 0.98f), 5.2f, true);
-            DrawPolyline(_routePts, new Color(0.62f, 0.78f, 0.96f, 0.58f), 2.1f, true);
+            DrawPolyline(_routePts, _kowloon != null ? new Color("#ff6025") : new Color(0.62f, 0.78f, 0.96f, 0.58f), _kowloon != null ? 3f : 2.1f, true);
         }
 
         foreach (MapGate gate in _gates)

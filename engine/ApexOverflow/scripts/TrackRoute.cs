@@ -229,6 +229,7 @@ public sealed class TrackRoute
 
     private float ElevationAt(float t, float s)
     {
+        if (Def.Id == "hongkong") return HongKongCircuit.DeckHeight(s);
         if (Def.Layout == "workshop")
             return WorkshopRoute.ElevationAt(Def.Seed, Def.ElevationAmp, t, Def.Theme);
         if (_keyT.Length > 0)

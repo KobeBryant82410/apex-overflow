@@ -75,11 +75,15 @@ public sealed partial class TrackInspectionTour : Node3D
             var hongKong = GetParent().GetNodeOrNull<HongKongScenery>("HongKongOpen3Dhk");
 
             int count = Route.Samples.Length;
+            var stations=new List<float>();
+            foreach(var value in OS.GetEnvironment("APEX_TRACK_TOUR_STATIONS").Split(','))
+                if(float.TryParse(value,System.Globalization.CultureInfo.InvariantCulture,out float m) && float.IsFinite(m))stations.Add(m);
+            if(stations.Count>0)_steps=stations.Count;
             int total = _steps * _modes.Length;
             int shot = 0;
             for (int i = 0; i < _steps; i++)
             {
-                float s = Route.WrapS(Route.Length * (i + 0.5f) / _steps);
+                float s = Route.WrapS(stations.Count>0?stations[i]:Route.Length * (i + 0.5f) / _steps);
                 RouteSample p = SampleAt(s, count);
                 foreach (string mode in _modes)
                 {

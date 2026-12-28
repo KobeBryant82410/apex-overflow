@@ -9,13 +9,13 @@ if not exist "%GODOT_MONO%" (
     echo Set GODOT_MONO to the path of Godot 4.8 .NET.
     goto fail
 )
-for %%A in (routes/tsim-sha-tsui.path workshop/district.bin) do if not exist "%GAME%\assets\models\hongkong\%%A" (
+for %%A in (routes/victoria-harbour.path routes/kowloon.bin routes/frontage.csv routes/pavement.bin workshop/district.bin) do if not exist "%GAME%\assets\models\hongkong\%%A" (
     echo Hong Kong preview data missing: %%A
     goto fail
 )
 if not exist "%CD%\logs" mkdir "%CD%\logs"
 set "APEX_PROFILE_PATH=%CD%\logs\hk-preview.cfg"
-echo Hong Kong - Tsim Sha Tsui 3.72 km
+echo Hong Kong - Victoria Harbour 10.00 km
 dotnet build "%GAME%\ApexOverflowNative.csproj" --no-restore -v:q || goto fail
 "%GODOT_MONO%" --path "%GAME%" --log-file "%CD%\logs\hk-preview.log" --maximized -- --track=hongkong --screen=race --quality=showcase %*
 if errorlevel 1 goto fail

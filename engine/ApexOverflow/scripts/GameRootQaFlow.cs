@@ -107,11 +107,17 @@ public sealed partial class GameRoot
 
         await QaPressKey(Key.Key1);
         await QaWaitFrames(2);
+        QaCheck(_modePicker!.ChoosingWorld,"world-split");
+        _modePicker.Activate(0);
+        await QaWaitFrames(2);
         QaCheck(!ModesVisible && _lobbyUi.Visible && _worldStrip.IsVisibleInTree() && !_classicStrip.Visible
             && _selectedTrack.Id == "geneva" && _worldWeather.All(button => button.IsVisibleInTree()), "world-geneva-weather");
         QaCapture("modes-world");
         await QaPressKey(Key.Right);
+        QaCheck(_selectedTrack.Id=="geneva","world-keyboard-locked");
+        OpenDestinations();
         TrackDef nextWorld = GameData.Tracks.Skip(ClassicCount + 1).FirstOrDefault() ?? GameData.Track("geneva");
+        _modePicker.Activate(nextWorld.Id=="geneva"?0:1);
         QaCheck(_selectedTrack == nextWorld, "world-city-cycle", _selectedTrack.Id);
         await QaPressKey(Key.Key6);
         QaCheck(_selectedTrack == nextWorld, "world-stays-out-of-classic");
@@ -902,7 +908,7 @@ public sealed partial class GameRoot
         QaCheck(recAfter != null && recAfter.CompletedRuns == 1 && recAfter.BestTimeSeconds > 1f && recAfter.VehicleId == "apex-gt",
             "record-first-finish", recAfter == null ? "null" : $"runs={recAfter.CompletedRuns} best={recAfter.BestTimeSeconds:0.0}s vehicle={recAfter.VehicleId}");
         float bestTime = recAfter?.BestTimeSeconds ?? 0f;
-        QaCheck(_resultsBody.Text.Contains(PlayerProfile.FormatTime(bestTime)), "results-shows-best-time", PlayerProfile.FormatTime(bestTime));
+        QaCheck(_finishRecord.Text.Contains(PlayerProfile.FormatTime(bestTime)), "results-shows-best-time", PlayerProfile.FormatTime(bestTime));
         await QaWaitFrames(5);
         QaCapture("08-results");
         QaCheckConfigRecord(racedRecordKey, 1, bestTime, 0.60f);

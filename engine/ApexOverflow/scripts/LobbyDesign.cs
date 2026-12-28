@@ -322,7 +322,7 @@ void fragment() {
         _worldCity.Pressed += () =>
         {
             if (_selectedTrack.Id == "workshop") RerollWorkshopInLobby();
-            else CycleWorld(1);
+            else OpenDestinations();
         };
         _worldStrip.AddChild(_worldCity);
         _worldHint = LobbyText(_worldStrip, "", new(24, 118), new(350, 26), LobbyFonts.CjkMedium, 14, LobbyPalette.Muted);
@@ -360,8 +360,9 @@ void fragment() {
         _worldCity.Disabled = !workshop && !canCycle;
         _worldCity.MouseDefaultCursorShape = _worldCity.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
         _worldHint.Text = workshop ? $"本次路线    {_selectedTrack.LengthText}    ·    种子 {_selectedTrack.Seed % 100000:0000}"
-            : !_selectedTrack.Available ? "日内瓦 ⇄ 香港（待接入）    ·    A / D 切换"
-            : canCycle ? "日内瓦 ⇄ 香港    ·    A / D 或点击切换" : "普兰帕莱广场出发    ·    瑞士";
+            : !_selectedTrack.Available ? "地图数据未安装"
+            : canCycle ? "点击城市重新选择目的地" : "普兰帕莱广场出发    ·    瑞士";
+        if (_selectedTrack.Id=="hongkong") _worldHint.Text=(_harbourNight?"夜晚":"日间")+"  ·  点击城市更换目的地或时段";
         _worldCredit.Text = harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
             : "© OpenStreetMap contributors · SITG · © swisstopo";
         _worldCredit.TooltipText = harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
