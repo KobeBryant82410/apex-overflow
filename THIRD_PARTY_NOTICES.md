@@ -490,10 +490,10 @@ CC0 does not require attribution; authors and source URLs are documented in
 - `857147` — jtvdb, “Ferrari_motor_idle”
 - `536281` — eklensounds, “Rally Bohemia V2 / Opel Ascona passby”
 
-The legacy generator `engine/tools/legacy/render_engine_audio_bank.cjs` and
-the superseded Python generator reference
-`rawcommit-dev/engine-sound-synth` (MIT); it is not used to build the shipped
-banks. All runtime resampling, load blending and event mixing code in
+The shipped banks are built by `engine/tools/rebuild_engine_banks.py`. The
+superseded first-generation generator referenced `rawcommit-dev/engine-sound-synth`
+(MIT), is not used to build the shipped banks, and its obsolete scripts have been
+removed from the working tree. All runtime resampling, load blending and event mixing code in
 `engine/scripts/GameAudio.cs` and `engine/scripts/EngineSampleBank.cs` is original to this
 project.
 

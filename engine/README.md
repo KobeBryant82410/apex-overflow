@@ -11,7 +11,7 @@ HORIZONS 的 Windows 原生桌面实现。场景、车辆、天气、音频、�
 | `project.godot` / `export_presets.cfg` | Godot 工程与 Windows Desktop 导出配置（相对输出 `../release/godot/Horizons.exe`） |
 | `scripts/` | C# 核心：`GameRoot*`、`GameData`、路线与地图、物理、天气、音频、AI、联机、存档、QA |
 | `scenes/` | `Main.tscn`、`CityVisionPreview.tscn` |
-| `tools/` | `rebuild_engine_banks.py`、`audio-sources/` 与历史引擎侧素材 |
+| `tools/` | `rebuild_engine_banks.py`（当前引擎声重建）与 `audio-sources/` 原始采样输入 |
 | `assets/` | **仅构建时暂存**：从 `../release/godot/assets/` 镜像而来，Git 忽略，不长期保存 |
 
 唯一运行时资源库是仓库根目录的 `release/godot/assets/`（约 2.85 GiB）。引擎目录只跟踪源码、场景、配置和工具，不跟踪大体积二进制资源。资源解析由 `scripts/RuntimeAssets.cs` 负责：优先读取可执行文件同级的外部 `assets/`，不存在时再回退到 PCK 内嵌资源；glTF/GLB 使用 `GltfDocument` 在运行期解析并缓存模板。

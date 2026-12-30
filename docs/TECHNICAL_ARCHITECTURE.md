@@ -20,7 +20,7 @@
 | 路径 | 职责 | 是否进入 Git |
 | --- | --- | --- |
 | `engine/` | Godot 工程根：`project.godot`、`scripts/`、`scenes/`、`tools/`、C# 工程文件 | 是 |
-| `tools/` | 开发脚本仓库：`01_delivery/`、`02_maps/`、`03_materials/`、`04_shared/`、`99_legacy/` | 是 |
+| `tools/` | 开发脚本仓库：`01_delivery/`、`02_maps/`、`03_materials/`、`04_shared/` | 是 |
 | `art_sources/` | 离线美术源文件：Blender 材质库、烘焙输入、预览与台账 | 是 |
 | `docs/` | 当前技术架构、文档索引；`THIRD_PARTY_NOTICES.md` 等根目录说明与之一同纳入交付 | 是 |
 | `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 2.85 GiB、1,763 个文件 | 否 |

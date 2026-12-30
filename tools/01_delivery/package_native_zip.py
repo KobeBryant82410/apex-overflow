@@ -81,7 +81,6 @@ REQUIRED = {
     "engine/scripts/KowloonMesh.cs",
     "tools/02_maps/switzerland/build_geneva_routes.py",
     "tools/02_maps/hongkong/workshop/build_hongkong_workshop.py",
-    "tools/99_legacy/build_hongkong_sprint.py",
     "tools/02_maps/hongkong/workshop/hongkong_district.py",
     "tools/02_maps/hongkong/workshop/build_kowloon_mesh.py",
     "tools/02_maps/hongkong/workshop/build_kowloon_frontage.py",

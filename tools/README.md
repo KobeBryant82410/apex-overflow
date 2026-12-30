@@ -1,6 +1,6 @@
 # HORIZONS 工具与数据生成索引
 
-`tools/` 不是游戏运行所需目录，而是开发与重建脚本仓库。目录按编号分门别类：
+`tools/` 不是游戏运行所需目录，而是开发与重建脚本仓库。目录按编号分门别类，只保留当前仍在使用、可复现现行资源版本的脚本：
 
 | 目录 | 作用 | 日常是否需要 |
 | --- | --- | --- |
@@ -9,7 +9,6 @@
 | `02_maps/switzerland/` | 日内瓦与苏黎世城市数据、路网、草地、屋顶和水面的生成 | 重建瑞士地图时需要 |
 | `03_materials/` | 外墙 PBR 材质离线烘焙（瑞士程序化、香港扫描外墙） | 重做材质时才需要 |
 | `04_shared/` | 跨地图共用的几何处理 | 重建岩石资源时需要 |
-| `99_legacy/` | 已停用的早期香港短路线脚本，仅保留作历史参考 | 不需要 |
 
 `logs/` 是可丢弃的本地工作区：原始下载缓存、烘焙中间结果和探针输出都放那里，不进入 Git，也不在交付包内；删除后需要时由脚本重建。`engine/` 保持纯代码目录，只有运行生成器或从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`；生成结果最终必须同步回唯一运行时资源库 `release/godot/assets/`。
 
@@ -97,7 +96,6 @@ python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-wi
 | `exterior_wall/build_exterior_wall_materials.py` | 用 Blender 程序化生成瑞士 8 套 PBR 材质（albedo/normal/ORM）到 `engine/assets/materials/exterior_wall/`，之后同步到 `release/godot/assets/materials/exterior_wall/`；按需生成预览图 |
 | `hongkong_facades/bake_hongkong_facades.py` | 从香港扫描外墙照片裁切并烘焙 9 套、27 张 1024 贴图到 `art_sources/hongkong_facades/`；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/` |
 
-## 04_shared 与 99_legacy
+## 04_shared
 
 - `04_shared/solidify_rocks.py`：将 Poly Haven 开放摄影测量岩石壳体封口为可封闭渲染的高模岩石 GLTF。
-- `99_legacy/build_hongkong_harbour.py`、`build_hongkong_sprint.py`：早期短环线/短尖沙咀路线脚本，不再对应当前 19.72 km 主赛道。
