@@ -170,6 +170,7 @@ python tools/01_delivery/package_native_zip.py
 
 - 导出后需确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 已更新，且 `assets/` 已完整镜像；否则 4K 天空、城市高模与音频会缺失。
 - `tools/01_delivery/package_native_zip.py` 写入临时 ZIP64 文件，校验所有条目及 CRC 后替换 `release/Horizons-v1.0-win64.zip`。执行 `python tools/01_delivery/package_native_zip.py --check-only` 可预检文件清单。复核压缩包时运行 `python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip`。
+- `tools/01_delivery/package_source_lite.py` 生成根目录 `Horizons-source-lite.zip` 轻量源码归档：包含源码、工具、文档、离线美术源和 `release/godot/assets/` 资源，不包含可执行文件、`.git`、缓存、`logs/` 与 `.tools/`；用于迁移或从源码重建，不是可直接运行的完整 Windows 包。
 - 修改扫描树、中景或远景参数后直接重新构建导出，运行期会即时生成几何 LOD，无需额外烘焙步骤。完整目录边界、赛道数据、CLI 探针与已知限制见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/README.md](engine/README.md)。
 
 ## 本地自检

@@ -17,6 +17,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `package_native_zip.py` | 收集根目录说明、`engine/` 源码/配置、`tools/`、`docs/` 与 `release/godot/`，生成或校验 `release/Horizons-v1.0-win64.zip` |
+| `package_source_lite.py` | 生成或校验轻量源码归档 `Horizons-source-lite.zip`：包含源码、工具、文档、离线美术源与 `release/godot/assets/` 运行时资源，不含可执行文件、`.git`、缓存、`logs/` 与 `.tools/` |
 | `create_desktop_shortcut.ps1` | 根据项目当前位置创建桌面/Games 快捷方式；由根目录 `创建桌面快捷方式.bat` 调用 |
 
 ```powershell
@@ -28,6 +29,11 @@ python tools/01_delivery/package_native_zip.py
 
 # 校验已有压缩包
 python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
+
+# 轻量源码归档：仅检查清单 / 生成 / 校验
+python tools/01_delivery/package_source_lite.py --check-only
+python tools/01_delivery/package_source_lite.py
+python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zip
 ```
 
 ## 02_maps/hongkong：香港地图

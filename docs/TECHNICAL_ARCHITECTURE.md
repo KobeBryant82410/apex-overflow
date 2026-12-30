@@ -26,7 +26,7 @@
 | `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 2.85 GiB、1,763 个文件 | 否 |
 | `logs/` | 本机临时工作区（原始数据缓存、烘焙中间结果、探针输出），当前已删除，运行相关脚本时会自动重建 | 否 |
 | `.tools/` | 本机 Blender/bpy 等便携构建环境，隐藏目录 | 否 |
-| `Horizons-source-lite.zip` | 根目录遗留的本地轻量源码归档 | 否 |
+| `Horizons-source-lite.zip` | 根目录轻量源码归档：源码、工具、文档、美术源与 `release/godot/assets/` 资源；不含可执行文件、缓存、`logs/`、`.tools/` | 否 |
 
 `.gitignore` 排除了 `release/`、`engine/assets/`、`logs/`、`.tools/`、构建缓存与临时文件。不要在引擎目录保留一份长期资产副本：只有从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`，导出和生成完成后把结果同步回 `release/godot/assets/`。
 
@@ -151,6 +151,8 @@ Set-Location $Repo
 
 `tools/01_delivery/package_native_zip.py` 收集根目录入口文件、引擎源码/配置、分类后的工具脚本、文档和 `release/godot/`，输出 `release/Horizons-v1.0-win64.zip`（ZIP64，逐项校验 CRC），并排除 `.import`、`.lnk`、旧香港图幅、树 LOD 烘焙目录、纸片替身和临时文件。
 
+`tools/01_delivery/package_source_lite.py` 生成面向迁移与源码重建的轻量归档 `Horizons-source-lite.zip`：包含 `engine/`、`tools/`、`docs/`、`art_sources/`、`release/godot/assets/`、根目录说明与入口脚本；不包含 `Horizons.exe`、`Horizons.pck`、运行时 DLL、`.git`、`.godot`、`bin/`、`obj/`、`logs/`、`.tools/` 或 `engine/assets/` 暂存副本。归档写入临时文件，逐项核对清单与 CRC 后再原子替换正式文件。
+
 ```powershell
 # 只检查导出与资源清单，不写压缩包
 python tools/01_delivery/package_native_zip.py --check-only
@@ -160,6 +162,11 @@ python tools/01_delivery/package_native_zip.py
 
 # 校验已有压缩包
 python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
+
+# 轻量源码归档：仅检查清单 / 生成 / 校验
+python tools/01_delivery/package_source_lite.py --check-only
+python tools/01_delivery/package_source_lite.py
+python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zip
 ```
 
 如果只需要本机运行，直接双击 `启动游戏.bat` 即可，无需重新打包。
