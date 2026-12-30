@@ -18,19 +18,19 @@ git pull --ff-only origin main
 本机原工作目录已经配置好远端，不需要再克隆：
 
 ```powershell
-cd "D:\APEX OVERFLOW 轻量版"
+cd "D:\Horizons"
 git status
 git pull --ff-only origin main
 ```
 
 ### 大文件不在 Git 里
 
-`engine/ApexOverflow/assets/`、`release/`、`.godot/` 和本机缓存被 `.gitignore` 排除，这是有意设计：
+`engine/ApexOverflow/assets/`、`release/`、`.godot/`、`logs/`、`.tools/` 和根目录压缩包被 `.gitignore` 排除，这是有意设计：
 
-- Git 共享源码、配置、工具和文档，适合文本差异与代码评审。
-- 约 1.1 GB 的原始 `assets/` 不进入 Git；共同开发者需要把本机现成资产或发行包中的 `assets/` 放到 `engine/ApexOverflow/assets/`，才能从源码重新导出。
+- Git 共享引擎源码、配置、工具、文档与 `art_sources/` 中的离线资源源文件，适合文本差异与代码评审。
+- 约 2.85 GB 的运行时资源库只保存在本地 `release/godot/assets/`，不进入 Git；共同开发者需要从发行包恢复该目录，并在从源码重新导出前临时复制到 `engine/ApexOverflow/assets/`。
 - `release/` 是可再生成的本地发行产物，不提交；不要用 `git add -f` 强行加入资产、exe、pck、存档或日志。
-- 若以后需要版本化大型二进制资产，应单独评估 Git LFS 或制品仓库，不要把 1 GB 文件直接塞进普通 Git 历史。
+- 若以后需要版本化大型二进制资产，应单独评估 Git LFS、GitHub Release 或制品仓库，不要把 GB 级文件直接塞进普通 Git 历史。
 
 ## 每天开始前
 

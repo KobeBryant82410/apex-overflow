@@ -93,13 +93,13 @@ public static class PlayerProfile
         AiCompanionCount = Mathf.Clamp(ReadInt(cfg, SettingsSection, "ai_companion_count", 1), 0, AiSlotCount);
         for (int slot = 0; slot < AiSlotCount; slot++)
             AiSlots[slot] = (ReadString(cfg, SettingsSection, $"ai_slot_{slot}_vehicle", ""),
-                ReadString(cfg, SettingsSection, $"ai_slot_{slot}_strategy", ""));
+                ApexOverflowNative.AiStrategies.NormalizeSaved(ReadString(cfg, SettingsSection, $"ai_slot_{slot}_strategy", "")));
         AiStrategies.Clear();
         foreach (string key in cfg.GetSectionKeys(SettingsSection))
         {
             if (!key.StartsWith("ai_strategy_", StringComparison.OrdinalIgnoreCase)) continue;
             string vehicleId = key["ai_strategy_".Length..];
-            string strategy = ReadString(cfg, SettingsSection, key, "").Trim();
+            string strategy = ApexOverflowNative.AiStrategies.NormalizeSaved(ReadString(cfg, SettingsSection, key, "").Trim());
             if (vehicleId.Length > 0 && strategy.Length > 0)
                 AiStrategies[vehicleId] = strategy;
         }
@@ -242,7 +242,7 @@ public static class PlayerProfile
         var choice = AiSlots[slot];
         string vehicle = GameData.AllVehicles.FirstOrDefault(def => def.Id == choice.Vehicle &&
             (HiddenVehicleUnlocked || !GameData.IsHiddenVehicle(def.Id)))?.Id ?? "";
-        return (vehicle, choice.Strategy ?? "");
+        return (vehicle, ApexOverflowNative.AiStrategies.NormalizeSaved(choice.Strategy));
     }
 
     public static void SetAiSlot(int slot, string? vehicle = null, string? strategy = null)
@@ -256,7 +256,9 @@ public static class PlayerProfile
     public static string AiStrategyFor(string vehicleId)
     {
         EnsureLoaded();
-        return vehicleId != null && AiStrategies.TryGetValue(vehicleId, out string? strategy) ? strategy : "";
+        return vehicleId != null && AiStrategies.TryGetValue(vehicleId, out string? strategy)
+            ? ApexOverflowNative.AiStrategies.NormalizeSaved(strategy)
+            : "";
     }
 
     public static void SetAiStrategy(string vehicleId, string strategy)

@@ -576,26 +576,36 @@ void fragment() {
 	// asphalt, while broad sheets collect in the wheel ruts and low spots. The
 	// two layers have deliberately different roughness so SSR stays coherent
 	// instead of breaking into glitter under the fine aggregate.
-	float puddle_n = fbm3(vec2(lateral * 3.8, along * 0.16) + vec2(21.0, 6.0));
-	float puddle_n2 = fbm3(p * 0.044 + vec2(8.2, 13.1));
-	float puddle_signal = puddle_n * 0.58 + puddle_n2 * 0.19 + wear * 0.15
-		+ (streaks - 0.5) * 0.10 + 0.085;
-	float puddle = smoothstep(0.385, 0.545, puddle_signal) * wet_amount;
 	float wetness = clamp(wet_amount, 0.0, 1.0);
-	float film = wetness * (0.62 + 0.30 * smoothstep(0.32, 0.68, puddle_n2 * 0.5 + puddle_n * 0.5));
-	albedo *= mix(1.0, 0.90, wetness * 0.72);
-	albedo *= mix(1.0, 0.82, puddle * 0.90);
-	albedo += (accent_a * 0.0025 + accent_b * 0.0015) * puddle * night_amount * (0.40 + 0.60 * meso);
+	float puddle = 0.0;
+	float film = 0.0;
+	if (wet_amount > 0.0) {
+		float puddle_n = fbm3(vec2(lateral * 3.8, along * 0.16) + vec2(21.0, 6.0));
+		float puddle_n2 = fbm3(p * 0.044 + vec2(8.2, 13.1));
+		float puddle_signal = puddle_n * 0.58 + puddle_n2 * 0.19 + wear * 0.15
+			+ (streaks - 0.5) * 0.10 + 0.085;
+		puddle = smoothstep(0.385, 0.545, puddle_signal) * wet_amount;
+		film = wetness * (0.62 + 0.30 * smoothstep(0.32, 0.68, puddle_n2 * 0.5 + puddle_n * 0.5));
+		albedo *= mix(1.0, 0.90, wetness * 0.72);
+		albedo *= mix(1.0, 0.82, puddle * 0.90);
+		albedo += (accent_a * 0.0025 + accent_b * 0.0015) * puddle * night_amount * (0.40 + 0.60 * meso);
+	}
 
-	float frost = smoothstep(0.59, 0.86, fbm3(p * 0.155 + vec2(4.0, 15.0))) * snow_amount;
-	frost *= mix(0.28, 1.0, edge_f) * mix(1.0, 0.42, wear);
-	vec3 frost_col = vec3(0.47, 0.53, 0.60) * (0.72 + 0.30 * clamp(tx.g, 0.4, 1.8));
-	albedo = mix(albedo, frost_col, frost * 0.64);
+	float frost = 0.0;
+	if (snow_amount > 0.0) {
+		frost = smoothstep(0.59, 0.86, fbm3(p * 0.155 + vec2(4.0, 15.0))) * snow_amount;
+		frost *= mix(0.28, 1.0, edge_f) * mix(1.0, 0.42, wear);
+		vec3 frost_col = vec3(0.47, 0.53, 0.60) * (0.72 + 0.30 * clamp(tx.g, 0.4, 1.8));
+		albedo = mix(albedo, frost_col, frost * 0.64);
+	}
 
-	float dust = smoothstep(0.54, 0.82, fbm3(p * 0.135 + vec2(15.0, 2.0))) * dust_amount;
-	dust *= mix(0.18, 1.0, edge_f) * mix(1.0, 0.48, wear);
-	vec3 dust_albedo = dust_color * (0.32 + 0.25 * clamp(tx.r, 0.4, 1.8));
-	albedo = mix(albedo, dust_albedo, dust * 0.58);
+	float dust = 0.0;
+	if (dust_amount > 0.0) {
+		dust = smoothstep(0.54, 0.82, fbm3(p * 0.135 + vec2(15.0, 2.0))) * dust_amount;
+		dust *= mix(0.18, 1.0, edge_f) * mix(1.0, 0.48, wear);
+		vec3 dust_albedo = dust_color * (0.32 + 0.25 * clamp(tx.r, 0.4, 1.8));
+		albedo = mix(albedo, dust_albedo, dust * 0.58);
+	}
 
 	vec3 nm0 = texture(normal_tex, uv0).xyz * 2.0 - 1.0;
 	vec3 nm1 = texture(normal_tex, uv1).xyz * 2.0 - 1.0;
@@ -609,9 +619,11 @@ void fragment() {
 		vnoise(vec2(lateral * 10.0 + along * 0.11, along * 0.21) + vec2(3.0, 8.0)),
 		vnoise(vec2(lateral * 9.0 - along * 0.08, along * 0.18) + vec2(13.0, 2.0))
 	) - 0.5;
-	vec2 ripples = rain_ripple_layer(p, 1.75, 2.0) + rain_ripple_layer(p + vec2(3.7, 1.9), 2.65, 7.0) * 0.72;
 	nxy += water_wave * mix(0.006, 0.026, puddle);
-	nxy += ripples * puddle * rain_activity * 0.100;
+	if (rain_activity > 0.0 && wet_amount > 0.0) {
+		vec2 ripples = rain_ripple_layer(p, 1.75, 2.0) + rain_ripple_layer(p + vec2(3.7, 1.9), 2.65, 7.0) * 0.72;
+		nxy += ripples * puddle * rain_activity * 0.100;
+	}
 	vec3 tangent = normalize(vec3(1.0, 0.0, 0.0) - wn * wn.x + vec3(0.0001, 0.0, 0.0));
 	vec3 bitangent = normalize(cross(tangent, wn));
 	vec3 aggregate = vec3(speck * 0.15, 0.0, speck2 * 0.13) * mix(0.035, 1.0, 1.0 - smooth_water) * mix(1.0, 0.18, puddle);

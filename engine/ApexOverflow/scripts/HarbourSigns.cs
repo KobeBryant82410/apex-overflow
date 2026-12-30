@@ -6,14 +6,14 @@ internal static class HarbourSigns
 {
     private static readonly (string English,string Chinese,string Other,string Second)[] Places =
     [
-        ("Kowloon","九 龍","Tsim Sha Tsui","尖 沙 咀"),
-        ("Queen’s Road East","皇 后 大 道 東","Hong Kong Island","香 港 島"),
-        ("Canton Road","廣 東 道","Star Ferry","天 星 碼 頭"),
-        ("West Kowloon","西 九 龍","Cultural District","文 化 區"),
-        ("Kowloon Station","九 龍 站","All other destinations","其 他 目 的 地"),
-        ("Austin Road","柯 士 甸 道","Jordan","佐 敦"),
-        ("Tsim Sha Tsui East","尖 沙 咀 東","Hung Hom","紅 磡"),
-        ("Victoria Harbour","維 多 利 亞 港","Kowloon","九 龍")
+        ("Wan Chai","灣 仔","Hung Hom","紅 磡"),
+        ("Wan Chai","灣 仔","Cross Harbour Tunnel","海 底 隧 道"),
+        ("Salisbury Road","梳 士 巴 利 道","Tsim Sha Tsui","尖 沙 咀"),
+        ("Canton Road","廣 東 道","Austin Road","柯 士 甸 道"),
+        ("Wylie Road","衛 理 道","Mong Kok","旺 角"),
+        ("Argyle Street","亞 皆 老 街","Tai Kok Tsui","大 角 咀"),
+        ("West Kowloon","西 九 龍","Western Crossing","西 區 海 底 隧 道"),
+        ("Central Piers","中 環 碼 頭","Lung Wo Road","龍 和 道")
     ];
     internal static CheckpointGate Build(CheckpointGate gate)
     {

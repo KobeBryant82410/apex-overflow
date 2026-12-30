@@ -42,6 +42,12 @@ public static class NativeSelfTest
             if (!trafficOk) failures++;
             GD.Print($"[ApexSelfTest] {trafficProbe}");
         }
+        GD.Print("[ApexSelfTest] ===== RL overtake policy =====");
+        {
+            string rlProbe = AiOvertakeTrainer.RunPolicyAudit();
+            if (!rlProbe.Contains("PASS", StringComparison.Ordinal)) failures++;
+            GD.Print($"[ApexSelfTest] {rlProbe}");
+        }
         GD.Print("[ApexSelfTest] ===== endless double fuel =====");
         {
             TrackDef endless = GameData.Track("endless-horizon");

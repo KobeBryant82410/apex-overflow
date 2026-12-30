@@ -10,12 +10,12 @@ internal static class GenevaGrass
     private const string Path = "res://assets/models/geneva/grass.bin";
     private const int CoverageSize = 4096;
 
-    public static ShaderMaterial? Build(RaceWorld world, out ImageTexture? coverage, out Vector4 coverageBounds)
+    public static ShaderMaterial? Build(RaceWorld world, out ImageTexture? coverage, out Vector4 coverageBounds, string path = Path)
     {
         coverage = null;
         coverageBounds = new Vector4(0f, 0f, 1f, 1f);
-        if (!RuntimeAssets.Exists(Path)) return null;
-        using var input = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(Path)));
+        if (!RuntimeAssets.Exists(path)) return null;
+        using var input = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
         if (input.ReadUInt32() != 0x31475647) throw new InvalidDataException("Expected GVG1 grass roots");
         int tiles = input.ReadInt32();
         var material = new ShaderMaterial { Shader = new Shader { Code = GrassShader } };
@@ -24,7 +24,7 @@ internal static class GenevaGrass
             : RenderQuality.IsMultiplayerLite ? (24f, 44f, 64f) : (30f, 58f, 78f);
         material.SetShaderParameter("fade_start", fadeStart);
         material.SetShaderParameter("fade_end", fadeEnd);
-        var mesh = CreateTuft();
+        var mesh = CreateTuft(world.Def.Id == "zurich");
         var random = new Random(1201);
         // The regular course's verges are already cut out in build_geneva_grass.py.
         var clearance = world.Def.CityRouteNumber > 0 ? new RoutePolylineClearance(world.Route) : null;
@@ -136,7 +136,7 @@ internal static class GenevaGrass
             });
             total += kept;
         }
-        GD.Print($"[GenevaGrass] tiles={tiles} clumps={total} trianglesPerClump={mesh.SurfaceGetArrayIndexLen(0) / 3}");
+        GD.Print($"[{world.Def.Layout}Grass] tiles={tiles} clumps={total} trianglesPerClump={mesh.SurfaceGetArrayIndexLen(0) / 3}");
         return material;
     }
 
@@ -146,14 +146,14 @@ internal static class GenevaGrass
         if (pixels[index] < value) pixels[index] = value;
     }
 
-    private static ArrayMesh CreateTuft()
+    private static ArrayMesh CreateTuft(bool zurich)
     {
         var random = new Random(1216);
         var surface = new SurfaceTool();
         surface.Begin(Mesh.PrimitiveType.Triangles);
         // Tapered, curved ribbons. Rotate the clump per instance to break up repeating silhouettes.
         int[] indices = [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5];
-        int blades = RenderQuality.IsShowcase ? 44 : RenderQuality.IsMultiplayerLite ? 28 : 36;
+        int blades = zurich ? 56 : RenderQuality.IsShowcase ? 44 : RenderQuality.IsMultiplayerLite ? 28 : 36;
         for (int blade = 0; blade < blades; blade++)
         {
             float theta = blade * 2.399963f;

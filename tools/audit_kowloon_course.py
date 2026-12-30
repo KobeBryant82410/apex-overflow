@@ -21,11 +21,11 @@ for i in range(count):
 assert not f.read(1) and len(boxes)==total
 photos=(r/'harbour.csv').read_text().splitlines()
 for line in photos:
- id,dy=line.split(',');folder=root/'workshop'/id;d=json.loads((folder/(id+'.gltf')).read_bytes());buf=(folder/d['buffers'][0]['uri']).read_bytes();m=np.array(d['nodes'][0]['matrix']).reshape(4,4).T
+ id,dy,*shift=line.split(',');dx,dz=map(float,shift or (0,0));folder=root/'workshop'/id;d=json.loads((folder/(id+'.gltf')).read_bytes());buf=(folder/d['buffers'][0]['uri']).read_bytes();m=np.array(d['nodes'][0]['matrix']).reshape(4,4).T
  def data(i):
   a=d['accessors'][i];w=d['bufferViews'][a['bufferView']];return np.frombuffer(buf,dtype={5126:'<f4',5123:'<u2',5125:'<u4',5121:'u1'}[a['componentType']],offset=w.get('byteOffset',0)+a.get('byteOffset',0),count=a['count']*(3 if a['type']=='VEC3' else 1))
  for prim in d['meshes'][0]['primitives']:
-  v=data(prim['attributes']['POSITION']).reshape(-1,3)@m[:3,:3].T+m[:3,3];v[:,1]+=float(dy);check(v,data(prim['indices']).reshape(-1,3))
+  v=data(prim['attributes']['POSITION']).reshape(-1,3)@m[:3,:3].T+m[:3,3];v+=[dx,float(dy),dz];check(v,data(prim['indices']).reshape(-1,3))
 boxes=np.asarray(boxes);elevated=[]
 for i in np.where(boxes[:,1]>5.1)[0]:
  x,y,z,u,h,w=boxes[i];mask=(boxes[:,0]<u)&(boxes[:,3]>x)&(boxes[:,2]<w)&(boxes[:,5]>z)&(boxes[:,1]<y)&(boxes[:,4]>y-.8)

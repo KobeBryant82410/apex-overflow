@@ -3,9 +3,12 @@ namespace ApexOverflowNative;
 internal static class GenevaFacade
 {
     // UV counts horizontal 3.2 m bays and surveyed storeys. UV2 contains the wall extents.
-    public const string Code = """
+    // Shared PBR arrays sit after shader_type/render_mode and before the facade helpers.
+    public static readonly string Code = """
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+""" + ExteriorWallMaterial.ShaderLibrary + """
 
 varying vec3 plaster;
 varying vec3 opening;
@@ -14,6 +17,9 @@ varying float house;
 varying float window_share;
 varying float texture_strength;
 varying float retail;
+varying vec3 world_pos;
+varying vec3 world_normal;
+varying float wall_hint;
 
 float random_cell(vec2 p) {
     vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -31,6 +37,9 @@ void vertex() {
     // The source measures tonal variation on a wall, rather than BRDF roughness.
     texture_strength = smoothstep(0.06, 0.29, CUSTOM1.r);
     retail = CUSTOM1.g;
+    wall_hint = CUSTOM1.b;
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 
 float band(float d, float radius, float pixel) {
@@ -68,20 +77,28 @@ void fragment() {
     float pane_y = mix(bay.z - bay.y, band(p.y - 0.5 * (bay.y + top), (top - bay.y) * 0.5, span.y), resolved.y);
     float pane = pane_x * pane_y * complete;
 
-    // Alternating dressed limestone courses, darker at street level and below sills.
-    vec2 joint = UV * vec2(2.7, 6.0);
-    joint.x += 0.5 * mod(floor(joint.y), 2.0);
-    float stone = random_cell(floor(joint) + house);
-    vec2 seam = abs(fract(joint + 0.5) - 0.5) / vec2(2.7, 6.0);
-    float mortar = band(min(seam.x, seam.y), 0.003, px);
-    float masonry = (ground ? 1.0 : (historic ? 0.62 : 0.18)) * detail * (0.55 + texture_strength);
-    vec3 wall = plaster * (1.0 + masonry * ((stone - 0.5) * 0.20 - mortar * 0.31));
-    vec3 trim = mix(plaster, vec3(0.84, 0.78, 0.64), 0.36);
-    wall *= mix(0.64, 1.0, smoothstep(0.0, 0.33, UV.y));
+    // Material chosen on CPU from the Swiss neighbourhood/period; ground floors use
+    // heavier dressed stone where lime render or ashlar sits above the plinth.
+    int base_layer = wall_hint > 0.05 ? int(floor(wall_hint * 8.0 + 0.5)) - 1 : (office ? 5 : 0);
+    base_layer = clamp(base_layer, 0, 7);
+    int surface_layer = base_layer;
+    if (ground && base_layer != 4 && base_layer != 5 && base_layer != 6) {
+        surface_layer = house < 0.62 ? 3 : 2;
+    } else if (ground && base_layer == 4 && house < 0.22) {
+        surface_layer = 3;
+    }
+    vec2 wall_uv = eh_wall_planar_uv(world_pos, world_normal);
+    float tile_footprint = length(fwidth(wall_uv)) / eh_tile_size(surface_layer);
+    float normal_fade = 1.0 - smoothstep(0.06, 0.28, tile_footprint);
+    EhSurface ws = eh_sample_wall(surface_layer, wall_uv, plaster, house, normal_fade);
+    vec3 wall = ws.albedo;
+    vec3 trim = mix(vec3(0.56, 0.47, 0.33), wall * 1.28, 0.24);
     float lintel = band(recess - 0.017, 0.024, px) * complete;
     wall = mix(wall, trim, lintel * resolved.x * resolved.y);
-    wall *= 1.0 - 0.26 * detail * band(p.y - bay.y + 0.07, 0.022, px)
+    wall *= 1.0 - 0.18 * detail * band(p.y - bay.y + 0.07, 0.022, px)
         * (1.0 - smoothstep(0.01, 0.06, edge)) * complete;
+    // Subtle street-level rain/splash dirt on the real building base, not per storey.
+    wall *= ground ? 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.18, p.y)) : 1.0;
 
     // Painted wood banks flank the deep windows of the older apartment blocks.
     if (historic && !ground && house > 0.14 && complete > 0.5) {
@@ -117,7 +134,7 @@ void fragment() {
     glass *= 0.61 + 0.55 * variation;
     // At oblique and distant angles the pane average must stay luminous enough
     // to read as glazing instead of collapsing into a black window opening.
-    vec3 distant_glass = mix(vec3(0.16, 0.205, 0.245), vec3(0.49, 0.58, 0.67),
+    vec3 distant_glass = mix(vec3(0.11, 0.135, 0.155), vec3(0.31, 0.35, 0.39),
         0.34 + 0.38 * y + 0.10 * variation);
     glass = mix(glass, distant_glass, distance_mix * 0.48);
     if (ground) {
@@ -145,13 +162,17 @@ void fragment() {
     // Continuous slab edges remain visible at distances where the trim meshes are culled.
     float cornice = band(p.y - 0.93, office ? 0.034 : 0.018, span.y);
     float shadow = band(p.y - 0.88, 0.028, span.y);
-    vec3 ledge = office ? mix(plaster, metal_tint, 0.50) : trim;
+    vec3 ledge = office ? mix(wall, metal_tint, 0.45) : trim;
     surface = mix(surface, ledge, cornice * resolved.y);
-    surface *= 1.0 - shadow * 0.26 * resolved.y;
+    surface *= 1.0 - shadow * 0.22 * resolved.y;
+    float wall_area = 1.0 - smoothstep(0.05, 0.75, pane);
+    vec3 perturbed_world = eh_perturb_normal(world_normal, ws.normal_ts, 1.05 * wall_area);
     ALBEDO = surface;
-    ROUGHNESS = mix(0.66 + 0.27 * texture_strength, 0.13 + 0.08 * variation + 0.17 * (1.0 - detail), glazed);
-    METALLIC = 0.12 * glazed;
-    SPECULAR = mix(0.33, 0.68, glazed);
+    ROUGHNESS = mix(ws.roughness, 0.13 + 0.08 * variation + 0.17 * (1.0 - detail), glazed);
+    METALLIC = 0.08 * glazed;
+    SPECULAR = mix(0.32, 0.62, glazed);
+    AO = mix(ws.ao, 1.0, glazed);
+    NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed_world);
     EMISSION = vec3(0.18, 0.10, 0.035) * glazed * step(ground ? 0.58 : 0.94, variation) * resolved.x * resolved.y;
 }
 """;

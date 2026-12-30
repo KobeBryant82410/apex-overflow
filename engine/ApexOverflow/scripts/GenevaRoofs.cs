@@ -21,11 +21,11 @@ internal sealed class GenevaRoofs
     private int _remaining;
     private int _next = -1;
 
-    public GenevaRoofs(RaceWorld world)
+    public GenevaRoofs(RaceWorld world, string path = Asset)
     {
         _world = world;
-        if (!RuntimeAssets.Exists(Asset)) return;
-        byte[] bytes = RuntimeAssets.GetBytes(Asset);
+        if (!RuntimeAssets.Exists(path)) return;
+        byte[] bytes = RuntimeAssets.GetBytes(path);
         if (bytes.Length < 8 || !bytes.AsSpan(0, 4).SequenceEqual("GVR1"u8)) return;
         _reader = new BinaryReader(new MemoryStream(bytes));
         _reader.BaseStream.Position = 4;
@@ -62,7 +62,7 @@ internal sealed class GenevaRoofs
         if (!_batches.TryGetValue(cell, out var batch)) _batches[cell] = batch = new MeshBatch();
         float cap = height + 4.7f;
         Vector3 Point() => new(_reader.ReadSingle(), cap + _reader.ReadSingle(), _reader.ReadSingle());
-        Color tile = Palette[index % Palette.Length];
+        Color tile = _world.Def.Id == "zurich" ? ZurichCircuit.Tile(index) : Palette[index % Palette.Length];
         for (int i = 0; i < faces; i++) batch.Tri(Point(), Point(), Point(), tile, Vector3.Up);
         Color trim = tile.Darkened(0.18f);
         for (int i = 0; i < edges; i++)
@@ -78,6 +78,9 @@ internal sealed class GenevaRoofs
         _reader?.Dispose();
         var material = MeshBatch.VertexColorMaterial(0.81f, 0.06f);
         foreach (var batch in _batches.Values)
-            batch.Commit(_world, "GenevaSwissRoofs", material);
+        {
+            var roofs = batch.Commit(_world, _world.Def.Layout + "SwissRoofs", material);
+            if (_world.Def.Id == "zurich") roofs.VisibilityRangeEnd = 1050f;
+        }
     }
 }

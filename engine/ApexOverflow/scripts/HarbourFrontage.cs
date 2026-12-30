@@ -123,7 +123,7 @@ internal static class HarbourFrontage
         b.Commit(world,"HarbourWalks",stone,false);
     }
 
-    internal static void Build(RaceWorld world)
+    internal static void Build(RaceWorld world,List<(Vector3 Position,Vector3 Normal,float Station)> storefronts)
     {
         const string path=HongKongCircuit.Root+"routes/frontage.csv";
         if(!RuntimeAssets.Exists(path)) return;
@@ -131,12 +131,11 @@ internal static class HarbourFrontage
         for(int i=0;i<6;i++)
         {
             frames[i]=Window(i,false); detailed[i]=Window(i,true);
-            GD.Print($"[HKWindow] family={i} base={frames[i].SurfaceGetArrayLen(0)/3} close={detailed[i].SurfaceGetArrayLen(0)/3}");
+            GD.Print($"[HKWindow] family={i} base={RuntimeAssets.MeshTriangles(frames[i])} close={RuntimeAssets.MeshTriangles(detailed[i])}");
         }
-        var panes=world.HarbourGlass=new ShaderMaterial {Shader=new Shader {Code="""
+        var panes=new ShaderMaterial {Shader=new Shader {Code="""
             shader_type spatial;
             render_mode cull_disabled;
-            uniform float night=0.;
             varying flat float suite;
             varying float y;
             void vertex(){
@@ -149,29 +148,89 @@ internal static class HarbourFrontage
                 ROUGHNESS=glass?.18:.52;
                 METALLIC=glass?.07:.26;
                 vec3 lamp=mix(vec3(1.,.56,.25),vec3(.6,.86,1.),smoothstep(.79,.92,suite));
-                EMISSION=glass?lamp*night*(.033+.45*smoothstep(.29,.91,suite))*(.78-.39*y):vec3(0.);
+                EMISSION=glass?lamp*(.033+.45*smoothstep(.29,.91,suite))*(.78-.39*y):vec3(0.);
             }
             """}};
+        // The storefronts share the nine photographic HK arrays already bound to survey walls.
+        // In the trim batch UV.x selects the material. Horizontal caps use a separate projection.
+        var fronts = new ShaderMaterial { Shader=new Shader { Code="""
+            shader_type spatial;
+            render_mode cull_disabled;
+            uniform sampler2DArray hk_BaseColor : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+            uniform sampler2DArray hk_Normal : filter_linear_mipmap, repeat_enable;
+            uniform sampler2DArray hk_Roughness : filter_linear_mipmap, repeat_enable;
+            uniform bool hk_baked = false;
+            varying vec3 pos;
+            varying vec3 face;
+            varying flat float tile;
+            void vertex(){pos=VERTEX;face=NORMAL;tile=UV.x;}
+            void fragment(){
+                vec3 n=normalize(face);
+                vec3 t=abs(n.y)>.8?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),n));
+                vec3 b=cross(n,t);
+                vec2 metres=vec2(dot(pos,t),dot(pos,b));
+                vec3 uv=vec3(metres/(tile==2.?1.7:1.05),tile);
+                vec3 stone=vec3(.38,.35,.29);
+                ROUGHNESS=.75;
+                if(hk_baked){
+                    stone=texture(hk_BaseColor,uv).rgb;
+                    vec2 relief=texture(hk_Normal,uv).rg*2.-1.;
+                    n=normalize(n+(t*relief.x+b*relief.y)*.88);
+                    ROUGHNESS=texture(hk_Roughness,uv).r;
+                }
+                vec2 joint=abs(fract(metres/vec2(.48,.28))-.5);
+                float grout=smoothstep(.48,.5,max(joint.x,joint.y))*(1.-smoothstep(9.,27.,length(VERTEX)));
+                ALBEDO=stone*(.65+.35*smoothstep(4.9,5.7,pos.y))*(1.-.35*grout);
+                NORMAL=normalize(mat3(VIEW_MATRIX)*n);
+                if(dot(NORMAL,VIEW)<0.) NORMAL=-NORMAL;
+            }
+            """ }};
+        if(world.HarbourWalls is {} walls)
+            foreach(var param in new[]{"hk_BaseColor","hk_Normal","hk_Roughness","hk_baked"})
+                fronts.SetShaderParameter(param,walls.GetShaderParameter(param));
+        var masonry=new Dictionary<int,MeshBatch>();
+        var displays=new Dictionary<int,MeshBatch>();
+        var showcase=new ShaderMaterial { Shader=new Shader { Code="""
+            shader_type spatial;
+            render_mode cull_disabled;
+            varying vec3 p;
+            void vertex(){p=VERTEX;}
+            void fragment(){
+                vec3 tint=pow(COLOR.rgb,vec3(2.2));
+                float edge=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),3.);
+                float light=.18+.36*smoothstep(5.1,7.6,p.y);
+                ALBEDO=tint*.24;
+                EMISSION=tint*light+vec3(.045,.10,.15)*edge;
+                ROUGHNESS=.19; SPECULAR=.66;
+            }
+            """ }};
         var metal=MeshBatch.VertexColorMaterial(.52f,.19f);
         var groups=new Dictionary<(int,int),List<Transform3D>>();
         var decks=new Dictionary<int,MeshBatch>();
         var tubes=new Dictionary<int,MeshBatch>();
-        var neon=world.HarbourNeon=new ShaderMaterial {Shader=new Shader {Code="""
+        var neon=new ShaderMaterial {Shader=new Shader {Code="""
             shader_type spatial;
             render_mode cull_disabled;
-            uniform float night=0.;
-            void fragment(){ ALBEDO=COLOR.rgb*.2; EMISSION=pow(COLOR.rgb,vec3(2.2))*mix(.72,7.8,night); }
+            void fragment(){ ALBEDO=COLOR.rgb*.2; EMISSION=pow(COLOR.rgb,vec3(2.2))*7.8; }
             """}};
         Color[] glow={new("#ff254b"),new("#27e6c3"),new("#ffac33"),new("#ff486d"),new("#61c9ff")};
         var labels=new List<Vector3>();
         int windows=0,plazas=0,serial=0;
         BuildWalks(world);
         using var file=new StreamReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
-        while(file.ReadLine() is string row)
+        IEnumerable<string> Rows()
+        {
+            while(file.ReadLine() is string row) yield return row;
+            foreach(var (pos,n,s) in storefronts)
+                yield return FormattableString.Invariant($"0,{s},{pos.X},{pos.Z},{pos.Y},{n.X},{n.Z},0");
+        }
+        foreach(string row in Rows())
         {
             var fields=row.Split(',');float F(int n)=>float.Parse(fields[n],CultureInfo.InvariantCulture);
             int type=(int)F(0),station=(int)F(1),key=station/96;
             var p=new Vector3(F(2),F(4),F(3));var normal=new Vector3(F(5),0,F(6)).Normalized();
+            // Keep fixtures off both liners and away from the approach walls.
+            if(station is >298 and <400 or >2179 and <4066 or >5488 and <5658 or >14521 and <16523)continue;
             var right=Vector3.Up.Cross(normal);float yaw=Mathf.Atan2(normal.X,normal.Z);
             var basis=new Basis(right,Vector3.Up,normal);
             var stamp=++serial;
@@ -194,24 +253,75 @@ internal static class HarbourFrontage
                     continue;
                 }
                 Color accent=(stamp%6) switch {0=>new("#bc282b"),1=>new("#006b56"),2=>new("#163669"),3=>new("#a52f28"),4=>new("#d58325"),_=>new("#224d3b")};
-                Box(0,0,.04f,2.06f,3.23f,.19f,Black);
-                foreach(int side in new[]{-1,1})
+                int bay=Math.Abs((int)Mathf.Floor(p.X*.53f+p.Z*.71f)*17+station/8)%11;
+                if(!masonry.TryGetValue(key,out var stone))masonry[key]=stone=new MeshBatch();
+                if(!displays.TryGetValue(key,out var glass))displays[key]=glass=new MeshBatch();
+                void Tile(float x,float y,float z,float w,float h,int layer)
                 {
-                    Box(.49f*side,-.12f,.154f,.93f,2.65f,.05f,new("#3e5862"));
-                    Box(.94f*side,-.13f,.19f,.075f,2.95f,.11f,Aluminium);
-                    Box(.1f*side,-.32f,.26f,.035f,.51f,.055f,Aluminium);
+                    var uv=new Vector2(layer,0);
+                    stone.QuadUV(P(x-w/2,y-h/2,z),P(x+w/2,y-h/2,z),P(x+w/2,y+h/2,z),P(x-w/2,y+h/2,z),
+                        uv,uv,uv,uv,Colors.White,normal);
+                }
+                Box(0,0,.041f,2.06f,3.23f,.18f,Black);
+                int trim=bay switch {0 or 3 or 6=>1,1 or 5=>7,2 or 8=>3,4 or 9=>6,_=>0};
+                foreach(float side in new[]{-1f,1f})
+                {
+                    Box(side*.955f,-.17f,.21f,.155f,2.53f,.26f,Black);
+                    Tile(side*.955f,-.17f,.344f,.155f,2.53f,trim);
+                    Box(side*.862f,-.17f,.255f,.034f,2.52f,.075f,Aluminium);
+                }
+                Tile(0,-1.30f,.31f,1.77f,.29f,2);
+                Box(0,-1.15f,.29f,1.78f,.045f,.23f,Aluminium);
+                if(bay==0 || bay==7)
+                {
+                    Box(0,-.08f,.176f,1.73f,2.15f,.066f,bay==0?Teal:new Color("#736c62"));
+                    for(int k=0;k<19;k++)Box(0,-1.09f+k*.112f,.22f,1.73f,.018f,.035f,Black);
+                    Box(0,-.94f,.25f,.21f,.065f,.053f,Aluminium);
+                    Text(P(0,.38f,.26f),normal,Notices[stamp%Notices.Length],.15f,Aluminium);
+                }
+                else
+                {
+                    bool entry=bay%3==1;
+                    Color light=bay switch {1 or 8=>new("#8acacf"),2 or 4=>new("#ffe0a4"),3 or 5=>new("#e89657"),_=>new("#6a8798")};
+                    glass.Box(P(0,-.08f,.155f),new(1.73f,2.13f,.035f),light,yaw);
+                    Box(0,.71f,.227f,1.75f,.054f,.072f,Black);
+                    Box(0,.93f,.24f,1.67f,.042f,.095f,Aluminium);
+                    Box(entry?0:-.43f,-.19f,.225f,.052f,1.82f,.063f,Aluminium);
+                    if(entry)
+                    {
+                        foreach(int side in new[]{-1,1}) Box(.091f*side,-.32f,.283f,.034f,.55f,.064f,Aluminium);
+                        Box(-.42f,.23f,.229f,.40f,.23f,.026f,accent);
+                        Text(P(-.42f,.23f,.252f),normal,"營業中",.098f,Colors.White);
+                    }
+                    else
+                    {
+                        Tile(0,-.96f,.326f,1.73f,.41f,trim);
+                        for(int shelf=0;shelf<2;shelf++)
+                        {
+                            float y=-.72f+shelf*.56f;
+                            Box(0,y,.30f,1.71f,.045f,.25f,Black);
+                            for(int j=0;j<6;j++)
+                            {
+                                float h=.12f+.045f*((j*7+bay+shelf)%5);
+                                Box(-.695f+j*.275f,y+h*.5f+.024f,.244f,.185f,h,.108f,
+                                    (j+bay+shelf)%3==0?accent:(j%2==0?new Color("#d8a668"):new Color("#e8ddbc")));
+                            }
+                        }
+                    }
                 }
                 Box(0,1.32f,.23f,2.1f,.58f,.36f,accent);
                 Box(0,1.01f,.41f,2.12f,.06f,.74f,Aluminium);
-                if(stamp%3==0)
+                if(bay==2 || bay==5 || bay==8)
                 {
-                    Box(-.49f,-.04f,.198f,.72f,.56f,.05f,Aluminium);
-                    Box(-.49f,-.04f,.23f,.66f,.5f,.036f,new("#fff5d6"));
-                    Box(-.49f,.12f,.254f,.64f,.098f,.016f,Rust);
-                    for(int j=0;j<4;j++)Box(-.49f,-.123f-j*.036f,.257f,.5f-j*.051f,.012f,.015f,Black);
-                    Text(P(-.49f,-.018f,.27f),normal,Notices[stamp%Notices.Length],.101f,Black);
+                    for(int j=0;j<9;j++)Box(-.92f+j*.23f,.974f,.62f,.23f,.065f,.97f,j%2==0?accent:new Color("#dfd2b2"));
+                    Box(0,.896f,1.08f,2.06f,.13f,.056f,accent);
                 }
-                if(labels.Exists(q=>q.DistanceSquaredTo(p)<135))continue;
+
+                if(labels.Exists(q=>q.DistanceSquaredTo(p)<135))
+                {
+                    if(stamp%3==0)Text(P(0,1.32f,.428f),normal,Shops[(bay+station/32)%Shops.Length],.292f,Colors.White);
+                    continue;
+                }
                 labels.Add(p);
                 if(!tubes.TryGetValue(key,out var strip))tubes[key]=strip=new MeshBatch();
                 Color tube=glow[stamp%glow.Length];
@@ -222,7 +332,7 @@ internal static class HarbourFrontage
                     strip.Box(P(0,1.32f+sign*.257f,.437f),new(2.04f,.027f,.028f),tube,yaw);
                 }
                 for(int k=0;k<6;k++) strip.Box(P(-.86f+k*.345f,1.005f,.73f),new(.12f,.06f,.074f),new("#ffcb7e"),yaw);
-                if(stamp%2==0)world.HarbourLighting?.AddChild(new OmniLight3D{Position=P(0,2.4f,1.94f),LightColor=tube,
+                if(stamp%2==0 && world.HarbourLighting != null) world.AddHarbourLamp(new OmniLight3D{Position=P(0,2.4f,1.94f),LightColor=tube,
                     LightEnergy=3.6f,OmniRange=6.7f,DistanceFadeEnabled=true,DistanceFadeBegin=35f,DistanceFadeLength=20f});
                 string name=Shops[stamp%Shops.Length];
                 Text(P(0,1.32f,.44f),normal,name,.342f,Colors.White);
@@ -250,6 +360,9 @@ internal static class HarbourFrontage
                 for(int j=0;j<4;j++)Box(0,.63f+j*.076f,-.24f,3.1f,.063f,.05f,new("#996b49"));
             }
         }
+        foreach(var (key,batch) in masonry) batch.Commit(world,$"HKShopTile_{key}",fronts,false).VisibilityRangeEnd=135;
+        foreach(var (key,batch) in displays) batch.Commit(world,$"HKShopGlass_{key}",showcase,false).VisibilityRangeEnd=170;
+        GD.Print($"[HKShop] tiles={masonry.Count} displays={displays.Count}");
         foreach(var (key,strip) in tubes)strip.Commit(world,$"NeonTrim_{key}",neon,false).VisibilityRangeEnd=160;
         foreach(var (key,batch) in decks) batch.Commit(world,$"KowloonArcades_{key}",metal).VisibilityRangeEnd=260;
         foreach(var pair in groups)

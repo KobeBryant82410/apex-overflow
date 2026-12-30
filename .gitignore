@@ -1,7 +1,9 @@
 # Distribution payloads (kept locally; shipped through the Windows zip / GitHub Release)
 release/
+/Horizons-source-lite.zip
 
-# Runtime binary assets (1.1 GB payload; synced to release/godot/assets and the full zip)
+# Runtime binary assets (2.85 GB payload; canonical copy lives in release/godot/assets)
+# The engine checkout stays source-only; copy release/godot/assets here only when rebuilding.
 engine/ApexOverflow/assets/
 native-engine/
 /assets/
@@ -34,6 +36,7 @@ PROJECT_HANDOFF.md
 *.log
 /logs/
 !docs/evidence/**/*.log
+.tools/
 .DS_Store
 .vscode/
 .idea/

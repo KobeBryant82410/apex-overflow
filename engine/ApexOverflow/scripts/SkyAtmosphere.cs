@@ -38,8 +38,21 @@ public sealed class SkyAtmosphere
 
     private Vector3 _sunDirection = new(-0.20f, 0.80f, 0.52f);
 
-    public SkyAtmosphere()
+    private readonly bool _harbourNight;
+    private static Texture2D? _harbourPanorama;
+
+    public SkyAtmosphere(bool harbourNight = false)
     {
+        _harbourNight = harbourNight;
+        if (harbourNight)
+        {
+            _harbourPanorama ??= LoadPanorama(NightFile, 2048) ?? CreateFallbackPanorama(3);
+            Material = new ShaderMaterial { Shader = new Shader { Code = HarbourSky } };
+            Material.SetShaderParameter("panorama", _harbourPanorama);
+            Sky = new Sky { SkyMaterial = Material, RadianceSize = Sky.RadianceSizeEnum.Size128,
+                ProcessMode = Sky.ProcessModeEnum.Incremental };
+            return;
+        }
         Texture2D[] panoramas = GetOrLoadPanoramas();
         var shader = new Shader { Code = SkyShaderCode };
         Material = new ShaderMaterial
@@ -83,6 +96,13 @@ public sealed class SkyAtmosphere
         _sunDirection = lightBasis.Z.Normalized();
         if (_sunDirection.LengthSquared() < 0.5f) _sunDirection = Vector3.Up;
         float sunAzimuth = Mathf.Atan2(_sunDirection.Z, _sunDirection.X);
+        if (_harbourNight)
+        {
+            Material.SetShaderParameter("rotation_offset", NightBaseAzimuth - sunAzimuth);
+            Material.SetShaderParameter("cloud", weather?.LargeCloudCover ?? 0.26f);
+            return;
+        }
+
 
         // All drivers below are continuous functions of ThemeStyle, so endless
         // theme blends crossfade panoramas, grade and atmosphere without a pop.
@@ -195,7 +215,22 @@ public sealed class SkyAtmosphere
         return loaded;
     }
 
-    private static Texture2D? LoadPanorama(string file)
+    private const string HarbourSky = """
+        shader_type sky;
+        uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_enable;
+        uniform float rotation_offset;
+        uniform float cloud;
+        void sky() {
+            vec2 uv = SKY_COORDS;
+            uv.x += rotation_offset * 0.15915494;
+            vec3 photo = textureLod(panorama, uv, 0.0).rgb * vec3(0.085, 0.108, 0.175);
+            float horizon = 1.0 - smoothstep(0.0, 0.38, EYEDIR.y);
+            vec3 haze = mix(vec3(0.012, 0.025, 0.085), vec3(0.12, 0.21, 0.40), horizon);
+            COLOR = mix(photo, haze, 0.20 + cloud * 0.55) + haze * horizon;
+        }
+        """;
+
+    private static Texture2D? LoadPanorama(string file, int maxWidth = 0)
     {
         string resPath = "res://assets/sky/" + file;
         string appDir = ProjectSettings.GlobalizePath("res://");
@@ -210,6 +245,7 @@ public sealed class SkyAtmosphere
             var image = new Image();
             if (image.Load(candidate) == Error.Ok && !image.IsEmpty())
             {
+                if (maxWidth > 0 && image.GetWidth() > maxWidth) image.Resize(maxWidth, maxWidth / 2);
                 if (!image.HasMipmaps()) image.GenerateMipmaps();
                 return ImageTexture.CreateFromImage(image);
             }
@@ -245,6 +281,7 @@ public sealed class SkyAtmosphere
 
     private const string SkyShaderCode = """
 shader_type sky;
+#define SKY_PHASE TIME
 
 uniform sampler2D sky_clear : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sky_sunset : source_color, filter_linear_mipmap, repeat_enable;
@@ -412,8 +449,8 @@ void sky() {
 	vec3 tx_ref = normalize(cross(abs(sdir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), sdir));
 	vec3 ty_ref = cross(sdir, tx_ref);
 	float th = atan(dot(dir, ty_ref), dot(dir, tx_ref));
-	float rays = pow(0.5 + 0.5 * sin(th * 7.0 + TIME * 0.05), 2.0)
-		* pow(0.5 + 0.5 * sin(th * 13.0 - TIME * 0.037 + 1.7), 2.0)
+	float rays = pow(0.5 + 0.5 * sin(th * 7.0 + SKY_PHASE * 0.05), 2.0)
+		* pow(0.5 + 0.5 * sin(th * 13.0 - SKY_PHASE * 0.037 + 1.7), 2.0)
 		* pow(0.5 + 0.5 * sin(th * 3.0 + 0.6), 2.0);
 	float ray_mask = exp(-ang * 2.5) * smoothstep(0.10, 0.32, ang);
 	col += sun_color * (aureole + rays * ray_mask * ray_strength * 0.72) * sun_energy * mix(1.0, 0.30, night);
@@ -436,7 +473,7 @@ void sky() {
 
 	// Stars and a thin galactic band, occluded by bright clouds.
 	if (star_strength > 0.002 && dir.y > 0.015) {
-		float star = star_field(dir, TIME);
+		float star = star_field(dir, SKY_PHASE);
 		float cloud_mask = smoothstep(0.08, 0.45, dot(photo, vec3(0.2126, 0.7152, 0.0722)));
 		float fade = smoothstep(0.02, 0.22, dir.y) * (1.0 - cloud_mask);
 		col += mix(vec3(0.74, 0.84, 1.0), accent_a, 0.16) * star * star_strength * fade * 1.55;

@@ -564,12 +564,12 @@ public static class CityTreeKit
 
     private static int BuildTier(
         TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent, bool streetTreeAudit,
-        Mesh? meshOverride = null)
+        Mesh? meshOverride = null, TreeAsset? singleSpecies = null)
     {
         var chunks = new Dictionary<(string Source, int X, int Z), List<TreeSpec>>();
         foreach (TreeSpec spec in specs)
         {
-            TreeAsset specAsset = Resolve(spec.Species, spec.Variant);
+            TreeAsset specAsset = singleSpecies ?? Resolve(spec.Species, spec.Variant);
             var key = (specAsset.Source,
                 (int)MathF.Floor(spec.BasePosition.X / tier.CellSize),
                 (int)MathF.Floor(spec.BasePosition.Z / tier.CellSize));
@@ -582,7 +582,7 @@ public static class CityTreeKit
         foreach (KeyValuePair<(string Source, int X, int Z), List<TreeSpec>> kv in chunks)
         {
             List<TreeSpec> list = kv.Value;
-            TreeAsset asset = Resolve(list[0].Species, list[0].Variant);
+            TreeAsset asset = singleSpecies ?? Resolve(list[0].Species, list[0].Variant);
             Mesh lodMesh = meshOverride ?? (tier.Level >= 0 && tier.Level < asset.LodMeshes.Length && asset.LodMeshes[tier.Level] != null
                 ? asset.LodMeshes[tier.Level] : asset.FullMesh);
             var center = new Vector3(
@@ -618,9 +618,12 @@ public static class CityTreeKit
                 VisibilityRangeEnd = tier.End,
                 VisibilityRangeEndMargin = tier.EndMargin,
                 VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                ExtraCullMargin = parent is RaceWorld { Def.Id: "hongkong" } ? 1f : RenderQuality.IsMultiplayerLite ? 2f : 32f,
+                ExtraCullMargin = parent is RaceWorld { Def.Layout: "hongkong" } ? 1f : RenderQuality.IsMultiplayerLite ? 2f : 32f,
             };
-            if (hasBounds) node.CustomAabb = localBounds.Grow(4f);
+            // Harbour trees have no vertex wind displacement. Keep the full scan
+            // bounds plus the 1 m cull margin, without a second 4 m expansion.
+            if (hasBounds) node.CustomAabb = parent is RaceWorld { Def.Id: "hongkong" }
+                ? localBounds : localBounds.Grow(4f);
             if (streetTreeAudit)
                 node.SetMeta("apex_street_tree", true);
             parent.AddChild(node);
@@ -629,26 +632,61 @@ public static class CityTreeKit
         return nodes;
     }
 
+    internal static void BuildZurichTrees(IReadOnlyList<TreeSpec> specs, RaceWorld world)
+    {
+        // Smaller cells keep large groups of distant lakefront trees out of the near tier.
+        var oak = Resolve(TreeSpecies.Oak, 0);
+        BuildTier(TreeLod.Street, new(3, 36, 0, 48, true, 0, 0), specs, world, true, oak.LodMeshes[3], oak);
+        BuildTier(TreeLod.Street, new(4, 36, 48, 340, false, 0, 0), specs, world, false, oak.SilhouetteMesh, oak);
+    }
+
+    private static TreeAsset? _harbourOak;
+    private const string OakFile = "oak.res";
+
+    internal static bool LoadHarbourTree()
+    {
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bake-harbour-tree") >= 0) return false;
+        if (_harbourOak != null) return true;
+        var near = HongKongWorkshop.LoadNightResource<ArrayMesh>(OakFile);
+        if (near == null || !near.HasMeta("bounds") || !near.HasMeta("far_mesh") ||
+            near.GetMeta("far_mesh").AsGodotObject() is not Mesh far) return false;
+        _harbourOak = new TreeAsset(near, new[] { near }, new[] { RuntimeAssets.MeshTriangles(near) },
+            near.GetMeta("bounds").AsAabb(), RuntimeAssets.MeshTriangles(near), near.GetSurfaceCount(),
+            OakFile, near.GetMeta("radius").AsSingle(), far);
+        return true;
+    }
+
+    internal static float HarbourCrown(TreeSpec tree)
+    {
+        var asset = _harbourOak ?? Resolve(TreeSpecies.Oak, 0);
+        var far = asset.SilhouetteMesh.GetAabb();
+        var center = asset.Box.GetCenter();
+        var dx = Mathf.Max(Mathf.Abs(far.Position.X-center.X),Mathf.Abs(far.End.X-center.X));
+        var dz = Mathf.Max(Mathf.Abs(far.Position.Z-center.Z),Mathf.Abs(far.End.Z-center.Z));
+        return Mathf.Max(asset.RadialMax,Mathf.Sqrt(dx*dx+dz*dz)) * Mathf.Max(1.2f,tree.Height)
+            * Mathf.Clamp(tree.Spread,.6f,1.32f) / Mathf.Max(.1f,asset.Box.Size.Y);
+    }
+
     internal static void BuildHarbourTrees(IReadOnlyList<TreeSpec> specs, Node parent)
     {
-        EnsureLoaded();
-        var asset=Resolve(TreeSpecies.Oak,0);
-        int level=asset.LodTriangles[2]>=200000?2:0;
-        int triangles=RuntimeAssets.MeshTriangles(asset.LodMeshes[level]);
-        if(triangles<200000) throw new InvalidOperationException("Street tree below detail target");
-        // Keep the scanned 420k-face crown beside the car, hand off to the
-        // 178k-face same-scan tier for the near block, and use the 15k-face
-        // geometric silhouette tier for the distant corridor. Near/mid share
-        // one cell grid so their handoff cannot leave gaps; the far band
-        // deliberately overlaps so coarser cells cannot punch holes either.
-        int nodes=BuildTier(TreeLod.Street,new(level,28,0,10,false,0,0),specs,parent,true);
-        int farLevel=Math.Min(level+1,4);
-        if(asset.LodMeshes[farLevel]!=null)
-            nodes+=BuildTier(TreeLod.Street,new(farLevel,28,10,54,false,0,0),specs,parent,false);
-        int silhouetteLevel=Math.Min(level+2,4);
-        if(asset.LodMeshes[2]!=null && silhouetteLevel!=farLevel)
-            nodes+=BuildTier(TreeLod.Street,new(4,56,42,138,false,0,0),specs,parent,false,asset.SilhouetteMesh);
-        GD.Print($"[HarbourTrees] count={specs.Count} mesh={triangles} near={RuntimeAssets.MeshTriangles(asset.LodMeshes[2])} mid={RuntimeAssets.MeshTriangles(asset.LodMeshes[3])} far={RuntimeAssets.MeshTriangles(asset.SilhouetteMesh)} nodes={nodes}");
+        // Every harbour planting is the same oak. Keep this cache separate from
+        // the full species catalogue used on the other tracks.
+        var asset = _harbourOak ?? Resolve(TreeSpecies.Oak, 0);
+        Mesh near = _harbourOak?.FullMesh ?? asset.LodMeshes[3] ?? asset.FullMesh;
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bake-harbour-tree") >= 0)
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath())!,
+                HongKongWorkshop.NightPath[6..], OakFile).Replace('\\', '/');
+            using var copy = (Mesh)near.Duplicate();
+            copy.SetMeta("bounds", asset.Box);
+            copy.SetMeta("radius", asset.RadialMax);
+            copy.SetMeta("far_mesh", asset.SilhouetteMesh);
+            GD.Print($"[HarbourTrees] bake={ResourceSaver.Save(copy, path, ResourceSaver.SaverFlags.BundleResources)}");
+        }
+        // Identical chunk bounds give a single handoff with no overlapping crowns.
+        int nodes = BuildTier(TreeLod.Street, new(3, 32, 0, 36, false, 0, 0), specs, parent, true, near, asset);
+        nodes += BuildTier(TreeLod.Street, new(4, 32, 36, 138, false, 0, 0), specs, parent, false, asset.SilhouetteMesh, asset);
+        GD.Print($"[HarbourTrees] cached={_harbourOak != null} count={specs.Count} near={RuntimeAssets.MeshTriangles(near)} far={RuntimeAssets.MeshTriangles(asset.SilhouetteMesh)} nodes={nodes}");
     }
 
     public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent)

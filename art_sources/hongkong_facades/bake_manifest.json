@@ -1,0 +1,1195 @@
+{
+  "schema": 1,
+  "generated_utc": "2026-12-29T07:14:56.240792+00:00",
+  "tool": "Blender Cycles headless material bake",
+  "blender": "4.5.9 LTS",
+  "blender_build_hash": "8bf95cbd38d1",
+  "engine": "CYCLES",
+  "device": "CPU",
+  "map_size": 1024,
+  "maps_per_material": [
+    "BaseColor sRGB",
+    "Normal tangent Non-Color",
+    "Roughness Non-Color"
+  ],
+  "estimate_disclosure": [
+    "Base Color starts from real photographed Open3Dhk facade swatches in the shipped Hong Kong assets.",
+    "Roughness is a calibrated ColorRamp of photographed linear luminance. It is an estimated material response, not a measured roughness value.",
+    "Tangent normal is generated from a Bump node driven by photographed linear luminance. It is estimated relief, not LiDAR microgeometry or measured displacement.",
+    "The swatch is mirror-wrapped 2 x 2 for tileability. Source crop coordinates preserve which real scan region was used.",
+    "No game asset or running map was modified by this bake."
+  ],
+  "preview": {
+    "file": "previews/material_board.png",
+    "size": [
+      1200,
+      1200
+    ]
+  },
+  "blend_file": "HongKongFacadeMaterials.blend",
+  "blend_bytes": 868852,
+  "materials": [
+    {
+      "key": "hk_warm_render",
+      "title": "暖米色批荡",
+      "surface_class": "painted cement render",
+      "source_model_id": "B372311815801063A0",
+      "source_image": "B372311815801063A0/B372311815801063A0_001.jpg",
+      "source_image_sha256": "b7e3422347f60e81940e6fd4bd12c2acc6e0c6668f6e9a926d5aef248db91e1b",
+      "source_crop_top_left_xywh": [
+        135,
+        400,
+        300,
+        300
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.78361,
+        0.68243,
+        0.57539
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.01155,
+        0.01146,
+        0.01269
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.415,
+          0.88
+        ],
+        [
+          0.472,
+          0.79
+        ]
+      ],
+      "estimated_bump_strength": 0.2,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.006,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.77364,
+          0.67536,
+          0.56944
+        ],
+        "Normal": [
+          0.50032,
+          0.50037,
+          1.0
+        ],
+        "Roughness": [
+          0.83219,
+          0.83219,
+          0.83219
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.73725,
+            0.63922,
+            0.53333
+          ],
+          "channel_max": [
+            0.82353,
+            0.71373,
+            0.62353
+          ],
+          "channel_std": [
+            0.0118,
+            0.01131,
+            0.0112
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.4902,
+            0.4902,
+            1.0
+          ],
+          "channel_max": [
+            0.5098,
+            0.5098,
+            1.0
+          ],
+          "channel_std": [
+            0.00236,
+            0.00166,
+            0.0
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.78824,
+            0.78824,
+            0.78824
+          ],
+          "channel_max": [
+            0.87843,
+            0.87843,
+            0.87843
+          ],
+          "channel_std": [
+            0.02379,
+            0.02379,
+            0.02379
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_warm_render_BaseColor.png",
+          "bytes": 392636,
+          "sha256": "d0003647795e5a7ff809aa4a8262284d068395d083269924bba57763b0c31c48",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_warm_render_Normal.png",
+          "bytes": 345778,
+          "sha256": "edf7f4e9d71b9db0819ed827618debd6ba5faa113db28695a0c4dafae0e3b9ed",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_warm_render_Roughness.png",
+          "bytes": 296819,
+          "sha256": "770fe63175ae3bb5d2cfe1ad559ddf5b5499563e644da137244cde0514b8c799",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "保留原批荡的细微流痕和温暖底色，减弱粗糙度以避免像金属板。",
+      "bake_seconds": 1.28
+    },
+    {
+      "key": "hk_cream_mosaic",
+      "title": "奶油色细方马赛克",
+      "surface_class": "glazed ceramic mosaic",
+      "source_model_id": "B372311815801063A0",
+      "source_image": "B372311815801063A0/B372311815801063A0_001.jpg",
+      "source_image_sha256": "b7e3422347f60e81940e6fd4bd12c2acc6e0c6668f6e9a926d5aef248db91e1b",
+      "source_crop_top_left_xywh": [
+        3120,
+        900,
+        320,
+        320
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.88877,
+        0.80836,
+        0.7142
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.03621,
+        0.03748,
+        0.03772
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.46,
+          0.72
+        ],
+        [
+          0.9,
+          0.34
+        ]
+      ],
+      "estimated_bump_strength": 0.44,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.006,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.87283,
+          0.79541,
+          0.7028
+        ],
+        "Normal": [
+          0.50017,
+          0.50016,
+          1.0
+        ],
+        "Roughness": [
+          0.56161,
+          0.56161,
+          0.56161
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.63922,
+            0.56863,
+            0.4902
+          ],
+          "channel_max": [
+            0.98039,
+            0.90196,
+            0.80784
+          ],
+          "channel_std": [
+            0.0347,
+            0.03604,
+            0.03692
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.42745,
+            0.43922,
+            0.99216
+          ],
+          "channel_max": [
+            0.58431,
+            0.56471,
+            1.0
+          ],
+          "channel_std": [
+            0.01346,
+            0.01171,
+            0.00037
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.38824,
+            0.38824,
+            0.38824
+          ],
+          "channel_max": [
+            0.72157,
+            0.72157,
+            0.72157
+          ],
+          "channel_std": [
+            0.05352,
+            0.05352,
+            0.05352
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_cream_mosaic_BaseColor.png",
+          "bytes": 709314,
+          "sha256": "ed0512d13c036238944a8e6f50694e4c49896dd6112b1f5e0fb3ea189711b760",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_cream_mosaic_Normal.png",
+          "bytes": 1054867,
+          "sha256": "cbab7d9cd77ba5cd74916c29815e05a08815abdbfafa03810973c777e100d136",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_cream_mosaic_Roughness.png",
+          "bytes": 557441,
+          "sha256": "bb0d863bf1f13c30cef420704c9cb75f473a7c70054b7f3c9cea340f524b78e7",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "深色灰缝较粗糙，奶油色釉面较光滑。",
+      "bake_seconds": 1.26
+    },
+    {
+      "key": "hk_taupe_mosaic",
+      "title": "灰褐长条陶瓷马赛克",
+      "surface_class": "vertical ceramic mosaic",
+      "source_model_id": "B373691815402063A0",
+      "source_image": "B373691815402063A0/B373691815402063A0_001.jpg",
+      "source_image_sha256": "1c92410a1b9ff37a28c37ba2be31115e09b76f1315f11400c6a95c45bbdc85a0",
+      "source_crop_top_left_xywh": [
+        2100,
+        1300,
+        520,
+        520
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.61811,
+        0.588,
+        0.53483
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.03338,
+        0.03311,
+        0.03317
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.28,
+          0.8
+        ],
+        [
+          0.69,
+          0.35
+        ]
+      ],
+      "estimated_bump_strength": 0.48,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.008,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.6104,
+          0.58026,
+          0.52796
+        ],
+        "Normal": [
+          0.5009,
+          0.50013,
+          0.99948
+        ],
+        "Roughness": [
+          0.76345,
+          0.76345,
+          0.76345
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.32157,
+            0.27451,
+            0.21961
+          ],
+          "channel_max": [
+            0.7098,
+            0.68627,
+            0.64706
+          ],
+          "channel_std": [
+            0.03319,
+            0.03266,
+            0.03192
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.30588,
+            0.30196,
+            0.95294
+          ],
+          "channel_max": [
+            0.70196,
+            0.70196,
+            1.0
+          ],
+          "channel_std": [
+            0.03429,
+            0.02593,
+            0.00343
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.61961,
+            0.61961,
+            0.61961
+          ],
+          "channel_max": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "channel_std": [
+            0.03062,
+            0.03062,
+            0.03062
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_taupe_mosaic_BaseColor.png",
+          "bytes": 1437342,
+          "sha256": "2e3ead906d912de1e7423ea3940886966d3dfd735dae9155be454c71264c40b7",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_taupe_mosaic_Normal.png",
+          "bytes": 1760074,
+          "sha256": "adfc5433ac05bd84ac06ebf53900ca2138daa9d3055d43b6e236ead8da2efa9f",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_taupe_mosaic_Roughness.png",
+          "bytes": 809213,
+          "sha256": "24f48498fde6232a5867c7f9a1ff07969c6dd974d2bb436286e537c747c9ee42",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "保留竖条砖的错缝、局部掉角和旧化色差。",
+      "bake_seconds": 1.43
+    },
+    {
+      "key": "hk_charcoal_strip_tile",
+      "title": "炭灰细条砖",
+      "surface_class": "charcoal linear tile",
+      "source_model_id": "B373691815402063A0",
+      "source_image": "B373691815402063A0/B373691815402063A0_001.jpg",
+      "source_image_sha256": "1c92410a1b9ff37a28c37ba2be31115e09b76f1315f11400c6a95c45bbdc85a0",
+      "source_crop_top_left_xywh": [
+        2860,
+        500,
+        384,
+        384
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.44823,
+        0.45042,
+        0.47915
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.04344,
+        0.04286,
+        0.04298
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.105,
+          0.76
+        ],
+        [
+          0.235,
+          0.46
+        ]
+      ],
+      "estimated_bump_strength": 0.5,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.008,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.44086,
+          0.44308,
+          0.47155
+        ],
+        "Normal": [
+          0.50301,
+          0.5002,
+          0.99837
+        ],
+        "Roughness": [
+          0.59979,
+          0.59979,
+          0.59979
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.16863,
+            0.19216,
+            0.2
+          ],
+          "channel_max": [
+            0.62745,
+            0.62353,
+            0.65098
+          ],
+          "channel_std": [
+            0.0424,
+            0.04175,
+            0.04191
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.30588,
+            0.3098,
+            0.93725
+          ],
+          "channel_max": [
+            0.7451,
+            0.69412,
+            1.0
+          ],
+          "channel_std": [
+            0.0432,
+            0.04531,
+            0.00588
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.45882,
+            0.45882,
+            0.45882
+          ],
+          "channel_max": [
+            0.76078,
+            0.76078,
+            0.76078
+          ],
+          "channel_std": [
+            0.07048,
+            0.07048,
+            0.07048
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_charcoal_strip_tile_BaseColor.png",
+          "bytes": 1633440,
+          "sha256": "777ba2b8e6386ad67581363208780bed302ac967dc6b6e8777e33b68a79190dd",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_charcoal_strip_tile_Normal.png",
+          "bytes": 1904868,
+          "sha256": "bfcd386fa18a6c9a0a6c8cb1ff32780e1df39ba62b65b147775ce8c0819edd2a",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_charcoal_strip_tile_Roughness.png",
+          "bytes": 1062075,
+          "sha256": "8c7739072853fd7033337fd2560d96eba3ac98923250aa9edfd6e1718ef90482",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "原贴图中的深灰横向挂砖，凹缝略粗糙，砖面有轻微釉光。",
+      "bake_seconds": 1.54
+    },
+    {
+      "key": "hk_ivory_stone_panel",
+      "title": "象牙色石材挂板",
+      "surface_class": "large dressed stone cladding",
+      "source_model_id": "B373611814701063A0",
+      "source_image": "B373611814701063A0/B373611814701063A0_002.jpg",
+      "source_image_sha256": "a5e44e38076f83ea3baa19fa3074a798aeddd30c1b895ca2cb893f4deffa50f4",
+      "source_crop_top_left_xywh": [
+        2260,
+        230,
+        520,
+        520
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.73332,
+        0.72572,
+        0.728
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.03241,
+        0.03309,
+        0.0343
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.16,
+          0.88
+        ],
+        [
+          0.77,
+          0.52
+        ]
+      ],
+      "estimated_bump_strength": 0.42,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.012,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.72145,
+          0.71239,
+          0.71517
+        ],
+        "Normal": [
+          0.50086,
+          0.50009,
+          0.99781
+        ],
+        "Roughness": [
+          0.68757,
+          0.68757,
+          0.68757
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.3098,
+            0.26667,
+            0.27059
+          ],
+          "channel_max": [
+            0.80784,
+            0.78039,
+            0.78824
+          ],
+          "channel_std": [
+            0.03122,
+            0.03196,
+            0.03313
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.2549,
+            0.25882,
+            0.92157
+          ],
+          "channel_max": [
+            0.76471,
+            0.7451,
+            1.0
+          ],
+          "channel_std": [
+            0.05225,
+            0.0262,
+            0.0088
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.62745,
+            0.62745,
+            0.62745
+          ],
+          "channel_max": [
+            0.87843,
+            0.87843,
+            0.87843
+          ],
+          "channel_std": [
+            0.0238,
+            0.0238,
+            0.0238
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_ivory_stone_panel_BaseColor.png",
+          "bytes": 1349458,
+          "sha256": "f4ddedd864674c6a40bbce39fbb98c1a47c87fdb93bf9e304ed17b0a88977550",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_ivory_stone_panel_Normal.png",
+          "bytes": 1993716,
+          "sha256": "163b86c892a13421053b4fe317af9b6582370b46cdd326bc9754e8935467f427",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_ivory_stone_panel_Roughness.png",
+          "bytes": 763688,
+          "sha256": "48a8a6fd5ec9a730e3d34b15d87ae0751a2588011329c1d7b7bb3725a18fd1da",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "分缝为真实挂板线，板面保留淡云纹。",
+      "bake_seconds": 1.48
+    },
+    {
+      "key": "hk_granite_panel",
+      "title": "冷灰花岗岩板",
+      "surface_class": "flamed granite cladding",
+      "source_model_id": "B373771801401063A0",
+      "source_image": "B373771801401063A0/B373771801401063A0_007.jpg",
+      "source_image_sha256": "ac42b9e421a04cf4bd452728099a5fd547d72a2b1529bb5ca5718042e4a37387",
+      "source_crop_top_left_xywh": [
+        2300,
+        800,
+        600,
+        600
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.54616,
+        0.56513,
+        0.59804
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.0651,
+        0.0649,
+        0.06657
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.14,
+          0.9
+        ],
+        [
+          0.64,
+          0.57
+        ]
+      ],
+      "estimated_bump_strength": 0.46,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.012,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.53989,
+          0.55857,
+          0.59095
+        ],
+        "Normal": [
+          0.5038,
+          0.50015,
+          0.99363
+        ],
+        "Roughness": [
+          0.80313,
+          0.80313,
+          0.80313
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.02745,
+            0.03137,
+            0.04314
+          ],
+          "channel_max": [
+            0.69804,
+            0.7098,
+            0.7451
+          ],
+          "channel_std": [
+            0.06363,
+            0.06356,
+            0.06536
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.2549,
+            0.23137,
+            0.89804
+          ],
+          "channel_max": [
+            0.78824,
+            0.77255,
+            1.0
+          ],
+          "channel_std": [
+            0.07692,
+            0.05441,
+            0.01499
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.67451,
+            0.67451,
+            0.67451
+          ],
+          "channel_max": [
+            0.90196,
+            0.90196,
+            0.90196
+          ],
+          "channel_std": [
+            0.0309,
+            0.0309,
+            0.0309
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_granite_panel_BaseColor.png",
+          "bytes": 1734168,
+          "sha256": "596ed8dbdf068cf2d677c1d293eb26fea3304dcedd5e97d5ef50fc6235c661ef",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_granite_panel_Normal.png",
+          "bytes": 2248584,
+          "sha256": "1bcca2e0a86b36ef4b5e73ed58f096d0ad691f71dab8c8837e14a74b74333f32",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_granite_panel_Roughness.png",
+          "bytes": 879881,
+          "sha256": "95078166f917e49a927a66883d537410108e7276e7af39c4b62cd5fde27c3bbc",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "保留烧面花岗岩颗粒和真实横向分板。",
+      "bake_seconds": 1.4
+    },
+    {
+      "key": "hk_terracotta_mosaic",
+      "title": "赤陶色小砖",
+      "surface_class": "terracotta mosaic tile",
+      "source_model_id": "B355151718701063A0",
+      "source_image": "B355151718701063A0/B355151718701063A0_001.jpg",
+      "source_image_sha256": "b786b6c5d18a5390164287135527997fd43ad3157b4e05dde38372e6afdb32e2",
+      "source_crop_top_left_xywh": [
+        400,
+        24,
+        256,
+        256
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.42788,
+        0.27867,
+        0.19987
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.04883,
+        0.04008,
+        0.03765
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.048,
+          0.92
+        ],
+        [
+          0.122,
+          0.58
+        ]
+      ],
+      "estimated_bump_strength": 0.52,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.01,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.42272,
+          0.27471,
+          0.19663
+        ],
+        "Normal": [
+          0.50128,
+          0.50013,
+          0.99984
+        ],
+        "Roughness": [
+          0.76574,
+          0.76574,
+          0.76574
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.17255,
+            0.08627,
+            0.03137
+          ],
+          "channel_max": [
+            0.62745,
+            0.45882,
+            0.37647
+          ],
+          "channel_std": [
+            0.04759,
+            0.03953,
+            0.03681
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.36078,
+            0.37255,
+            0.95686
+          ],
+          "channel_max": [
+            0.69804,
+            0.63529,
+            1.0
+          ],
+          "channel_std": [
+            0.02535,
+            0.01615,
+            0.0019
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.58039,
+            0.58039,
+            0.58039
+          ],
+          "channel_max": [
+            0.92157,
+            0.92157,
+            0.92157
+          ],
+          "channel_std": [
+            0.0847,
+            0.0847,
+            0.0847
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_terracotta_mosaic_BaseColor.png",
+          "bytes": 1434083,
+          "sha256": "216d9a786b387159b8dda957afaa68cd278304bb3ac7dbda0ac7e42c1caef8d3",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_terracotta_mosaic_Normal.png",
+          "bytes": 1421798,
+          "sha256": "b98e75c07d0b443eefb4eae312e7a1d76554609fa081dc2dc947c23dc7e09186",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_terracotta_mosaic_Roughness.png",
+          "bytes": 1001881,
+          "sha256": "da02060172edaba4f71d9cbfcf3ec53fb4bf82387e8cc7a5c2a16b3bd1cb986d",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "来自真实赤陶竖向挂砖，保留窑烧色差与细密接缝。",
+      "bake_seconds": 1.43
+    },
+    {
+      "key": "hk_ochre_masonry",
+      "title": "赭灰色饰面砌块",
+      "surface_class": "ochre-grey masonry units",
+      "source_model_id": "B355151718701063A0",
+      "source_image": "B355151718701063A0/B355151718701063A0_001.jpg",
+      "source_image_sha256": "b786b6c5d18a5390164287135527997fd43ad3157b4e05dde38372e6afdb32e2",
+      "source_crop_top_left_xywh": [
+        1500,
+        1020,
+        360,
+        360
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.52122,
+        0.48688,
+        0.42518
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.10871,
+        0.10382,
+        0.09459
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.055,
+          0.94
+        ],
+        [
+          0.34,
+          0.74
+        ]
+      ],
+      "estimated_bump_strength": 0.46,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.012,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.51548,
+          0.48152,
+          0.42056
+        ],
+        "Normal": [
+          0.50342,
+          0.50016,
+          0.99584
+        ],
+        "Roughness": [
+          0.82532,
+          0.82532,
+          0.82532
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.09804,
+            0.08235,
+            0.03922
+          ],
+          "channel_max": [
+            0.71373,
+            0.67451,
+            0.61176
+          ],
+          "channel_std": [
+            0.10705,
+            0.10219,
+            0.09313
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.25882,
+            0.25882,
+            0.9098
+          ],
+          "channel_max": [
+            0.78824,
+            0.74118,
+            1.0
+          ],
+          "channel_std": [
+            0.06072,
+            0.04621,
+            0.01084
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.74118,
+            0.74118,
+            0.74118
+          ],
+          "channel_max": [
+            0.94118,
+            0.94118,
+            0.94118
+          ],
+          "channel_std": [
+            0.05716,
+            0.05716,
+            0.05716
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_ochre_masonry_BaseColor.png",
+          "bytes": 1404286,
+          "sha256": "092b46b16744b2b8b28bd9ddd18ddcee1dfa9c5b48d8872c725a1fd3e11a2861",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_ochre_masonry_Normal.png",
+          "bytes": 1884338,
+          "sha256": "d5c4dd41771395a76b524507c98fae85c43462f887fe23d6c0d183767d3fce42",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_ochre_masonry_Roughness.png",
+          "bytes": 707645,
+          "sha256": "0fbf1e5f267cd62a0f02bdc32339393f8dad2df5f1b54bd46c7c717223278154",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "保留小块错缝、灰缝和局部黄褐色窑变。",
+      "bake_seconds": 1.37
+    },
+    {
+      "key": "hk_red_brick",
+      "title": "旧红砖",
+      "surface_class": "weathered red clay brick",
+      "source_model_id": "B355151718701063A0",
+      "source_image": "B355151718701063A0/B355151718701063A0_001.jpg",
+      "source_image_sha256": "b786b6c5d18a5390164287135527997fd43ad3157b4e05dde38372e6afdb32e2",
+      "source_crop_top_left_xywh": [
+        552,
+        1440,
+        192,
+        192
+      ],
+      "seamless_wrap": "2 x 2 mirror of a resized real-photo swatch",
+      "seamless_input_mean_linear_rgb": [
+        0.45945,
+        0.30354,
+        0.21261
+      ],
+      "seamless_input_std_linear_rgb": [
+        0.072,
+        0.06131,
+        0.06451
+      ],
+      "estimated_roughness_stops_luminance_to_value": [
+        [
+          0.055,
+          0.95
+        ],
+        [
+          0.175,
+          0.74
+        ]
+      ],
+      "estimated_bump_strength": 0.54,
+      "estimated_bump_distance_m_at_one_metre_uv_tile": 0.012,
+      "estimated_map_mean": {
+        "BaseColor": [
+          0.45511,
+          0.29994,
+          0.21033
+        ],
+        "Normal": [
+          0.50105,
+          0.50005,
+          0.99976
+        ],
+        "Roughness": [
+          0.87382,
+          0.87382,
+          0.87382
+        ]
+      },
+      "estimated_map_stats": {
+        "BaseColor": {
+          "channel_min": [
+            0.23529,
+            0.1451,
+            0.0
+          ],
+          "channel_max": [
+            0.81961,
+            0.57255,
+            0.4902
+          ],
+          "channel_std": [
+            0.0713,
+            0.06063,
+            0.0631
+          ]
+        },
+        "Normal": {
+          "channel_min": [
+            0.27843,
+            0.32157,
+            0.92941
+          ],
+          "channel_max": [
+            0.75686,
+            0.67843,
+            1.0
+          ],
+          "channel_std": [
+            0.026,
+            0.02188,
+            0.00288
+          ]
+        },
+        "Roughness": {
+          "channel_min": [
+            0.74118,
+            0.74118,
+            0.74118
+          ],
+          "channel_max": [
+            0.94902,
+            0.94902,
+            0.94902
+          ],
+          "channel_std": [
+            0.05414,
+            0.05414,
+            0.05414
+          ]
+        }
+      },
+      "maps": {
+        "BaseColor": {
+          "file": "maps/hk_red_brick_BaseColor.png",
+          "bytes": 1243001,
+          "sha256": "180d20140694679e2a369e50201a39e0ee7022bc0b967d57f32beb6bbed29de8",
+          "colorspace": "sRGB"
+        },
+        "Normal": {
+          "file": "maps/hk_red_brick_Normal.png",
+          "bytes": 1301930,
+          "sha256": "3e957dfa73fe7b84925c0aa556730b7081450ce0d142735e70059c762efedc55",
+          "colorspace": "Non-Color"
+        },
+        "Roughness": {
+          "file": "maps/hk_red_brick_Roughness.png",
+          "bytes": 674922,
+          "sha256": "3f229956a7b7c4ab005d56df91af7a2732f6d6634fb12dd89f1d82858a40ad63",
+          "colorspace": "Non-Color"
+        }
+      },
+      "notes": "从同一扫描图集的无孔洞红砖区域取得，焙烧深浅和灰缝保留。",
+      "bake_seconds": 1.46
+    }
+  ],
+  "elapsed_seconds": 19.61
+}

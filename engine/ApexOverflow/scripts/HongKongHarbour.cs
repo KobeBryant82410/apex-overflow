@@ -10,7 +10,6 @@ internal static class HongKongHarbour
         shader_type spatial;
         render_mode cull_disabled, specular_schlick_ggx;
         uniform float sea_level;
-        uniform float night=0.;
         uniform float rain = 0.0;
         varying vec2 position_m;
         void vertex() {
@@ -35,13 +34,16 @@ internal static class HongKongHarbour
             NORMAL = normalize(mat3(VIEW_MATRIX) * direction);
             float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
             vec3 tint = mix(vec3(0.030, 0.145, 0.135), vec3(0.014, 0.093, 0.11), exposure);
-            ALBEDO = mix(tint, vec3(0.027, 0.077, 0.092), grazing)*mix(1.,.44,night);
+            ALBEDO = mix(tint, vec3(0.027, 0.077, 0.092), grazing)*.44;
             ROUGHNESS = 0.19 + 0.13 * rain;
             SPECULAR = 0.46;
-            vec2 ray=normalize(position_m-CAMERA_POSITION_WORLD.xz);
-            float column=atan(ray.y,ray.x)*113.+surface.x*31.;
-            float shimmer=pow(max(0.,sin(column)*cos(column*.41)),5.);
-            EMISSION=night*mix(vec3(.07,.29,.48),vec3(.95,.47,.16),step(0.,sin(column*.13)))*shimmer*.32;
+            EMISSION=vec3(0.);
+            {
+                vec2 ray=normalize(position_m-CAMERA_POSITION_WORLD.xz);
+                float column=atan(ray.y,ray.x)*113.+surface.x*31.;
+                float shimmer=pow(max(0.,sin(column)*cos(column*.41)),5.);
+                EMISSION=mix(vec3(.07,.29,.48),vec3(.95,.47,.16),step(0.,sin(column*.13)))*shimmer*.32;
+            }
         }
         """;
 
@@ -73,6 +75,8 @@ internal static class HongKongHarbour
             surface.AddVertex(vertex);
         }
 
+        // Index the full vertex (including wave exposure) without moving the coastline.
+        surface.Index();
         var water = new ShaderMaterial { Shader = new Shader { Code = Reflections } };
         water.SetShaderParameter("sea_level", seaLevel);
         world.LakeMaterial = water;

@@ -1,6 +1,6 @@
 # 工具与数据烘焙索引
 
-`logs/` 是可丢弃的本地工作区：运行日志、临时截图、下载缓存、旧阶段导出和探针结果都放在那里。项目已经清空该目录；需要时，下面的预览脚本和烘焙脚本会自动重建所需子目录。正式运行文件只保留在 `engine/ApexOverflow/assets/` 与 `release/godot/assets/`，不要再把临时产物放进根目录。
+`logs/` 是可丢弃的本地工作区：运行日志、临时截图、下载缓存、旧阶段导出和探针结果都放在那里，不进入 Git。当前仅保留香港地图的小型台账、原始数据缓存和本机补装的 Python 依赖；需要时，下面的预览脚本和烘焙脚本会自动重建其余子目录。正式运行文件统一放在 `release/godot/assets/`；`engine/` 保持纯代码目录，从源码重建前再按根目录 README 临时复制资源。
 
 ## 香港维多利亚港环线
 
@@ -16,7 +16,7 @@
 | `audit_kowloon_course.py` | 检查索引、有限坐标、三角面与车行净空 |
 | `hongkong-preview.cmd` | 构建 C# 并以展示画质直接打开香港预览 |
 
-`routes/pavement.bin` 分为滨水铺装、街道人行区、公园步道和建筑外开放场地四类。`frontage.csv` 保存贴墙窗扇、店招与公共座椅锚点，`trees.csv` 保存沿街树阵位置，`kowloon.bin` 是实景建筑合批数据，`harbour.bin` 是海面网格，`kowloon.png` 是世界地图缩略图。修改生成器后，将结果同时同步到 `engine/ApexOverflow/assets/models/hongkong/routes/` 与 `release/godot/assets/models/hongkong/routes/`。
+`routes/pavement.bin` 分为滨水铺装、街道人行区、公园步道和建筑外开放场地四类。`frontage.csv` 保存贴墙窗扇、店招与公共座椅锚点，`trees.csv` 保存沿街树阵位置，`kowloon.bin` 是实景建筑合批数据，`harbour.bin` 是海面网格，`kowloon.png` 是世界地图缩略图。修改生成器后，将结果同步到唯一运行时资源库 `release/godot/assets/models/hongkong/routes/`；如需从源码启动 Godot 工程，再把整个 `assets/` 临时复制到 `engine/ApexOverflow/assets/`。
 
 重新烘焙 Open3Dhk 数据时还需要原始下载缓存 `logs/hk-frontage/`；它体积约 2 GB，已完成烘焙后被清理。再次生成可按 `hongkong_tiles.py` → `hongkong_import.py` → `fetch_hongkong_workshop.py` → `build_kowloon_mesh.py` 的顺序恢复。
 

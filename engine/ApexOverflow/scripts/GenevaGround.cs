@@ -102,8 +102,8 @@ internal static class GenevaGround
         world.AddChild(new MeshInstance3D
         {
             Name = "GenevaProceduralGround",
-            Mesh = new PlaneMesh { Size = new Vector2(4000, 4800) },
-            Position = new Vector3(300, 4.79f, -900),
+            Mesh = new PlaneMesh { Size = new Vector2(4000, world.Def.Id == "zurich" ? 4000 : 4800) },
+            Position = world.Def.Id == "zurich" ? new Vector3(0, 4.79f, 0) : new Vector3(300, 4.79f, -900),
             MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });

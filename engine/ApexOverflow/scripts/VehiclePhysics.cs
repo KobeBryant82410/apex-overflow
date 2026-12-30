@@ -249,8 +249,8 @@ public sealed class VehiclePhysics
         RailLateralOffset = route.Def.Layout switch
         {
             "city-vision" => 0.22f,
-            "geneva" => GenevaCircuit.Shoulder,
-            "hongkong" => HongKongCircuit.Shoulder,
+            "geneva" or "zurich" => GenevaCircuit.Shoulder,
+            "hongkong" => route.Def.Id == "hongkong" ? .65f : HongKongCircuit.Shoulder,
             _ => DefaultRailLateralOffset,
         };
         Fuel = TankCapacity;
@@ -360,7 +360,7 @@ public sealed class VehiclePhysics
 
     /// <summary>护栏内侧碰撞面所允许的车辆中心横向范围（随车宽变化，和可视 W 型护栏对齐）。</summary>
     private float CourseInset => Route.Def.Id == "hongkong" ? .155f : RailInnerFaceInset;
-    public float GuardCenterLimit => Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - Def.CarWidth * 0.5f;
+    public float GuardCenterLimit => Route.HalfWidthAt(Proj.S) + RailLateralOffset - CourseInset - RailClearance - Def.CarWidth * 0.5f;
 
     public void SetVehicle(VehicleDef def, bool refuel = true)
     {
@@ -471,9 +471,9 @@ public sealed class VehiclePhysics
         float effectiveTop = Def.TopSpeed * TopSpeedScale;
         float speedFrac = Mathf.Clamp(absSpeed / Mathf.Max(1f, Def.TopSpeed * TopSpeedScale), 0f, 1.25f);
 
-        bool offroad = !wasAirborne && Mathf.Abs(p.Lateral) > Route.HalfWidth + 0.25f;
+        bool offroad = !wasAirborne && Mathf.Abs(p.Lateral) > Route.HalfWidthAt(p.S) + 0.25f;
         Offroad = offroad;
-        float offroadDepth = offroad ? Mathf.Clamp((Mathf.Abs(p.Lateral) - Route.HalfWidth) / (GuardMargin + 0.6f), 0f, 1f) : 0f;
+        float offroadDepth = offroad ? Mathf.Clamp((Mathf.Abs(p.Lateral) - Route.HalfWidthAt(p.S)) / (GuardMargin + 0.6f), 0f, 1f) : 0f;
         float offroadGrip = Mathf.Lerp(0.62f, 0.92f, Def.OffroadRetention);
         UpdateNitro(dt, input.Boost, vLong, absSpeed, offroad);
 
@@ -579,7 +579,7 @@ public sealed class VehiclePhysics
             Vector3 cfwd = new(Mathf.Sin(Yaw), 0f, Mathf.Cos(Yaw));
             Vector3 cright = new(cfwd.Z, 0f, -cfwd.X);
             float lateralExtent = halfW * Mathf.Abs(cright.Dot(q.Right)) + halfL * Mathf.Abs(cfwd.Dot(q.Right));
-            float guardCenter = Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
+            float guardCenter = Route.HalfWidthAt(q.S) + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
             if (Mathf.Abs(q.Lateral) > guardCenter)
             {
                 float sign = Mathf.Sign(q.Lateral);
@@ -750,7 +750,7 @@ public sealed class VehiclePhysics
         if (horizontalSpeed > 2f)
         {
             float halfW = Def.CarWidth * 0.5f;
-            float safeLateral = Mathf.Max(1.2f, Route.HalfWidth + RailLateralOffset
+            float safeLateral = Mathf.Max(1.2f, Route.HalfWidthAt(q.S) + RailLateralOffset
                                                    - CourseInset - RailClearance - halfW - 0.85f);
             float heldLateral = Mathf.Clamp(q.Lateral * AirLaneHold + steerInput * 1.8f, -safeLateral, safeLateral);
             float lookahead = Mathf.Clamp(horizontalSpeed * 0.20f, 7f, 24f);
@@ -803,7 +803,7 @@ public sealed class VehiclePhysics
             Vector3 cfwd = new(Mathf.Sin(Yaw), 0f, Mathf.Cos(Yaw));
             Vector3 cright = new(cfwd.Z, 0f, -cfwd.X);
             float lateralExtent = halfW * Mathf.Abs(cright.Dot(q.Right)) + halfL * Mathf.Abs(cfwd.Dot(q.Right));
-            float guardCenter = Route.HalfWidth + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
+            float guardCenter = Route.HalfWidthAt(q.S) + RailLateralOffset - CourseInset - RailClearance - lateralExtent;
             if (Mathf.Abs(q.Lateral) > guardCenter)
                 Position -= q.Right * Mathf.Sign(q.Lateral) * (Mathf.Abs(q.Lateral) - guardCenter);
             q = Route.Project(Position, q.Index);

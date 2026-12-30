@@ -42,6 +42,7 @@ public sealed class TrackRoute
     public float ControlScale { get; private set; } = 1f;
     public RouteSample[] Samples { get; private set; } = Array.Empty<RouteSample>();
     public float HalfWidth => Def.HalfWidth;
+    public float HalfWidthAt(float s) => Def.Id == "hongkong" ? HongKongCircuit.HalfWidth(s) : HalfWidth;
     public TrackTheme[] ZoneThemes { get; }
     public float BlockLength { get; private set; }
     public int ZoneCount => ZoneThemes.Length;
@@ -87,6 +88,7 @@ public sealed class TrackRoute
         {
             ctrl = CityWorkshop.Read(def.Layout, def.CityRouteNumber);
         }
+        else if (def.Layout == "zurich") ctrl = GenevaCircuit.BuildPath(ZurichCircuit.Root);
         else if (def.Layout == "geneva")
         {
             ctrl = GenevaCircuit.BuildPath();
@@ -1019,7 +1021,7 @@ public sealed class TrackRoute
             Tangent = smp.Tan,
             Right = smp.Right,
             RoadY = point.Y,
-            Offroad = Mathf.Abs(lateral) > HalfWidth + 0.4f,
+            Offroad = Mathf.Abs(lateral) > HalfWidthAt(s) + 0.4f,
             Theme = smp.Theme,
             ZoneIndex = smp.ZoneIndex,
         };

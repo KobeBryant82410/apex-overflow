@@ -463,7 +463,7 @@ public sealed partial class GameRoot
         }
         Scroll(_aiCountWheel, 3);
         string[] cars = { "mclaren-720s", "mclaren-720s", "porsche-911-gt3" };
-        string[] styles = { AiStrategies.Attack, AiStrategies.Defend, AiStrategies.Pace };
+        string[] styles = { AiStrategies.Attack, AiStrategies.Pace, AiStrategies.Attack };
         for (int slot = 0; slot < 3; slot++)
         {
             Scroll(_aiVehicleWheels[slot], 1 + Array.FindIndex(AiVehicleDeck, vehicle => vehicle.Id == cars[slot]));

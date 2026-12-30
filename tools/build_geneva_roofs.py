@@ -21,10 +21,10 @@ TO_LV95 = Transformer.from_crs(4978, 2056, always_xy=True)
 TO_WGS84 = Transformer.from_crs(4978, 4979, always_xy=True)
 
 
-def read_district(path):
+def read_district(path, signature=b"GVA2"):
     with path.open("rb") as stream:
         tag, count = struct.unpack("<4si", stream.read(8))
-        if tag != b"GVA2":
+        if tag != signature:
             raise ValueError("Expected a GVA2 district")
         for _ in range(count):
             _, size = struct.unpack("<fi", stream.read(8))
@@ -32,7 +32,7 @@ def read_district(path):
             yield shapely.Polygon(points).buffer(0), points[0]
 
 
-def survey_roofs(path):
+def survey_roofs(path, origin=(2500000, 1118000)):
     # The pinned B3DM tiles contain a single GLB with Draco-compressed meshes.
     raw = path.read_bytes()
     tag, _, _, fj, fb, bj, bb = struct.unpack_from("<4s6I", raw)
@@ -55,7 +55,7 @@ def survey_roofs(path):
             ecef = (local[:, [0, 2, 1]] * [1, -1, 1] + center).T
             east, north, _ = TO_LV95.transform(*ecef)
             _, _, height = TO_WGS84.transform(*ecef)
-            xyz = np.column_stack((east - 2500000, height, 1118000 - north))
+            xyz = np.column_stack((east - origin[0], height, origin[1] - north))
             faces = xyz[mesh.faces]
             normals = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
             upward = normals[:, 1] > 0.35 * np.linalg.norm(normals, axis=1)
@@ -112,16 +112,20 @@ def main():
     default = Path(__file__).resolve().parents[1] / "engine/ApexOverflow/assets/models/geneva"
     parser.add_argument("--output", type=Path, default=default)
     args = parser.parse_args()
-    source = args.source / "data/swissbuildings3d"
+    fit_roofs(args.source / "data/swissbuildings3d", args.output)
+
+
+def fit_roofs(source, output_dir, origin=(2500000, 1118000), signature=b"GVA2"):
+    args = argparse.Namespace(output=output_dir)
     tiles = json.loads((source / "index.json").read_text(encoding="utf-8-sig"))["tiles"]
-    buildings, anchors = zip(*read_district(args.output / "district.bin"))
+    buildings, anchors = zip(*read_district(args.output / "district.bin", signature))
     index = shapely.STRtree(buildings)
     roofs = defaultdict(list)
     intersecting = set()
     matches = {}
     best_area = np.zeros(len(buildings))
     for tile in tiles:
-        for group, faces in survey_roofs(source / "tiles" / tile["u"]):
+        for group, faces in survey_roofs(source / "tiles" / tile["u"], origin):
             outline = shapely.union_all(shapely.polygons(faces[:, :, [0, 2]])).buffer(0)
             for key in index.query(outline, predicate="intersects"):
                 intersecting.add(key)

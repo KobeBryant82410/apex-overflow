@@ -290,7 +290,7 @@ public static class CheckpointGateKit
             resolvedTheme = style.Theme == TrackTheme.Endless ? TrackTheme.Alpine : style.Theme;
         ThemeStyle themeStyle = style.Theme == resolvedTheme ? style : GameData.Style(resolvedTheme);
 
-        float halfSpan = route.HalfWidth + (def.IsWorld ? 1.45f : 2.95f);
+        float halfSpan = route.HalfWidthAt(wrappedS) + (def.IsWorld ? 1.45f : 2.95f);
         const float shoulderLift = 0.035f;
         Vector3 roadBase = new(smp.Pos.X, smp.Pos.Y + shoulderLift, smp.Pos.Z);
         Vector3 leftBase = roadBase - smp.Right * halfSpan;

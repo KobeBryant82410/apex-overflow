@@ -52,6 +52,10 @@ public sealed record AiTrackTuning(
                 "geneva", "日内瓦 · 湖岸环线",
                 0.006f, 1.03f, 0.01f, 0.72f, 1.08f, 0.89f, 1.10f, 0.86f, 1.10f, 1.06f, 0.90f,
                 "湖岸直道 · 连弯提前收油，收窄切弯幅度"),
+            ["zurich"] = new(
+                "zurich", "苏黎世 · 双河环线",
+                0.004f, 1.03f, 0.01f, 0.67f, 1.08f, 0.89f, 1.12f, 0.82f, 1.10f, 1.06f, 0.86f,
+                "河岸窄弯 · 提前制动"),
             ["hongkong"] = new(
                 "hongkong", "香港 · 维多利亚港",
                 0.004f, 1.03f, 0.01f, 0.67f, 1.08f, 0.91f, 1.12f, 0.82f, 1.10f, 1.06f, 0.86f,
@@ -64,7 +68,7 @@ public sealed record AiTrackTuning(
 
     public static readonly string[] OfficialTrackIds =
     {
-        "apex-grand", "redwood-rally", "dune-canyon", "neon-metropolis", "endless-horizon", "geneva", "hongkong",
+        "apex-grand", "redwood-rally", "dune-canyon", "neon-metropolis", "endless-horizon", "geneva", "hongkong", "zurich",
     };
 
     public static AiTrackTuning ForTrack(string? trackId)

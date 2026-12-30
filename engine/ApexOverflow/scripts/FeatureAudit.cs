@@ -193,7 +193,7 @@ public static class FeatureAudit
                 new[] { new AiTrafficNeighbor(12f, -2.8f, 25f, 0) }, 0.016f,
                 AiTrackTuning.ForTrack("dune-canyon"));
             Check(duneTraffic.Action == AiTrafficAdvisor.ActionOvertake
-                  && duneTraffic.LaneDelta > trafficProbe.LaneDelta,
+                  && Mathf.Abs(duneTraffic.LaneDelta) > Mathf.Abs(trafficProbe.LaneDelta),
                 "track-tuned-traffic-lane-rate");
 
             var tunedTrackIds = new HashSet<string>(StringComparer.Ordinal);

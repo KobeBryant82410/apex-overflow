@@ -35,9 +35,16 @@ internal static class GenevaLake
             shader_type spatial;
             render_mode cull_disabled, specular_schlick_ggx;
             uniform float rain = 0.0;
+            uniform float wave_height = 0.0;
             varying vec2 metres;
+            varying vec2 swell;
             void vertex() {
                 metres = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+                vec2 a = vec2(.64, .48), b = vec2(-.48, 1.12);
+                float phase_a = dot(metres, a) + TIME * 2.80;
+                float phase_b = dot(metres, b) + TIME * 3.46;
+                VERTEX.y += wave_height * (.62 * sin(phase_a) + .38 * sin(phase_b));
+                swell = wave_height * (.62 * a * cos(phase_a) + .38 * b * cos(phase_b));
             }
             // Attenuate capillary waves once one pixel covers more than half a cycle.
             vec2 slope(vec2 k, float speed, float amplitude) {
@@ -52,7 +59,7 @@ internal static class GenevaLake
                           + slope(vec2(-12.7, 16.8), 5.7, 0.031)
                           + slope(vec2(27.0, 23.4), 7.3, 0.026 + rain * 0.04)
                           + slope(vec2(19.1, -46.5), 9.0, 0.018 + rain * 0.04);
-                tilt *= 1.0 + rain * 0.48;
+                tilt = swell + tilt * (1.0 + rain * 0.48);
                 NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(-tilt.x, 1.0, -tilt.y));
                 float depth_tint = smoothstep(0.0, 1.0, dot(NORMAL, VIEW));
                 ALBEDO = mix(vec3(0.009, 0.058, 0.078), vec3(0.017, 0.166, 0.155), depth_tint);

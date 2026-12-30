@@ -80,10 +80,10 @@ internal static class HongKongRailings
             for(int i=first;i<Mathf.Min(first+48,samples.Length);i++)
             {
                 var a=samples[i];var c=samples[(i+1)%samples.Length];
-                int kind=a.Pos.Y>5.1f || a.S is >8750 and <9030 ? 2 : a.S is <1540 or >2770 and <5750 or >8630 ? 1 : 0;
+                int kind=a.Pos.Y>5.1f ? 2 : a.S is <1950 or >4839 and <6162 or >18312 ? 1 : 0;
                 foreach(int side in new[]{-1,1})
                 {
-                    Vector3 Edge(RouteSample p)=>p.Pos+Vector3.Up*.035f+p.Right*side*(route.HalfWidth+HongKongCircuit.Shoulder);
+                    Vector3 Edge(RouteSample p)=>p.Pos+Vector3.Up*.035f+p.Right*side*(route.HalfWidthAt(p.S)+.65f);
                     var start=Edge(a);var end=Edge(c);var z=(end-start)*.5f;
                     var basis=new Basis(Vector3.Up.Cross(z).Normalized(),Vector3.Up,z);
                     groups[kind].Add(new(basis,start-origin));totals[kind]++;

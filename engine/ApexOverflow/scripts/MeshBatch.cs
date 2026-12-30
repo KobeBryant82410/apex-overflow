@@ -1,16 +1,24 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 namespace ApexOverflowNative;
 
 /// <summary>轻量三角形合批工具：道路、地形、岩层与城市体量全部合并为少量 draw call。</summary>
 public sealed class MeshBatch
 {
-    private readonly SurfaceTool _st = new();
+    private readonly List<Vector3> _vertices = new();
+    private readonly List<Vector3> _normals = new();
+    private readonly List<Vector2> _uv = new();
+    private readonly List<Color> _colors = new();
+    private readonly List<int> _indices = new();
 
-    public MeshBatch()
+    private void Vertex(Vector3 position, Vector3 normal, Vector2 uv, Color color)
     {
-        _st.Begin(Mesh.PrimitiveType.Triangles);
+        _vertices.Add(position);
+        _normals.Add(normal);
+        _uv.Add(uv);
+        _colors.Add(color);
     }
 
     public void Tri(Vector3 a, Vector3 b, Vector3 c, Color color, Vector3? desiredNormal = null)
@@ -23,14 +31,13 @@ public sealed class MeshBatch
             (b, c) = (c, b);
             n = -n;
         }
-        _st.SetColor(color);
-        _st.SetNormal(n);
-        _st.SetUV(new Vector2(0f, 0f));
-        _st.AddVertex(a);
-        _st.SetUV(new Vector2(1f, 0f));
-        _st.AddVertex(b);
-        _st.SetUV(new Vector2(0.5f, 1f));
-        _st.AddVertex(c);
+        int first = _vertices.Count;
+        Vertex(a, n, new Vector2(0f, 0f), color);
+        Vertex(b, n, new Vector2(1f, 0f), color);
+        Vertex(c, n, new Vector2(0.5f, 1f), color);
+        _indices.Add(first);
+        _indices.Add(first + 1);
+        _indices.Add(first + 2);
     }
 
     public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color, Vector3? desiredNormal = null)
@@ -51,20 +58,18 @@ public sealed class MeshBatch
             (ub, ud) = (ud, ub);
             n = -n;
         }
-        _st.SetColor(color);
-        _st.SetNormal(n);
-        _st.SetUV(ua);
-        _st.AddVertex(a);
-        _st.SetUV(ub);
-        _st.AddVertex(b);
-        _st.SetUV(uc);
-        _st.AddVertex(c);
-        _st.SetUV(ud);
-        _st.AddVertex(d);
-        _st.SetUV(ua);
-        _st.AddVertex(a);
-        _st.SetUV(uc);
-        _st.AddVertex(c);
+        // Keep ABC, DAC winding and share only within one face to preserve UV and normal seams.
+        int first = _vertices.Count;
+        Vertex(a, n, ua, color);
+        Vertex(b, n, ub, color);
+        Vertex(c, n, uc, color);
+        Vertex(d, n, ud, color);
+        _indices.Add(first);
+        _indices.Add(first + 1);
+        _indices.Add(first + 2);
+        _indices.Add(first + 3);
+        _indices.Add(first);
+        _indices.Add(first + 2);
     }
 
     public void Box(Vector3 center, Vector3 size, Color color, float yaw = 0f)
@@ -181,8 +186,16 @@ public sealed class MeshBatch
 
     public ArrayMesh BuildMesh(string resourceName = "MeshBatch")
     {
-        ArrayMesh mesh = _st.Commit();
-        mesh.ResourceName = resourceName;
+        var mesh = new ArrayMesh { ResourceName = resourceName };
+        if (_vertices.Count == 0) return mesh;
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _vertices.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = _normals.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = _colors.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         return mesh;
     }
 

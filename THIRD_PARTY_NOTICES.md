@@ -28,6 +28,7 @@ No photogrammetry mesh, orthophoto, water mask or photo texture from that upstre
 
 - `engine/ApexOverflow/assets/ui/lobby/geneva.jpg` — Geneva lakeside backdrop retained from the project's earlier lobby UI.
 - `engine/ApexOverflow/assets/ui/lobby/hongkong.jpg` — Victoria Harbour panorama supplied by the project owner for the Hong Kong destination preview.
+- `engine/ApexOverflow/assets/ui/lobby/zurich.jpg` — Zurich Limmat panorama from Quaibrücke (*Zürich view Quaibrücke 20200702*), downloaded from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Z%C3%BCrich_view_Quaibr%C3%BCcke_20200702.jpg), photograph by **Daniel Kraft**, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Adapted by resizing to 2560×1331 JPEG; the adapted image is shared under the same CC BY-SA 3.0 license.
 
 ## 历史网页工程依赖（不随 Godot 原生包分发）
 
@@ -518,3 +519,8 @@ The fourth playlist entry, `huanghou_dadao_dong.mp3` (“皇后大道东”), wa
 extracted from a video file supplied locally by the user at their request. It
 is not part of the open-source repository payload and no additional
 redistribution license is asserted here.
+
+
+## 苏黎世双河环线 / Zürich
+
+Geographic extracts via [Slop Zürich](https://github.com/colorfield/slop-zurich/tree/d5957fd1ba081e0fa3835cca4b442f201e6a9506). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for roads, railways, parks, water and footprints. The adapted OSM database under assets/models/zurich is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © [swisstopo](https://www.swisstopo.admin.ch/) for swissBUILDINGS3D 3.0 and swissALTIRegio. [Stadt Zürich](https://data.stadt-zuerich.ch/dataset/geo_baumkataster) Baumkataster, open government data. Adaptations include clipping, smoothing, roof fitting, tree selection and water tessellation. Local reconstruction scripts are tools/build_zurich.py and tools/zurich_water.py.

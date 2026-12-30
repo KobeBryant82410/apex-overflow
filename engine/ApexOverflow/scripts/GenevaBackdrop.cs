@@ -42,18 +42,18 @@ internal static class GenevaBackdrop
         }
         """;
 
-    public static void Build(RaceWorld world)
+    public static void Build(RaceWorld world, string path = DataPath)
     {
-        if (!RuntimeAssets.Exists(DataPath))
+        if (!RuntimeAssets.Exists(path))
         {
-            GD.PushWarning("Missing Geneva swissALTIRegio backdrop: " + DataPath);
+            GD.PushWarning("Missing Geneva swissALTIRegio backdrop: " + path);
             return;
         }
-        using var reader = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(DataPath)));
+        using var reader = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
         var material = new ShaderMaterial { Shader = new Shader { Code = TerrainShader } };
         int triangles = AddGrid(world, reader, material, false);
         triangles += AddGrid(world, reader, material, true);
-        GD.Print($"[Geneva] swissALTIRegio triangles={triangles} extent=90.75km");
+        GD.Print($"[{world.Def.Layout}] swissALTIRegio triangles={triangles} extent=90.75km");
     }
 
     private static int AddGrid(RaceWorld world, BinaryReader reader, Material material, bool far)
@@ -62,6 +62,8 @@ internal static class GenevaBackdrop
         int columns = reader.ReadUInt16(), rows = reader.ReadUInt16();
         float step = reader.ReadSingle(), x0 = reader.ReadSingle(), z0 = reader.ReadSingle();
         float scale = reader.ReadSingle();
+        var center = world.Def.Id == "zurich" ? Vector2.Zero : new Vector2(300,-900);
+        float halfZ = world.Def.Id == "zurich" ? 2000 : 2400;
         var positions = new Vector3[columns * rows];
         var normals = new Vector3[positions.Length];
         var indices = new List<int>(6 * (columns - 1) * (rows - 1));
@@ -70,7 +72,7 @@ internal static class GenevaBackdrop
         {
             float x = x0 + i * step, z = z0 + j * step;
             float height = reader.ReadInt16() * scale;
-            float dx = MathF.Abs(x - 300f), dz = MathF.Abs(z + 900f);
+            float dx = MathF.Abs(x - center.X), dz = MathF.Abs(z - center.Y);
             float radius = MathF.Sqrt(dx * dx + dz * dz);
             // Curvature and atmospheric refraction lower distant ridgelines.
             height -= 0.87f * radius * radius / (2f * 6371000f);
@@ -82,7 +84,7 @@ internal static class GenevaBackdrop
             else
             {
                 // Blend into the level city apron outside the 4 x 4.8 km racing district.
-                float edge = MathF.Max(dx - 2000f, dz - 2400f);
+                float edge = MathF.Max(dx - 2000f, dz - halfZ);
                 height = Mathf.Lerp(-4f, height, Mathf.SmoothStep(0f, 600f, edge));
             }
             positions[j * columns + i] = new Vector3(x, 5f + height, z);
@@ -96,9 +98,9 @@ internal static class GenevaBackdrop
             float riseZ = positions[j == 0 ? a : a - columns].Y - positions[j == rows - 1 ? a : a + columns].Y;
             normals[a] = new Vector3(riseX, 2f * step, riseZ).Normalized();
             if (i == columns - 1 || j == rows - 1) continue;
-            float dx = MathF.Abs(positions[a].X + step * 0.5f - 300f);
-            float dz = MathF.Abs(positions[a].Z + step * 0.5f + 900f);
-            if (far ? MathF.Max(dx, dz) < 12100f - step : dx < 2000f && dz < 2400f) continue;
+            float dx = MathF.Abs(positions[a].X + step * 0.5f - center.X);
+            float dz = MathF.Abs(positions[a].Z + step * 0.5f - center.Y);
+            if (far ? MathF.Max(dx, dz) < 12100f - step : dx < 2000f && dz < halfZ) continue;
             int b = a + columns;
             indices.Add(a); indices.Add(a + 1); indices.Add(b);
             indices.Add(b); indices.Add(a + 1); indices.Add(b + 1);

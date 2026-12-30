@@ -19,6 +19,8 @@ public sealed partial class GameRoot : Node3D
     private bool _autoDrive;
     private float _timeScale = 1f;
     private int _captureFrame = -1;
+    private ulong _previousCaptureTick;
+    private readonly List<double> _frameTimes = new();
     private string _screenshotPath = "";
     private bool _raceArgs;
     private bool _openSettingsAtStart;
@@ -33,6 +35,7 @@ public sealed partial class GameRoot : Node3D
     private int _captureStartFrame;
     private ulong _totalCaptureStartUsec;
     private int _totalCaptureStartFrame;
+    private ulong _diagLastUsec;
 
     private Node3D? _lobbyRoot;
     private Node3D? _turntable;
@@ -203,6 +206,44 @@ public sealed partial class GameRoot : Node3D
         var args = OS.GetCmdlineUserArgs();
         if (args.Length == 0 && GetWindow().Mode == Window.ModeEnum.Windowed)
             GetWindow().Mode = Window.ModeEnum.Maximized;
+        if (args.Contains("--train-ai-overtake"))
+        {
+            string outPath = "", bakeCs = "";
+            int rounds = 10, episodes = 48;
+            foreach (string a in args)
+            {
+                if (a.StartsWith("--out=", StringComparison.Ordinal)) outPath = a[6..];
+                else if (a.StartsWith("--bake-cs=", StringComparison.Ordinal)) bakeCs = a[10..];
+                else if (a.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(a[9..], out int r)) rounds = r;
+                else if (a.StartsWith("--episodes=", StringComparison.Ordinal) && int.TryParse(a[11..], out int ep)) episodes = ep;
+            }
+            if (string.IsNullOrWhiteSpace(outPath))
+                outPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".",
+                    "assets/ai/overtake_policy.json");
+            int rlExit = AiOvertakeTrainer.Run(outPath, Mathf.Clamp(rounds, 1, 100), Mathf.Clamp(episodes, 8, 256),
+                bakeCsPath: bakeCs);
+            GD.Print($"[RL] exit={rlExit}");
+            GetTree().Quit(rlExit);
+            return;
+        }
+        if (args.Contains("--probe-ai"))
+        {
+            string[] probes =
+            {
+                AiCompanionRoster.RunSelfTestProbe(),
+                AiTrafficAdvisor.RunSelfTestProbe(),
+                AiOvertakeTrainer.RunPolicyAudit(),
+                FeatureAudit.RunProbe(),
+            };
+            int aiExit = 0;
+            foreach (string p in probes)
+            {
+                GD.Print($"[ApexAiProbe] {p}");
+                if (!p.Contains("PASS", StringComparison.Ordinal)) aiExit = 1;
+            }
+            GetTree().Quit(aiExit);
+            return;
+        }
         if (args.Contains("--selftest"))
         {
             int exit = NativeSelfTest.Run(this);
@@ -219,7 +260,7 @@ public sealed partial class GameRoot : Node3D
         ParseArgs(args);
         if (args.Contains("--track=hongkong") && _selectedTrack.Id != "hongkong")
         {
-            GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查维港路线及街区文件。");
+            GD.PushError($"[{_selectedTrack.Id}] {_selectedTrack.ShortName}地图数据尚未就绪");
             GetTree().Quit(1);
             return;
         }
@@ -275,7 +316,6 @@ public sealed partial class GameRoot : Node3D
         _selectedVehicle = string.IsNullOrEmpty(vehicleId) ? HomeGarageDeck()[0] : GameData.Vehicle(vehicleId);
         string screen = Val("--screen=");
         _raceArgs = screen == "race";
-        _harbourNight=args.Contains("--hk-night");
         _autoDrive = args.Contains("--auto");
         _autoNitro = args.Contains("--auto-nitro");
         _timeScale = Mathf.Clamp(float.TryParse(Val("--time-scale=", "1"), out var ts) ? ts : 1f, 0.25f, 8f);
@@ -286,7 +326,7 @@ public sealed partial class GameRoot : Node3D
         if (int.TryParse(Val("--weather=", ""), out var wv))
             _weatherVariant = Mathf.Clamp(wv, 0, 2);
         else
-            _weatherVariant = PlayerProfile.WeatherVariant;
+            _weatherVariant = _selectedTrack.Id == "hongkong" ? 0 : PlayerProfile.WeatherVariant;
         _openSettingsAtStart = args.Contains("--open-settings");
         _openGalleryAtStart = args.Contains("--open-gallery");
         string quality = Val("--quality=").Trim().ToLowerInvariant();
@@ -498,7 +538,7 @@ public sealed partial class GameRoot : Node3D
         "redwood-rally" => "开放雨林拉力：大 S、反向弯与双发卡穿梭巨杉林，\n冲过终点即完赛，无需折返起点。",
         "dune-canyon" => "落日把红岩台地染成金红：高速大弧弯、盲弯S段\n与风蚀砂岩拱门，地平线被晚霞点燃。",
         "neon-metropolis" => "日光写实都会环线：双排浓密高模行道树、精品街墙、\n滨水港湾、南站枢纽与退台塔楼连续展开，\n按手绘线网重建 18.6km 城市赛道。",
-        "geneva" or "hongkong" => def.Description,
+        "geneva" or "hongkong" or "zurich" => def.Description,
         "workshop" => $"{GameData.ThemeLabel(def.Theme)}随机狂想闭环：夸张连续弯与高低起伏，\n单圈 {def.LengthMeters / 1000f:0.0} km · 目标约 {Mathf.RoundToInt(def.TargetTimeSeconds / 60f)} 分钟 · 种子 {def.Seed % 100000:0000}。\n按 R 或返回大厅重掷线路；重开与再来一次保持当前赛道。",
         _ => "云湾九章写实都会远征：从晨曦老城一路穿行至暮色空港，\n九段城市片区各不重样，双倍油箱确保跑完全程，\n也可在燃油耗尽时按里程、速度与漂移结算。",
     };
@@ -1621,7 +1661,9 @@ public sealed partial class GameRoot : Node3D
         index = (index % GameData.Tracks.Length + GameData.Tracks.Length) % GameData.Tracks.Length;
         if (_selectedTrack == GameData.Tracks[index]) return;
         _workshopSource = "classic";
+        if (_selectedTrack.Id == "hongkong") _weatherVariant = PlayerProfile.WeatherVariant;
         _selectedTrack = GameData.Tracks[index];
+        if (_selectedTrack.Id == "hongkong") _weatherVariant = 0;
         if (_selectedTrack.Id == "workshop")
         {
             RollWorkshopPreview("select");
@@ -1697,7 +1739,7 @@ public sealed partial class GameRoot : Node3D
         if ((NetworkRacing && _screen == RootScreen.Racing) || _fadePhase != 0) return;
         if (_screen == RootScreen.Lobby && !_selectedTrack.Available)
         {
-            ShowToast("香港路网接入中，完成后开放", new Color("#7fe4ff"));
+            ShowToast($"{_selectedTrack.ShortName}地图数据未安装", new Color("#7fe4ff"));
             return;
         }
         _audio?.PlayUiConfirm();
@@ -1749,12 +1791,12 @@ public sealed partial class GameRoot : Node3D
         {
             if (fromCli)
             {
-                GD.PushError("[HongKong] 香港地图数据尚未就绪，请检查维港路线及街区文件。");
+                GD.PushError($"[{_selectedTrack.Id}] {_selectedTrack.ShortName}地图数据尚未就绪");
                 GetTree().Quit(1);
                 return;
             }
             ShowLobby();
-            ShowToast("香港路网接入中，完成后开放", new Color("#7fe4ff"));
+            ShowToast($"{_selectedTrack.ShortName}地图数据未安装", new Color("#7fe4ff"));
             return;
         }
         FreeRace();
@@ -1776,6 +1818,12 @@ public sealed partial class GameRoot : Node3D
         _fadeRect.Color = Colors.Transparent;
     }
 
+    private void LogFirstRaceDraw()
+    {
+        RenderingServer.FramePostDraw -= LogFirstRaceDraw;
+        GD.Print($"[RaceLoad] firstDraw={Time.GetTicksMsec() - _loadStart}ms process={Time.GetTicksMsec()}ms");
+    }
+
     private void AdvanceRaceLoad()
     {
         try
@@ -1789,6 +1837,7 @@ public sealed partial class GameRoot : Node3D
             _raceLoad.Dispose();
             _raceLoad = null;
             _loadStatus.Hide();
+            if (_captureFrame >= 0) RenderingServer.FramePostDraw += LogFirstRaceDraw;
             GD.Print($"[RaceLoad] ready={Time.GetTicksMsec() - _loadStart}ms");
         }
         catch (Exception error)
@@ -1805,9 +1854,19 @@ public sealed partial class GameRoot : Node3D
     private IEnumerable<string> LoadRace(bool fromCli)
     {
         bool fullWorld = _selectedTrack.IsWorld && !NetworkRacing && _liteOverride == null;
-        RenderQuality.SetMultiplayerLite(_liteOverride ?? PlayerProfile.MultiplayerLiteRendering, _showcaseQuality || fullWorld);
+        if (_selectedTrack.Id == "hongkong")
+            RenderQuality.SetMode(_liteOverride == true ? RenderQualityMode.MultiplayerLite : RenderQualityMode.HarbourNight);
+        else
+            RenderQuality.SetMultiplayerLite(_liteOverride ?? PlayerProfile.MultiplayerLiteRendering, _showcaseQuality || fullWorld);
         GD.Print($"[RaceLoad] mode={RenderQuality.Mode} start={Time.GetTicksMsec()}ms");
         RenderQuality.ApplyViewport(GetViewport());
+        if (_selectedTrack.Id == "zurich" && RenderQuality.IsShowcase && !_showcaseQuality)
+        {
+            // Retain full geometry and native HUD. Limit the cost of multisampling wet streets.
+            GetViewport().Msaa3D = Viewport.Msaa.Disabled;
+            GetViewport().Scaling3DScale = .88f;
+            RenderingServer.DirectionalShadowAtlasSetSize(2048, false);
+        }
         if (_selectedTrack.Id == "workshop" && !_workshopRolled)
         {
             // CLI 直接开赛或跳过大厅选图时，先掷出与预览一致的随机赛程。
@@ -1821,7 +1880,6 @@ public sealed partial class GameRoot : Node3D
         foreach (string stage in _world.BuildStages(_startS >= 0f ? _startS : 8f)) yield return stage;
         yield return "检查赛道与场景";
         _world.SetWeatherVariant(_weatherVariant);
-        _world.SetHarbourNight(_harbourNight);
         AddChild(_world);
         yield return "布置观众与起点";
         _world.BuildCrowd();
@@ -1902,7 +1960,7 @@ public sealed partial class GameRoot : Node3D
         _lastZone = _world.Route.ZoneAt(_physics.Proj.S);
         _lastTunnelIndex = -1;
         _paused = false;
-        _hud.Visible = true;
+        _hud.Visible = !(_captureFrame > 0 && Array.IndexOf(OS.GetCmdlineUserArgs(), "--clean-frame") >= 0);
         _pausePanel.Visible = false;
         _resultsPanel.Visible = false;
         _world.UpdateAtmosphere(_physics.Proj.S);
@@ -1966,17 +2024,22 @@ public sealed partial class GameRoot : Node3D
         bool night = _world.CurrentStyle.Night;
         bool inTunnel = _world.IsInsideTunnel(_physics.Proj.S);
         float energy = night ? 11f : inTunnel ? 16f : 0f;
-        _headlightL.LightEnergy = energy;
-        _headlightR.LightEnergy = energy;
+        if (_headlightL.LightEnergy != energy)
+        {
+            _headlightL.LightEnergy = energy;
+            _headlightR.LightEnergy = energy;
+        }
         if (energy <= 0f) return;
         Vector3 fwd = new(Mathf.Sin(_physics.Yaw), 0f, Mathf.Cos(_physics.Yaw));
         Vector3 right = new(fwd.Z, 0f, -fwd.X);
-        foreach (var (light, side) in new[] { (_headlightL, -1f), (_headlightR, 1f) })
+        void Aim(SpotLight3D light, float side)
         {
             Vector3 origin = _physics.Position + fwd * 2.05f + right * side * 0.68f + Vector3.Up * 0.62f;
             light.GlobalPosition = origin;
             light.LookAt(origin + fwd * 24f + Vector3.Down * 1.65f + right * side * 1.2f, Vector3.Up);
         }
+        Aim(_headlightL, -1f);
+        Aim(_headlightR, 1f);
     }
 
     private void SnapCrowdQaCamera()
@@ -2995,7 +3058,7 @@ public sealed partial class GameRoot : Node3D
         }
         _weatherVariant = next;
         UpdateWorldWeather();
-        PlayerProfile.SetWeatherVariant(_weatherVariant);
+        if (_selectedTrack.Id != "hongkong") PlayerProfile.SetWeatherVariant(_weatherVariant);
         if (_world != null && _screen != RootScreen.Lobby)
             _world.SetWeatherVariant(_weatherVariant);
         RefreshSettingsUi();
@@ -3254,12 +3317,6 @@ public sealed partial class GameRoot : Node3D
         if (_screen == RootScreen.Racing)
         {
             if (code == Key.Escape) TogglePause();
-            else if (code == Key.L && _selectedTrack.Id=="hongkong" && !_paused)
-            {
-                _harbourNight=!_harbourNight;
-                _world?.SetHarbourNight(_harbourNight);
-                ShowToast(_harbourNight?"维港夜景":"维港日间", Colors.White);
-            }
             else if (code == Key.R && _physics != null && !_paused && !NetworkRacing)
             {
                 _physics.ResetAt(_physics.Proj.S, false);
@@ -3290,6 +3347,21 @@ public sealed partial class GameRoot : Node3D
             return;
         }
         _frameCounter++;
+        if (_captureFrame >= 0 && _frameCounter <= 120)
+        {
+            // CLI 性能采样使用轻量探针，直接观察 GPU 提交量从首帧到稳定态的爬升。
+            ulong probeNow = Time.GetTicksUsec();
+            double probeMs = _diagLastUsec == 0 ? 0.0 : (probeNow - _diagLastUsec) / 1000.0;
+            _diagLastUsec = probeNow;
+            if (_frameCounter <= 8 || (_frameCounter & (_frameCounter - 1)) == 0 || _frameCounter % 30 == 0)
+            {
+                GD.Print($"[PerfProbe] frame={_frameCounter} ms={probeMs:F1} fps={1000.0 / Math.Max(0.001, probeMs):F1} " +
+                         $"primitives={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} " +
+                         $"drawCalls={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} " +
+                         $"objects={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} " +
+                         $"textureMiB={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) / 1048576}");
+            }
+        }
         if (_captureFrame >= 0 && _captureStartUsec == 0 && _frameCounter >= 4)
         {
             _totalCaptureStartUsec = _captureStartUsec = Time.GetTicksUsec();
@@ -3300,6 +3372,13 @@ public sealed partial class GameRoot : Node3D
             // 后半段窗口用于观察剔除着色器首帧编译尖峰后的稳定帧耗。
             _captureStartUsec = Time.GetTicksUsec();
             _captureStartFrame = _frameCounter;
+        }
+        if (_captureFrame >= 30 && _frameCounter >= _captureFrame / 2 && _raceLoad == null)
+        {
+            ulong now = Time.GetTicksUsec();
+            if (_frameCounter == _captureFrame / 2) _frameTimes.Clear();
+            else if (_previousCaptureTick != 0) _frameTimes.Add((now - _previousCaptureTick) / 1000.0);
+            _previousCaptureTick = now;
         }
         UpdateFade((float)delta);
         if (_raceLoad != null) return;
@@ -3363,13 +3442,21 @@ public sealed partial class GameRoot : Node3D
             {
                 string? dir = System.IO.Path.GetDirectoryName(_screenshotPath);
                 if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                ulong end = Time.GetTicksUsec();
+                if (_frameTimes.Count > 0)
+                {
+                    _frameTimes.Sort();
+                    int n = _frameTimes.Count;
+                    double Percentile(double q) => _frameTimes[(int)Math.Ceiling(n * q) - 1];
+                    GD.Print($"[Frames] samples={n} fps={1000 / _frameTimes.Average():F1} p95={Percentile(.95):F2} p99={Percentile(.99):F2} max={_frameTimes[^1]:F2} over60Budget={_frameTimes.Count(ms => ms > 1000.0 / 60)} s={_physics?.Proj.S:F0} textureMiB={RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TextureMemUsed) / 1048576}");
+                }
                 var img = GetViewport().GetTexture().GetImage();
-                Error err = img.SavePng(_screenshotPath);
+                Error err = _screenshotPath.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ? img.SaveJpg(_screenshotPath, .96f) : img.SavePng(_screenshotPath);
                 double avgMs = _captureStartUsec > 0 && _frameCounter > _captureStartFrame
-                    ? (Time.GetTicksUsec() - _captureStartUsec) / 1000.0 / (_frameCounter - _captureStartFrame)
+                    ? (end - _captureStartUsec) / 1000.0 / (_frameCounter - _captureStartFrame)
                     : 0.0;
                 double totalAvgMs = _totalCaptureStartUsec > 0 && _frameCounter > _totalCaptureStartFrame
-                    ? (Time.GetTicksUsec() - _totalCaptureStartUsec) / 1000.0 / (_frameCounter - _totalCaptureStartFrame)
+                    ? (end - _totalCaptureStartUsec) / 1000.0 / (_frameCounter - _totalCaptureStartFrame)
                     : avgMs;
                 long primitives = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
                 long drawCalls = (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
@@ -3405,8 +3492,8 @@ public sealed partial class TrackMinimap : Control
     private Rect2 _mapRect;
     private ImageTexture? _kowloon;
     // Pixel bounds inside the supplied 1500x1000 plot, excluding axes and labels.
-    private static readonly Rect2 KowloonPixels = new(72, 22, 1399, 905);
-    private static readonly Rect2 KowloonWorld = new(-1500, -1000, 4750, 3250);
+    private static readonly Rect2 KowloonPixels = new(0, 0, 750, 750);
+    private static readonly Rect2 KowloonWorld = new(-3000, -2000, 6000, 6000);
     private float _minX, _minZ, _centerX, _centerZ, _scale = 1f;
     private TrackRoute? _route;
     private Vector2 _carPoint;
@@ -3444,7 +3531,7 @@ public sealed partial class TrackMinimap : Control
         _scale = MathF.Min(_mapRect.Size.X / rangeX, _mapRect.Size.Y / rangeZ) * 0.94f;
 
         _kowloon = null;
-        const string chart = HongKongCircuit.Root + "routes/kowloon.png";
+        const string chart = HongKongCircuit.Root + "routes/night-chart.png";
         if (route.Def.Id == "hongkong" && RuntimeAssets.Exists(chart))
         {
             using var image = new Image();
@@ -3452,7 +3539,8 @@ public sealed partial class TrackMinimap : Control
             {
                 image.GenerateMipmaps();
                 _kowloon = ImageTexture.CreateFromImage(image);
-                _mapRect = new Rect2(12, 38, Size.X - 24, Size.Y - 75);
+                float side = Mathf.Min(Size.X-24,Size.Y-75);
+                _mapRect = new Rect2((Size.X-side)*.5f,38,side,side);
             }
         }
         int stride = Math.Max(1, route.Samples.Length / (_kowloon == null ? 190 : 500));

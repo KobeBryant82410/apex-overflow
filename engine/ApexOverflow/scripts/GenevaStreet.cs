@@ -63,7 +63,7 @@ internal static class GenevaStreet
             if (lamps > lampsBefore)
                 SetRange(light.Commit(world, $"GenevaLenses_{start}", lenses, false));
         }
-        GD.Print($"[GenevaStreet] lamps={lamps} chevrons={arrows}");
+        GD.Print($"[{world.Def.Layout}Street] lamps={lamps} chevrons={arrows}");
     }
 
     private static void SetRange(MeshInstance3D mesh)

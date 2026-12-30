@@ -343,7 +343,7 @@ internal sealed class FacadeBatch
         Vert(a, n, u0, color); Vert(c, n, u2, color); Vert(d, n, u3, color);
     }
 
-    public void StreetWall(Vector3 a, Vector3 b, float height, Color tint, GenevaFrontage.FacadeStyle style, float storey)
+    public void StreetWall(Vector3 a, Vector3 b, float height, Color tint, GenevaFrontage.FacadeStyle style, float storey, int wallMaterial = -1)
     {
         Vector3 top = Vector3.Up * height;
         Vector3 normal = top.Cross(b - a).Normalized();
@@ -356,7 +356,8 @@ internal sealed class FacadeBatch
         }
         Vector3 window = style.Opening;
         _st.SetCustom(0, new Color(window.X, window.Y, window.Z, style.Glazing));
-        _st.SetCustom(1, new Color(style.Texture, style.ShopChance, 0f));
+        float wallHint = wallMaterial >= 0 ? ExteriorWallMaterial.EncodeHint(wallMaterial) : 0f;
+        _st.SetCustom(1, new Color(style.Texture, style.ShopChance, wallHint, 0f));
         // Each edge can end partway through a bay after road-clearance clipping.
         _st.SetUV2(new Vector2(u, v));
         Quad(Vector3.Zero, 0f, a, b, b + top, a + top,

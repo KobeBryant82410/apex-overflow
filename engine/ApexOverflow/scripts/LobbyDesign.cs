@@ -353,7 +353,7 @@ void fragment() {
         bool workshop = _selectedTrack.Id == "workshop";
         bool harbour = _selectedTrack.Layout == "hongkong";
         bool canCycle = GameData.Tracks.Length - ClassicCount > 1;
-        string city = harbour ? "香港" : "日内瓦";
+        string city = _selectedTrack.Id == "zurich" ? "苏黎世" : harbour ? "香港" : "日内瓦";
         _worldHeading.Text = workshop ? "创意工坊   /   WORKSHOP" : "世界地图   /   DESTINATION";
         _worldCity.Text = workshop ? $"{city}路网    /    R 重掷"
             : _selectedTrack.Available ? $"{city}    /    {_selectedTrack.LengthText}" : $"{city}    /    待接入";
@@ -362,10 +362,10 @@ void fragment() {
         _worldHint.Text = workshop ? $"本次路线    {_selectedTrack.LengthText}    ·    种子 {_selectedTrack.Seed % 100000:0000}"
             : !_selectedTrack.Available ? "地图数据未安装"
             : canCycle ? "点击城市重新选择目的地" : "普兰帕莱广场出发    ·    瑞士";
-        if (_selectedTrack.Id=="hongkong") _worldHint.Text=(_harbourNight?"夜晚":"日间")+"  ·  点击城市更换目的地或时段";
-        _worldCredit.Text = harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
+        if (_selectedTrack.Id=="hongkong") _worldHint.Text="维港夜景  ·  点击城市更换目的地";
+        _worldCredit.Text = _selectedTrack.Id == "zurich" ? "© OSM · © swisstopo · D. Kraft CC BY-SA 3.0" : harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
             : "© OpenStreetMap contributors · SITG · © swisstopo";
-        _worldCredit.TooltipText = harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
+        _worldCredit.TooltipText = _selectedTrack.Id == "zurich" ? "苏黎世主题图：Daniel Kraft 摄（Wikimedia Commons，CC BY-SA 3.0，缩放适配）；地图数据 © OpenStreetMap contributors · Stadt Zürich · © swisstopo · 详见 THIRD_PARTY_NOTICES.md" : harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
         for (int i = 0; i < _weatherArt.Length; i++)
             _weatherArt[i].Refresh(i == _weatherVariant, harbour);
     }
@@ -373,7 +373,7 @@ void fragment() {
     private void UpdateLobbyStageScreen(TrackDef def)
     {
         bool harbour = def.Layout == "hongkong";
-        string path = harbour ? "res://assets/ui/lobby/hongkong.jpg" : "res://assets/ui/lobby/geneva.jpg";
+        string path = def.Id == "zurich" ? "res://assets/ui/lobby/zurich.jpg" : harbour ? "res://assets/ui/lobby/hongkong.jpg" : "res://assets/ui/lobby/geneva.jpg";
         if (_lobbyViewTexture == null || _lobbyViewPath != path)
         {
             _lobbyViewPath = path;
@@ -1034,7 +1034,7 @@ void fragment() {
         _dTrackMode.Text = td.Id == "workshop"
             ? $"创意工坊  ·  {source}  ·  种子 {td.Seed % 100000:0000}"
             : $"{td.ModeLabel}  ·  {td.Region}  ·  #{trackIndex + 1:00}";
-        _swissFlag.Visible = td.Layout == "geneva";
+        _swissFlag.Visible = td.Layout is "geneva" or "zurich";
         int nameSize = td.IsWorld ? 29 : 25;
         float availableWidth = _swissFlag.Visible ? 292f : 334f;
         while (nameSize > 19 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > availableWidth) nameSize--;

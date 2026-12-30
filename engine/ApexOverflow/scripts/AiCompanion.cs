@@ -58,30 +58,18 @@ public static class AiStrategies
 {
     public const string Pace = "pace";
     public const string Attack = "attack";
-    public const string Defend = "defend";
-    public const string Drift = "drift";
-    public const string Rain = "rain";
 
-    public static readonly string[] Ids = { Pace, Attack, Defend, Drift, Rain };
+    public static readonly string[] Ids = { Attack, Pace };
 
     private static readonly IReadOnlyDictionary<string, AiStrategy> Catalog =
         new Dictionary<string, AiStrategy>(StringComparer.OrdinalIgnoreCase)
         {
-            [Pace] = new(
-                Pace, "巡航节奏", "稳定节拍与燃油效率，弯前早收油，氮气只在长直道释放。",
-                0.950f, 1.32f, 0.72f, 0.30f, 0f, 0.040f, false, true),
             [Attack] = new(
-                Attack, "进攻超车", "更晚刹车、主动变线寻找空档，追近对手时提高氮气使用频率。",
-                1.000f, 1.58f, 1.00f, 1.30f, 0f, 0.100f, false, false),
-            [Defend] = new(
-                Defend, "防守卡位", "占据内侧走线，对手逼近时向道路中心收线并用氮气压住节奏。",
-                0.980f, 1.48f, 0.92f, 0.46f, 0f, 0.080f, true, false),
-            [Drift] = new(
-                Drift, "漂移表演", "在高曲率弯主动摆动车尾并用手刹提高观赏性，出弯依赖漂移充能。",
-                0.945f, 1.38f, 0.88f, 1.40f, 1f, 0.065f, false, false),
-            [Rain] = new(
-                Rain, "稳健雨战", "提前制动与保守出弯，湿滑路况下收窄走线，优先保证完赛。",
-                0.905f, 1.24f, 0.66f, 0.18f, 0f, 0.048f, true, true),
+                Attack, "激烈超车", "强化学习训练的超车策略：尾流提速、主动选侧切入空档，贴近玩家节奏。",
+                1.000f, 1.58f, 1.00f, 0.55f, 0f, 0.100f, false, false),
+            [Pace] = new(
+                Pace, "稳健陪跑", "稳定巡航与车距保持，弯前平顺收油，长直道适度补氮。",
+                0.950f, 1.32f, 0.72f, 0.30f, 0f, 0.040f, false, true),
         };
 
     public static AiStrategy Get(string? id)
@@ -103,12 +91,21 @@ public static class AiStrategies
         return Get(id).Id;
     }
 
+    public static string NormalizeSaved(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return "";
+        if (Catalog.ContainsKey(id)) return Catalog[id].Id;
+        return id.ToLowerInvariant() switch
+        {
+            "defend" or "rain" => Pace,
+            "drift" => Attack,
+            _ => "",
+        };
+    }
+
     public static string DefaultForVehicle(string? vehicleId, int fallbackIndex = 0)
     {
-        int index = Array.FindIndex(GameData.Vehicles,
-            vehicle => string.Equals(vehicle.Id, vehicleId, StringComparison.Ordinal));
-        if (index < 0) index = Math.Max(0, fallbackIndex);
-        return Ids[index % Ids.Length];
+        return Attack;
     }
 }
 
@@ -177,7 +174,8 @@ public static class AiCompanionRoster
         {
             var choice = choices[slot];
             VehicleDef vehicle = choice.Vehicle.Length > 0 ? GameData.Vehicle(choice.Vehicle) : candidates[nextRandom++];
-            string configured = AiStrategies.IsKnown(choice.Strategy) ? choice.Strategy : PlayerProfile.AiStrategyFor(vehicle.Id);
+            string slotStrategy = AiStrategies.NormalizeSaved(choice.Strategy);
+            string configured = slotStrategy.Length > 0 ? slotStrategy : AiStrategies.NormalizeSaved(PlayerProfile.AiStrategyFor(vehicle.Id));
             string strategyId = AiStrategies.IsKnown(configured)
                 ? AiStrategies.Normalize(configured)
                 : AiStrategies.DefaultForVehicle(vehicle.Id, slot);
@@ -224,6 +222,9 @@ public static class AiCompanionRoster
                 .Distinct().Count();
             Check(distinct == AiStrategies.Ids.Length, "strategies-not-distinct");
             Check(AiStrategies.Get("unknown").Id == AiStrategies.Pace, "unknown-fallback");
+            Check(AiStrategies.NormalizeSaved("drift") == AiStrategies.Attack
+                  && AiStrategies.NormalizeSaved("rain") == AiStrategies.Pace, "legacy-strategy-mapped");
+            Check(AiStrategies.Ids.Length == 2, "strategies-reduced-to-two");
         }
         catch (Exception ex)
         {
@@ -231,6 +232,6 @@ public static class AiCompanionRoster
         }
 
         return $"AI_ROSTER_PROBE {(failures.Count == 0 ? "PASS" : "FAIL")} failures={failures.Count}" +
-               (failures.Count == 0 ? " count=0..3 strategies=5" : " reasons=" + string.Join(",", failures));
+               (failures.Count == 0 ? " count=0..3 strategies=2" : " reasons=" + string.Join(",", failures));
     }
 }

@@ -359,6 +359,7 @@ public static class RuntimeAssets
         {
             if (GodotObject.IsInstanceValid(template)) template.Free();
         }
+        HarbourTextures.Clear();
         Templates.Clear();
         Failed.Clear();
         HighPolyVariants.Clear();

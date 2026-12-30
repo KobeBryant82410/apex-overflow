@@ -108,7 +108,7 @@ with (r/'pavement.bin').open('wb') as out:
   pts=triangulate(area)
   out.write(struct.pack('<i',len(pts)));pts.astype('<f4').tofile(out)
   print('surface',round(area.area),'m2',len(pts),flush=True)
-sites=[]
+sites=[];site_cells={}
 for area,kind in [(waterfront,2),(paths,3),(forecourt,4)]:
  safe=area.buffer(-.86);g.prepare(safe)
  for line in g.get_parts(area.boundary):
@@ -118,9 +118,11 @@ for area,kind in [(waterfront,2),(paths,3),(forecourt,4)]:
    for n in [np.array([t[1],-t[0]]),np.array([-t[1],t[0]])]:
     p=q+n*1.98
     if not safe.contains(g.LineString([p-2.5*t,p+2.5*t])):continue
-    if any(np.linalg.norm(p-row[2:4])<13 for row in sites):continue
+    cx,cz=np.floor(p/13).astype(int)
+    if any(np.linalg.norm(p-other)<13 for x in range(cx-1,cx+2) for z in range(cz-1,cz+2) for other in site_cells.get((x,z),())):continue
     dd,j=tree.query(p)
     if dd<10:continue
+    site_cells.setdefault((cx,cz),[]).append(p)
     sites.append((kind,j*2,*p,4.97,*n,dd));break
 print('frontage',len(chosen),'public sites',len(sites));np.savetxt(r/'frontage.csv',sorted(chosen+sites,key=lambda t:t[1]),delimiter=',',fmt='%.4f')
 

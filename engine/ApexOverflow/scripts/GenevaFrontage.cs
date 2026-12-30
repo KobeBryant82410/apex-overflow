@@ -198,10 +198,16 @@ internal sealed class GenevaFrontage
         instances.Add(new(new Transform3D(basis, origin), tint));
     }
 
+    private static Finish ZurichFinish(Vector2 anchor, float height, int index)
+    {
+        var (color, style, storey) = ZurichCircuit.Appearance(anchor, height, index);
+        return new(color, style, storey);
+    }
+
     public void Add(Vector2[] ring, float height, int index, Color tint)
     {
         if (height < 3.1f) return;
-        var finish = LocalFinish(ring, index, tint);
+        var finish = _world.Def.Id == "zurich" ? ZurichFinish(ring[0], height, index) : LocalFinish(ring, index, tint);
         int style = finish.Style.Type;
         float storey = finish.Storey;
         Vector3 opening = finish.Style.Opening;
@@ -242,7 +248,7 @@ internal sealed class GenevaFrontage
                 if (_showcase ? (key & 63u) is 5u or 13u or 29u or 45u : !_lite && (key & 63u) is 5u or 29u)
                     Place(Part.Notice, center + Vector3.Up * 1.48f, unit, Colors.White);
                 if (style != 2 && index * 37 % 100 < finish.Style.ShopChance * 100 && (j + index) % 5 != 0)
-                    Place(Part.Awning, center, axes, Canvas[index % Canvas.Length]);
+                    Place(Part.Awning, center, axes, _world.Def.Id == "zurich" ? ZurichCircuit.Canvas(index) : Canvas[index % Canvas.Length]);
                 if (style == 2) continue;
                 for (int floor = 1; floor <= 10 && (floor + top) * storey + 0.3f < height; floor++)
                 {
@@ -264,11 +270,16 @@ internal sealed class GenevaFrontage
         }
     }
 
-    public static ShaderMaterial CreateMaterial() => new()
+    public static ShaderMaterial CreateMaterial()
     {
-        ResourceName = "GenevaFacades",
-        Shader = new Shader { Code = GenevaFacade.Code },
-    };
+        var material = new ShaderMaterial
+        {
+            ResourceName = "GenevaFacades",
+            Shader = new Shader { Code = GenevaFacade.Code },
+        };
+        ExteriorWallMaterial.Bind(material);
+        return material;
+    }
 
     private static Mesh Prototype(Part part)
     {
@@ -412,7 +423,7 @@ internal sealed class GenevaFrontage
 
     public void Commit()
     {
-        var masonry = MeshBatch.VertexColorMaterial(0.69f, 0.07f);
+        var masonry = MeshBatch.VertexColorMaterial(0.82f, 0.02f);
         var paperMaterial = MeshBatch.VertexColorMaterial(0.93f, 0.0f);
         var foliageMaterial = MeshBatch.VertexColorMaterial(0.84f, 0.0f);
         var prototypes = new Dictionary<Part, Mesh>();
@@ -439,7 +450,7 @@ internal sealed class GenevaFrontage
                 Part.FlowerBox or Part.Notice => 420f,
                 _ => 600f,
             };
-            authoredRange *= rangeScale;
+            authoredRange *= rangeScale * (_world.Def.Id == "zurich" ? .43f : 1f);
             _world.AddChild(new MultiMeshInstance3D
             {
                 Name = $"Geneva{key.Part}_{key.Cell.X}_{key.Cell.Y}",
@@ -452,6 +463,6 @@ internal sealed class GenevaFrontage
                     ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
             });
         }
-        GD.Print($"[GenevaFrontage] instances={total} groups={_blocks.Count}");
+        GD.Print($"[{_world.Def.Layout}Frontage] instances={total} groups={_blocks.Count}");
     }
 }

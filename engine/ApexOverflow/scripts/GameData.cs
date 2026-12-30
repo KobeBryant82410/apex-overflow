@@ -111,7 +111,7 @@ public sealed class TrackDef
     };
     public bool IsEndless => Mode == "endless";
     public int CityRouteNumber;
-    public bool IsWorld => Layout is "geneva" or "hongkong";
+    public bool IsWorld => Layout is "geneva" or "hongkong" or "zurich";
     public bool Available = true;
 }
 
@@ -1372,6 +1372,18 @@ public static class GameData
             CheckpointNames = new[] { "普兰帕莱北口", "西北大道", "湖滨北岸", "国际区西弯", "北城林荫道", "勃朗峰桥", "东区连弯" },
         },
         .. HongKongCircuit.CatalogueTracks(),
+        new TrackDef
+        {
+            Id = "zurich", Layout = "zurich", Theme = TrackTheme.City,
+            Name = "苏黎世双河环线", ShortName = "苏黎世", En = "ZÜRICH · LIMMAT & SIHL",
+            Tagline = "瑞士 · 湖口大桥与利马特河", Region = "瑞士 · 苏黎世",
+            Description = "从苏黎世湖畔发车，绕过西城街区，沿利马特河穿行。最后穿过老城东岸，经湖口大桥冲线。",
+            LengthMeters = 21382.414f, WorldHalf = 3800f, TargetTimeSeconds = 795f,
+            HalfWidth = 5.6f, ElevationAmp = 0, Seed = 8044, Difficulty = 5,
+            Available = ZurichCircuit.Installed,
+            Tags = new[] { "苏黎世湖", "双河", "老城连弯" },
+            CheckpointNames = new[] { "西南街区", "锡尔河岸", "西城高架", "北城弯道", "北岸林荫道", "东城街区", "东南回转" },
+        },
     ];
 
     /// <summary>

@@ -20,9 +20,9 @@ internal static class HongKongWorkshop
         new("#b6b5ac"), new("#bda8a1"), new("#c5c8cc"), new("#9cabb4"),
     };
 
-    public static IEnumerable<string> BuildDistrict(RaceWorld world)
+    public static IEnumerable<string> BuildDistrict(RaceWorld world, float startM)
     {
-        using var stream = new MemoryStream(RuntimeAssets.GetBytes(Root + "workshop/district.bin"));
+        using var stream = new MemoryStream(RuntimeAssets.GetBytes(Root + (world.Def.Id == "hongkong" ? "routes/night-district.bin" : "workshop/district.bin")));
         using var reader = new BinaryReader(stream);
         if (new string(reader.ReadChars(4)) != "HKD1") throw new InvalidDataException("Hong Kong district version");
         bool sprint = world.Def.Id == "hongkong";
@@ -30,16 +30,22 @@ internal static class HongKongWorkshop
         yield return "载入维港两岸建筑";
         bool survey = sprint && RuntimeAssets.Exists(Root + "routes/kowloon.bin") && RuntimeAssets.Exists(Root + "routes/harbour.csv");
         if (survey) foreach (string stage in KowloonMesh.Build(world)) yield return stage;
-        foreach (string stage in BuildTowers(world, reader, clearance, survey)) yield return stage;
+        var storefronts=new List<(Vector3 Position,Vector3 Normal,float Station)>();
+        foreach (string stage in BuildTowers(world, reader, clearance, survey, storefronts)) yield return stage;
         yield return "铺设海岸与街道";
         BuildHarbour(world, reader);
+        HarbourTextures? textures = null;
+        int cached = 0;
         int models = 0;
         foreach (var fields in Rows(survey ? "routes/harbour.csv" : "workshop/landmarks.csv"))
         {
             string id = fields[0];
             // The workshop also has two Central pier models across the harbour.
             if (!survey && sprint && !id.StartsWith("B35", StringComparison.Ordinal)) continue;
-            var model = RuntimeAssets.Instantiate($"{Root}workshop/{id}/{id}.gltf");
+            var model = survey ? LoadNightResource<PackedScene>(id + ".scn")?.Instantiate<Node3D>() : null;
+            bool baked = model != null;
+            if (baked) cached++;
+            else model = RuntimeAssets.Instantiate($"{Root}workshop/{id}/{id}.gltf");
             if (model == null) continue;
             model.Name = $"HongKongModel_{id}";
             float dy = float.Parse(fields[1], CultureInfo.InvariantCulture);
@@ -47,10 +53,22 @@ internal static class HongKongWorkshop
             float dz = fields.Length > 3 ? float.Parse(fields[3], CultureInfo.InvariantCulture) : 0f;
             model.Position += new Vector3(dx, dy, dz);
             world.AddChild(model);
+            if (survey && !baked)
+            {
+                if (textures == null)
+                {
+                    textures = new HarbourTextures();
+                    textures.Prepare(world.Route, startM);
+                }
+                textures.Register(model, model.Transform);
+            }
             models++;
-            if (models % 3 == 0) yield return sprint ? "载入尖沙咀钟楼与海旁建筑" : "载入中环码头与尖沙咀实景";
+            if (models % (baked ? 12 : 3) == 0) yield return sprint ? "载入尖沙咀钟楼与海旁建筑" : "载入中环码头与尖沙咀实景";
         }
-        foreach (string stage in CityTreeKit.LoadStages()) yield return stage;
+        if (textures != null) world.AddChild(textures);
+        if (survey) GD.Print($"[Harbour] baked landmarks={cached}/{models}");
+        if (!sprint || !CityTreeKit.LoadHarbourTree())
+            foreach (string stage in CityTreeKit.LoadStages()) yield return stage;
         int count = reader.ReadInt32();
         var trees = new List<CityTreeKit.TreeSpec>(count);
         for (int i = 0; i < count; i++)
@@ -70,13 +88,37 @@ internal static class HongKongWorkshop
                 if (fields.Length < 7) continue;
                 float X(int n) => float.Parse(fields[n], CultureInfo.InvariantCulture);
                 var foot = new Vector3(X(0), Ground + .1f, X(1));
-                if (trees.Exists(tree => tree.BasePosition.DistanceSquaredTo(foot) < 9f)) continue;
+                if (clearance!.Distance(foot) < 9.5f || trees.Exists(tree => tree.BasePosition.DistanceSquaredTo(foot) < 9f)) continue;
                 trees.Add(new(foot, X(2), X(3), X(4) * .71f, CityTreeKit.TreeSpecies.Oak, planted & 1));
                 planted++;
             }
             GD.Print($"[HarbourTrees] plantedAdditions={planted} total={trees.Count}");
         }
-        if (sprint) CityTreeKit.BuildHarbourTrees(trees,world);
+        if (sprint)
+        {
+            BuildTunnel(world, 318, 380, "龙和道");
+            BuildTunnel(world, 2199, 4046, "海底隧道");
+            BuildTunnel(world, 5508, 5638, "梳士巴利道");
+            BuildTunnel(world, 14541, 16503, "西区海底隧道");
+            var bores = new List<(Vector2 A,Vector2 B)>();
+            Vector2 XZ(float s) { var p=world.Route.SamplePosition(s); return new(p.X,p.Z); }
+            foreach(var t in world.Tunnels)
+                for(float s=t.S0-12;s<t.S1+12;s+=4)
+                    bores.Add((XZ(s),XZ(Mathf.Min(s+4,t.S1+12))));
+            int removed=trees.RemoveAll(tree=> {
+                var foot=new Vector2(tree.BasePosition.X,tree.BasePosition.Z);
+                float reach=TunnelWidth+CityTreeKit.HarbourCrown(tree)+1.6f;
+                foreach(var (a,b) in bores)
+                {
+                    if(foot.DistanceSquaredTo(a)>(reach+4.2f)*(reach+4.2f)) continue;
+                    if(Geometry2D.GetClosestPointToSegment(foot,a,b).DistanceSquaredTo(foot)<reach*reach) return true;
+                }
+                return false;
+            });
+            GD.Print($"[HarbourTrees] tunnel exclusions={removed} retained={trees.Count}");
+            CityTreeKit.BuildHarbourTrees(trees,world);
+            HarbourRoadPaint.Build(world);
+        }
         else CityTreeKit.BuildLayered(CityTreeKit.TreeLod.Street, trees, world);
         if (!sprint) foreach (var fields in Rows("routes/tunnels.csv"))
         {
@@ -95,22 +137,26 @@ internal static class HongKongWorkshop
         yield return "布置弯道指示与照明";
         if (sprint)
         {
-            world.HarbourLighting=new Node3D { Name="HarbourLighting", Visible=world.HarbourNight };
+            world.HarbourLighting=new Node3D { Name="HarbourLighting" };
             world.AddChild(world.HarbourLighting);
         }
         BuildFixtures(world);
         if (sprint)
         {
-            HarbourVerge.Build(world);
             yield return "安装街区窗框、店铺与海旁设施";
-            HarbourFrontage.Build(world);
-            BuildBridge(world, 0, 1150);
-            BuildBridge(world, 2580, 5010);
-            BuildBridge(world, 5050, 5720);
-            BuildBridge(world, 8760, 9020);
-            BuildBridge(world, 9520, world.Route.Length);
+            HarbourFrontage.Build(world,storefronts);
+            BuildBridge(world, 11980, 12238);
         }
         GD.Print($"[HongKongWorkshop] route={world.Def.CityRouteNumber} landmarks={models} trees={trees.Count} tunnels={world.Tunnels.Count}");
+    }
+
+    internal const string NightPath = Root + "routes/night-v1/";
+
+    internal static T? LoadNightResource<T>(string file) where T : Resource
+    {
+        string path = RuntimeAssets.Resolve(NightPath + file);
+        if (!Godot.FileAccess.FileExists(path)) return null;
+        return ResourceLoader.Load<T>(path.Replace('\\', '/'));
     }
 
     private static IEnumerable<string[]> Rows(string path)
@@ -126,13 +172,13 @@ internal static class HongKongWorkshop
     private static Vector3 Point(BinaryReader reader, float y) => new(reader.ReadSingle(), y, reader.ReadSingle());
 
     private static IEnumerable<string> BuildTowers(RaceWorld world, BinaryReader reader,
-        RoutePolylineClearance? clearance, bool survey)
+        RoutePolylineClearance? clearance, bool survey, List<(Vector3 Position,Vector3 Normal,float Station)> storefronts)
     {
         // The same file serves all eight routes. Keep the distant towers for
         // the skyline, and build shorter blocks only near this circuit.
         const float cellSize = 310f;
         var local = new HashSet<Vector2I>();
-        int reach = clearance == null ? 2 : 1;
+        int reach = clearance == null || survey ? 2 : 1;
         foreach (var sample in world.Route.Samples)
         {
             var cell = (Vector2I)(new Vector2(sample.Pos.X, sample.Pos.Z) / cellSize).Floor();
@@ -141,6 +187,8 @@ internal static class HongKongWorkshop
         }
         var blocks = new Dictionary<(Vector2I Cell, bool Skyline), (MeshBatch Walls, MeshBatch Roofs)>();
         int count = reader.ReadInt32();
+        var visible = survey ? RuntimeAssets.GetBytes(Root+"routes/district-visible.bin") : null;
+        if (visible != null && visible.Length != count) throw new InvalidDataException("District footprint mask mismatch");
         int built = 0;
         for (int i = 0; i < count; i++)
         {
@@ -151,8 +199,10 @@ internal static class HongKongWorkshop
             var ring = new Vector2[reader.ReadUInt16()];
             for (int j = 0; j < ring.Length; j++) ring[j] = new(reader.ReadSingle(), reader.ReadSingle());
             var cell = (Vector2I)(ring[0] / cellSize).Floor();
-            if (survey && ring[0].X is >= -1500 and <= 3250 && ring[0].Y is >= -1000 and <= 2250) continue;
-            bool skyline = height >= 66f;
+            if (visible != null && visible[i]==0) continue;
+            int[] indices = Geometry2D.TriangulatePolygon(ring);
+            if (indices.Length<3) continue;
+            bool skyline = height >= (survey ? 42f : 66f);
             if (!skyline && !local.Contains(cell)) continue;
             if (clearance != null)
             {
@@ -170,21 +220,50 @@ internal static class HongKongWorkshop
             for (int j = 0; j < ring.Length; j++)
             {
                 int next=(j+1)%ring.Length;
+                if(survey && height>4.5f && local.Contains(cell))
+                {
+                    var edge=Corner(next,0)-Corner(j,0);
+                    int bays=(int)(edge.Length()/2.5f);
+                    if(bays>0 && clearance!.Distance(Corner(j,0)+edge*.5f)<52)
+                    {
+                        var normal=edge.Cross(Vector3.Up).Normalized();
+                        for(int bay=0;bay<bays;bay++)
+                        {
+                            var p=Corner(j,1.64f)+edge*((bay+.5f)/bays);
+                            var at=world.Route.Project(p);
+                            var toRoad=at.Point-p; toRoad.Y=0;
+                            if(toRoad.Length()<10 || toRoad.Length()>49 || Math.Abs(normal.Dot(toRoad.Normalized()))<.55f)continue;
+                            if(at.S is >290 and <410 or >2140 and <4090 or >5460 and <5670 or >11850 and <16800)continue;
+                            var front=normal*Mathf.Sign(normal.Dot(toRoad));
+                            if(Geometry2D.IsPointInPolygon(new Vector2(p.X+front.X*.2f,p.Z+front.Z*.2f),ring))continue;
+                            storefronts.Add((p,front,at.S));
+                        }
+                    }
+                }
                 batch.Walls.QuadUV(Corner(j,0),Corner(next,0),Corner(next,height),Corner(j,height),
                     buildingKey,buildingKey,buildingKey,buildingKey,tint);
             }
-            int[] indices = Geometry2D.TriangulatePolygon(ring);
+            if (survey)
+                for (int j=0;j<indices.Length;j+=3)
+                    batch.Roofs.Tri(Corner(indices[j],0),Corner(indices[j+1],0),Corner(indices[j+2],0),tint.Darkened(.6f),Vector3.Down);
             for (int j = 0; j < indices.Length; j += 3)
                 batch.Roofs.Tri(Corner(indices[j], height), Corner(indices[j + 1], height), Corner(indices[j + 2], height),
                     tint.Darkened(0.48f), Vector3.Up);
             if (++built % 1800 == 0) yield return "构建香港街区";
         }
-        Material walls = world.HarbourWalls is {} hk ? hk : MeshBatch.VertexColorMaterial();
+        Material walls = MeshBatch.VertexColorMaterial();
+        if(world.HarbourWalls is {} hk)
+        {
+            var district=(ShaderMaterial)hk.Duplicate();
+            district.SetShaderParameter("district",true);
+            walls=district;
+        }
+        GD.Print($"[HKShop] districtBays={storefronts.Count}");
         var roofs = MeshBatch.VertexColorMaterial(0.85f);
         int committed = 0;
         foreach (var (key, batch) in blocks)
         {
-            float range = key.Skyline ? (survey ? 2300f : 2800f) : 440f;
+            float range = key.Skyline ? (survey ? 4200f : 2800f) : survey ? 850f : 440f;
             string suffix = $"{key.Cell.X}_{key.Cell.Y}_{(key.Skyline ? 1 : 0)}";
             var wallNode=batch.Walls.Commit(world, "HarbourSkyline_" + suffix, walls,false);
             wallNode.VisibilityRangeEnd = range;
@@ -232,7 +311,10 @@ internal static class HongKongWorkshop
             }
         }
         quay.Commit(world, "VictoriaQuay", MeshBatch.SolidMaterial(new Color("#747672")));
-        var streets = new MeshBatch();
+        // Keep world-space coordinates. The renderer can reject entire off-screen
+        // street blocks using their real bounds, even when a road crosses a cell.
+        var streets = new Dictionary<Vector2I, MeshBatch>();
+        const float streetCell = 768f;
         int roads = reader.ReadInt32();
         for (int i = 0; i < roads; i++)
         {
@@ -243,11 +325,15 @@ internal static class HongKongWorkshop
             {
                 Vector3 b = Point(reader, 4.92f);
                 Vector3 edge = (b - a).Cross(Vector3.Up).Normalized() * half;
-                streets.Quad(a - edge, a + edge, b + edge, b - edge, Colors.White, Vector3.Up);
+                var cell = new Vector2I(Mathf.FloorToInt(a.X / streetCell), Mathf.FloorToInt(a.Z / streetCell));
+                if (!streets.TryGetValue(cell, out var batch)) streets[cell] = batch = new MeshBatch();
+                batch.Quad(a - edge, a + edge, b + edge, b - edge, Colors.White, Vector3.Up);
                 a = b;
             }
         }
-        streets.Commit(world, "HongKongStreets", MeshBatch.SolidMaterial(new Color("#52565a"), 0.84f), false);
+        var streetMaterial = MeshBatch.SolidMaterial(new Color("#52565a"), 0.84f);
+        foreach (var (cell, batch) in streets)
+            batch.Commit(world, $"HongKongStreets_{cell.X}_{cell.Y}", streetMaterial, false);
     }
 
     private static void BuildBridge(RaceWorld world, float start, float end)
@@ -368,22 +454,22 @@ internal static class HongKongWorkshop
                 if (s >= nextPost)
                 {
                     int side = ++post % 2 == 0 ? 1 : -1;
-                    var foot = point.Pos + point.Right * (side * 7.45f) + Vector3.Down * 0.27f;
+                    var foot = point.Pos + point.Right * (side * (world.Def.Id == "hongkong" ? route.HalfWidthAt(s)+1.35f : 7.45f)) + Vector3.Down * 0.27f;
                     fittings.Cylinder(foot, 0.14f, 0.075f, 8.7f, 8, zinc);
                     Vector3 arm = foot + Vector3.Up * 8.6f - point.Right * side * 0.85f;
                     fittings.Box(arm, new(1.9f, 0.11f, 0.12f), zinc, yaw);
                     lenses.Box(arm - point.Right * side * 0.8f, new(0.94f, 0.15f, 0.36f), Colors.White, yaw);
                     if (world.HarbourLighting != null)
-                        world.HarbourLighting.AddChild(new OmniLight3D {
+                        world.AddHarbourLamp(new OmniLight3D {
                             Position=arm-point.Right*side*1.6f, LightColor=new Color("#ffe2ad"), LightEnergy=3.1f,
-                            OmniRange=21f, DistanceFadeEnabled=true, DistanceFadeBegin=135f, DistanceFadeLength=55f });
+                            OmniRange=21f, DistanceFadeEnabled=true, DistanceFadeBegin=62f, DistanceFadeLength=32f });
                     nextPost = s + 36;
                 }
                 if (s < nextSign) continue;
                 float turn = (route.SampleTangent(s + 11) - route.SampleTangent(s - 11)).Dot(point.Right);
                 if (Mathf.Abs(turn) < 0.20f) continue;
                 Vector3 inward = point.Right * Mathf.Sign(turn);
-                Vector3 center = point.Pos - inward * 7.35f + Vector3.Up * 2.2f;
+                Vector3 center = point.Pos - inward * (world.Def.Id == "hongkong" ? route.HalfWidthAt(s)+1.45f : 7.35f) + Vector3.Up * 2.2f;
                 fittings.Box(center + Vector3.Down * 1.28f, new(0.09f, 2.48f, 0.09f), zinc, yaw);
                 fittings.Box(center, new(1.05f, 1.02f, 0.1f), yellow, yaw);
                 fittings.Box(center - point.Tan * 0.065f, new(0.97f, 0.94f, 0.05f), board, yaw);

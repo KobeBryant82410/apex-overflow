@@ -31,56 +31,57 @@ APEX OVERFLOW 是一款可离线运行并支持局域网联机的 Windows 桌面
 ## 3. 仓库目录与职责
 
 ```text
-D:\APEX OVERFLOW 轻量版\
+D:\Horizons\
 ├─ README.md                         # 玩家入口、功能总览与当前验收摘要
 ├─ PACKAGE-INFO.md                   # 完整包交付说明与验收摘要
 ├─ THIRD_PARTY_NOTICES.md            # 第三方资产与许可证
-├─ 启动游戏.bat                      # 启动 release/godot/ApexOverflow.exe
-├─ engine/
+├─ 启动游戏.bat                      # 启动 release/godot/Horizons.exe
+├─ engine/                           # 引擎仓库（Git 跟踪，仅源码、场景与工具）
 │  └─ ApexOverflow/                  # Godot 4.8 Mono C# 工程
 │     ├─ project.godot               # 主场景、渲染与程序集设置
 │     ├─ export_presets.cfg          # Windows Desktop 导出预设
-│     ├─ scenes/                     # Main.tscn / CityVisionPreview.tscn
+│     ├─ scenes/                     # Main.tscn 等场景
 │     ├─ scripts/                    # 核心引擎、路线、物理、渲染、音频、UI、QA
-│     ├─ tools/                      # 引擎音频重建工具与音频源采样
-│     └─ assets/                     # 运行时建模/贴图/天空/音频/字体资源库
-│        ├─ models/                  # 车辆、城市建筑、街屋、塔楼、行道树、街具
-│        ├─ nature/                  # DEM 山体、植物、岩石、地表贴图
-│        ├─ crowd/                   # Rocketbox 人物、动画与烘焙人群
-│        ├─ sky/                     # 4 张 Pure Sky 4K HDR
-│        ├─ audio/                   # 引擎 bank、音乐与来源说明
-│        └─ fonts/                   # 中文与数字/英文 UI 字体
-├─ docs/
+│     └─ tools/                      # 引擎音频重建工具与音频源采样
+├─ art_sources/                      # 离线资源源文件仓库（Git 跟踪）
+│  └─ hongkong_facades/              # 香港外墙 PBR 材质源文件、贴图与烘焙台账
+├─ docs/                             # 说明、SOP、许可证说明与验收截图（Git 跟踪）
 │  ├─ README.md                      # 文档与截图索引
 │  ├─ TECHNICAL_ARCHITECTURE.md      # 当前技术架构
 │  ├─ COLLABORATION.md               # 协作与提交流程
 │  ├─ archive/                       # 历史审计存档
 │  └─ screenshots/                   # 当前发布说明使用的界面/场景验收截图
-├─ tools/
-│  ├─ README.md                      # 数据准备、烘焙、审计与打包工具索引
-│  ├─ build_*.py / hongkong_*.py     # 城市数据生成与烘焙工具（见 tools/README.md）
+├─ tools/                            # 构建、烘焙、审计与打包脚本（Git 跟踪）
+│  ├─ README.md                      # 工具索引
+│  ├─ build_*.py / hongkong_*.py     # 城市数据生成与烘焙工具
 │  ├─ package_native_zip.py          # 生成自包含 Windows 完整包
 │  └─ create_desktop_shortcut.ps1    # 创建桌面与 Games 快捷方式
-└─ release/                          # 本地运行版与完整 zip（Git 忽略）
+├─ release/                          # 本地运行版、运行时资源库与完整包（Git 忽略）
+│  └─ godot/assets/                  # 唯一运行时资源库，随游戏一起分发
+├─ logs/                             # 本地日志、证据台账与原始数据缓存（Git 忽略）
+└─ .tools/                           # 本机离线烘焙工具环境（Git 忽略）
 ```
 
 ### 3.1 运行时资产规模
 
-`engine/ApexOverflow/assets/` 与 `release/godot/assets/` 在 v23 中逐文件同步：
+运行时资源统一存放在 `release/godot/assets/`，不纳入 Git，也不在 `engine/` 内保留第二份过期副本。从源码重建前，按根目录 README 把该目录临时复制到 `engine/ApexOverflow/assets/`。
 
 | 资产目录 | 文件数 | 字节数 |
 | --- | ---: | ---: |
-| `audio/` | 23 | 37,743,759 |
-| `crowd/` | 40 | 106,959,177 |
-| `fonts/` | 8 | 26,444,336 |
-| `models/` | 191 | 510,886,403 |
-| `nature/` | 193 | 403,082,482 |
-| `sky/` | 5 | 75,741,330 |
-| **合计** | **461** | **1,160,857,695（约 1.08 GiB）** |
+| `models/` | 1,269 | 2,279,029,621 |
+| `nature/` | 220 | 445,505,527 |
+| `crowd/` | 186 | 166,084,596 |
+| `sky/` | 9 | 75,745,769 |
+| `audio/` | 15 | 45,631,889 |
+| `fonts/` | 13 | 26,448,355 |
+| `materials/` | 25 | 20,049,348 |
+| `ui/` | 25 | 4,605,938 |
+| `ai/` | 1 | 1,571 |
+| **合计** | **1,763** | **3,063,102,614（约 2.85 GiB）** |
 
 当前运行时只保留全精度扫描源 `.gltf` / `.bin` / 贴图，并在运行期由同一网格生成纯几何 LOD。旧 `assets/models/city_trees_scan/baked/`、`bake_tree_impostors.gd`、`impostor.png` 与 `impostor.json` 均已移除，打包器也将这些低模/替身路径列为禁止项。
 
-Git 仓库不跟踪 1.1 GB 运行时资产与 `release/`，避免单个文件超过 GitHub 限制；仓库只跟踪源码与核心技术文档，完整运行 payload 通过完整 zip 与 GitHub Release（标签 `v1.0.0-godot`）分发。
+Git 仓库不跟踪约 2.85 GB 的运行时资产与 `release/`，避免超过 GitHub 单文件限制；仓库只跟踪引擎源码、构建工具、文档与约 44 MB 的离线资源源文件，完整运行 payload 通过完整 zip 与 GitHub Release 分发。
 
 ## 4. 启动流程与运行时状态机
 
@@ -353,7 +354,7 @@ v22 导出版自检结果：
 
 ### 5.9.1 AI 陪跑与联机
 
-- `AiCompanion.cs` 生成 0–3 名陪跑车手，支持 `pace / attack / defend / drift / rain` 五种策略；策略按玩家所选车辆存入 `PlayerProfile`。设置页 `AiSpeedBoostSlider` 可将 AI 极速增幅在 `0%–10%` 间拖动调整（默认 10%，0% 即不增加极速）并持久化到 `ai_speed_boost`，`RaceOpponent.AiTopSpeedMultiplierFor` 将其映射为 `1.00–1.10`（联机玩家对手仍为 `1.0`）；所有陪跑 AI 同时以更高的过弯攻击性、氮气释放阈值、追近橡胶带和提前超车窗口增强竞争力，`AiTrafficAdvisor.cs` 负责更快的变线超车、防守与避让决策。
+- `AiCompanion.cs` 生成 0–3 名陪跑车手，策略精简为 `attack`（激烈超车）与 `pace`（稳健陪跑）两种（旧存档的 `defend / rain / drift` 自动映射）；策略按玩家所选车辆存入 `PlayerProfile`。设置页 `AiSpeedBoostSlider` 可将 AI 极速增幅在 `0%–10%` 间拖动调整（默认 10%，0% 即不增加极速）并持久化到 `ai_speed_boost`，`RaceOpponent.AiTopSpeedMultiplierFor` 将其映射为 `1.00–1.10`（联机玩家对手仍为 `1.0`）。`AiTrafficAdvisor.cs` 中激烈超车分支调用 `AiOvertakePolicy.cs` 的 16 特征 × 6 动作线性策略（Follow / PassLeft / PassRight / Surge / FlatOut / Apex 高速过弯），并配合训练与实战共用的 `ComputeAttackDrive` 激进速度控制器（动作为弯心横向 G 预算与直线极速目标倍率，消除通用 `AutoPilot` 的 0.25 死区油门、0.62 倍刹车距离保守余量与 `IsWorld` 16 m/s² 横向 G 上限）。训练目标为纯物理全程均速 `MeanKph`：不设碰撞、护栏或越野罚分（碰撞仅通过真实物理掉速自然影响适应度），策略层移除碰撞避让安全拦截与收油让行（仅保留道路边界约束），弯道均速单独统计用于观测。训练器 `AiOvertakeTrainer.cs` 在 6 条赛道（含苏黎世/日内瓦）上以 55% 弯道入口起步、2–5 辆带变线扰动的 0.70–0.96 节奏对手、5 款陪跑车型构造场景，用多核 `Parallel.For` 并行执行 32 轮 × 56 候选的 CEM 策略搜索，按 192 场景验证集最优检查点选权（已有同维权重 JSON 时自动热启动续训，近距正前方被堵状态启用 PassLeft/PassRight 选侧动作掩码）。权重输出到 `assets/ai/overtake_policy.json` 并同步烘焙至 `AiOvertakePolicy.Baked.cs`（旧长度参数 JSON 自动忽略回退）。混合技术赛道留存测试集（与旧逻辑同场景）：均速 157.60→189.43 km/h、弯道均速 118.85→157.11 km/h、超车率 37.9%→96.8%；无尽公路带车流 32 场景均速 223.42→258.86 km/h（纯公路标定均速 261.8 km/h、高速区间均速 270.7 km/h）。受发夹弯与直角弯物理曲率限制，混合技术赛道全程均速物理上限约 190–211 km/h，260 km/h 级别均速对应高速公路/直道工况。重训命令：`Horizons.exe --headless -- --train-ai-overtake --rounds=32 --episodes=192 --out=绝对路径.json --bake-cs=绝对路径.cs`；快速 AI 自检：`Horizons.exe --headless -- --probe-ai`。
 - 单机 AI 发车前执行 3 秒倒计时；`_soloLaunchCounting` 期间玩家、AI、物理与比赛计时全部冻结，倒计时结束后统一发车。
 - `NetworkRaceSession.cs` 通过邀请码/ENet 建立双人房间；房主修改地图、天气与房主车辆，客人只修改自己的车辆并实时同步。
 - 双方场景载入完成后才发送/接收同步倒计时；`NetworkRaceOverlay.cs` 显示顶部状态卡与圆盘倒计时（3/2/1/GO），归零前物理、AI 与计时冻结。联机质检由 `WorldNetworkQa` 验证握手、输入/快照、碰撞复制与误差阈值。

@@ -54,11 +54,9 @@ public sealed partial class RaceOpponent : Node3D
 
 	private float _strategyClock;
 
-	private float _driftPulseRemaining;
-
-	private float _driftCooldown;
-
 	private string _trafficAction = AiTrafficAdvisor.ActionClear;
+	private float _trafficAggressionDelta;
+	private AiTrafficDecision _trafficDecision;
 
 	public VehiclePhysics Physics { get; }
 
@@ -171,11 +169,12 @@ public sealed partial class RaceOpponent : Node3D
 		}
 		float num2 = laneOrigin + _trafficOffset - Physics.Proj.Lateral;
 		DriveInput input;
-		if (IsRecovering = _recoveryTimer > 0f || Mathf.Abs(num) > 0.85f || Mathf.Abs(num2) > 4f)
+		float lateralRecoveryLimit = _effectiveStrategy?.Id == AiStrategies.Attack ? 6.5f : 4f;
+		if (IsRecovering = _recoveryTimer > 0f || Mathf.Abs(num) > 0.85f || Mathf.Abs(num2) > lateralRecoveryLimit)
 		{
 			input = RecoveryInput(num, num2);
-			_driftPulseRemaining = 0f;
 			_trafficAction = AiTrafficAdvisor.ActionClear;
+			_trafficAggressionDelta = 0f;
 			_recoveryTimer = Mathf.Max(0f, _recoveryTimer - dt);
 			bool flag2 = Mathf.Abs(num) < 0.16f && Mathf.Abs(num2) < 1f && Mathf.Abs(Physics.SlipAngle) < 0.25f && !Physics.VehicleContact;
 			_recoveryStableTime = (flag2 ? (_recoveryStableTime + dt) : 0f);
@@ -206,7 +205,8 @@ public sealed partial class RaceOpponent : Node3D
 		string trafficSuffix = _trafficAction switch
 		{
 			AiTrafficAdvisor.ActionOvertake => " · 超车",
-			AiTrafficAdvisor.ActionBlock => " · 封线",
+			AiTrafficAdvisor.ActionSurge or AiTrafficAdvisor.ActionFlatOut => " · 冲刺",
+			AiTrafficAdvisor.ActionApex => " · 压弯",
 			_ => "",
 		};
 		_tag.Text = (IsRecovering ? ("AI · " + DisplayName + " · RECOVER") : ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name + trafficSuffix)));
@@ -220,7 +220,6 @@ public sealed partial class RaceOpponent : Node3D
 	{
 		AiStrategy strategy = _effectiveStrategy!;
 		_strategyClock += dt;
-		_driftCooldown = Mathf.Max(0f, _driftCooldown - dt);
 		float relative = float.IsFinite(playerRaceS) ? playerRaceS - RaceS : 0f;
 		float pace = strategy.SpeedScale;
 		if (float.IsFinite(playerRaceS))
@@ -237,99 +236,37 @@ public sealed partial class RaceOpponent : Node3D
 		float kNear = SignedCurvatureAt(Physics.Proj.S + lookMeters * 0.55f);
 		float kFar = SignedCurvatureAt(Physics.Proj.S + lookMeters);
 		float kTurn = Mathf.Abs(kFar) > Mathf.Abs(kNear) ? kFar : kNear;
-		float apexFactor = strategy.Id switch
-		{
-			AiStrategies.Attack => 1.06f,
-			AiStrategies.Pace => 0.84f,
-			AiStrategies.Defend => 0.64f,
-			AiStrategies.Drift => 0.32f,
-			AiStrategies.Rain => 0.52f,
-			_ => 0.76f,
-		};
+		float apexFactor = strategy.Id == AiStrategies.Attack ? 1.06f : 0.84f;
 		float apexTarget = -Mathf.Sign(kTurn) * Mathf.Clamp(Mathf.Abs(kTurn) / 0.011f, 0f, 1f)
 			* apexFactor * _trackTuning.ApexScale;
 		_apexLane = Mathf.Lerp(_apexLane, apexTarget, 1f - Mathf.Exp(-dt * 1.85f * _trackTuning.ApexScale));
 		lane += _apexLane;
 		float tacticalWindow = _trackTuning.OvertakeWindowScale;
-		switch (strategy.Id)
+		if (strategy.Id == AiStrategies.Attack)
 		{
-			case AiStrategies.Attack:
-				lane += weave * 0.42f * strategy.LaneWeave;
-				if (float.IsFinite(playerRaceS) && relative > -20f * tacticalWindow && relative < 165f * tacticalWindow)
-				{
-					pace += 0.045f;
-					lane *= 0.58f;
-				}
-				break;
-			case AiStrategies.Defend:
-				if (float.IsFinite(playerRaceS) && relative > -110f * tacticalWindow && relative < 25f * tacticalWindow)
-				{
-					// 对手在身后时收起外线，占据更靠近道路内侧的防守位置。
-					float insideLine = lane - Mathf.Sign(lane == 0f ? -1f : lane) * 1.55f;
-					lane = Mathf.Lerp(lane, insideLine,
-						Mathf.Clamp(1f - Mathf.Abs(relative + 34f) / 66f, 0.34f, 0.92f));
-					pace += 0.035f;
-				}
-				break;
-			case AiStrategies.Drift:
-				float curvature = CurrentCurvature();
-				float driftLine = Mathf.Clamp(curvature / 0.006f, 0f, 1f);
-				lane += weave * 1.25f * strategy.LaneWeave * driftLine;
-				if (driftLine > 0.45f)
-				{
-					pace *= Mathf.Lerp(1f, 0.975f, driftLine);
-				}
-				break;
-			case AiStrategies.Rain:
-				lane = Mathf.Lerp(lane, 0f, 0.20f) + weave * strategy.LaneWeave;
-				break;
-			default:
-				lane += weave * strategy.LaneWeave;
-				break;
+			// 车道选择交给强化学习交通策略，避免正弦摆线覆盖超车动作。
+			if (float.IsFinite(playerRaceS) && relative > -20f * tacticalWindow && relative < 165f * tacticalWindow)
+				pace += 0.03f;
+		}
+		else
+		{
+			lane += weave * strategy.LaneWeave;
 		}
 		float trafficPace = ApplyTrafficAwareness(dt, strategy, ref lane, routeLimit);
 		lane = Mathf.Clamp(lane, -routeLimit, routeLimit);
-		pace = Mathf.Clamp(pace * trafficPace, 0.68f, 1.0f);
-		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression, lane, planBraking: true);
-
-		if (strategy.DriftChance > 0f)
-		{
-			bool curveReady = CurrentCurvature() > 0.0032f / _trackTuning.DriftScale;
-			bool roomToSlide = Mathf.Abs(Physics.Proj.Lateral) < Physics.Route.HalfWidth - 3.4f;
-			if (_driftPulseRemaining > 0f)
-			{
-				input.Handbrake = true;
-				input.Steer = Mathf.Clamp(input.Steer * 1.16f, -1f, 1f);
-				input.Throttle *= 0.78f;
-				_driftPulseRemaining = Mathf.Max(0f, _driftPulseRemaining - dt);
-			}
-			else if (_driftCooldown <= 0f && curveReady && roomToSlide
-			         && Physics.ForwardSpeed > 23f && Physics.ForwardSpeed < 57f
-			         && Mathf.Abs(input.Steer) > 0.16f && Mathf.Abs(Physics.SlipAngle) < 0.16f)
-			{
-				_driftPulseRemaining = 0.16f;
-				_driftCooldown = 1.05f;
-				input.Handbrake = true;
-			}
-		}
+		if (strategy.Id == AiStrategies.Attack)
+			return AiOvertakePolicy.ComputeAttackDrive(Physics, lane, _trafficDecision, _trackTuning);
+		float maxPace = strategy.Id == AiStrategies.Attack ? 1.15f : 1.0f;
+		pace = Mathf.Clamp(pace * trafficPace, 0.68f, maxPace);
+		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression + _trafficAggressionDelta, lane, planBraking: true);
 
 		float ahead = Mathf.Clamp(Physics.ForwardSpeed * 2.8f * _trackTuning.LookAheadScale, 56f, 240f);
 		float curveAhead = Physics.Route.MaxCurvatureAhead(Physics.Proj.S, ahead, 16);
-		float straightLimit = (strategy.Id switch
-		{
-			AiStrategies.Pace => 0.00240f,
-			AiStrategies.Attack => 0.00360f,
-			AiStrategies.Defend => 0.00300f,
-			AiStrategies.Drift => 0.00380f,
-			_ => 0.00180f,
-		}) * _trackTuning.StraightLimitScale;
+		float straightLimit = (strategy.Id == AiStrategies.Attack ? 0.00360f : 0.00240f) * _trackTuning.StraightLimitScale;
 		bool rivalClose = float.IsFinite(playerRaceS) && relative > -130f * tacticalWindow && relative < 180f * tacticalWindow;
-		bool tacticalBoost = strategy.Id == AiStrategies.Defend ? (relative > -85f * tacticalWindow && relative < 18f * tacticalWindow)
-			: strategy.Id == AiStrategies.Drift ? (_driftPulseRemaining > 0f || _driftCooldown > 0.55f)
-			: rivalClose;
 		bool useNitro = Physics.ForwardSpeed > 16f
 		                && curveAhead <= straightLimit
-		                && (tacticalBoost || strategy.NitroAggression >= 0.54f)
+		                && (rivalClose || strategy.NitroAggression >= 0.54f)
 		                && strategy.NitroAggression >= 0.32f;
 		input.Boost = Physics.NitroReady && useNitro && input.Brake == 0f && !Physics.Offroad
 			&& !input.Handbrake && _trafficAction != AiTrafficAdvisor.ActionFollow;
@@ -379,22 +316,29 @@ public sealed partial class RaceOpponent : Node3D
 
 	private float ApplyTrafficAwareness(float dt, AiStrategy strategy, ref float lane, float routeLimit)
 	{
+		float curvature = Physics.Route.MaxCurvatureAhead(Physics.Proj.S,
+			Mathf.Clamp(Physics.ForwardSpeed * 2.2f, 48f, 165f), 16);
+		float signedCurvature = SignedCurvatureAt(Physics.Proj.S + Mathf.Clamp(Physics.ForwardSpeed * 1.25f, 22f, 75f));
+		if (strategy.Id == AiStrategies.Attack)
+		{
+			float baseLane = lane;
+			float currentLateral = Mathf.Clamp(baseLane + _trafficOffset, -routeLimit, routeLimit);
+			AiTrafficDecision attackDecision = AiTrafficAdvisor.Evaluate(strategy, currentLateral, routeLimit,
+				Mathf.Max(0f, Physics.ForwardSpeed), _neighbors, dt, _trackTuning, curvature, signedCurvature);
+			_trafficOffset = AiOvertakePolicy.NextTrafficOffset(_trafficOffset, attackDecision, dt);
+			lane = Mathf.Clamp(baseLane + _trafficOffset, -routeLimit, routeLimit);
+			_trafficAction = attackDecision.Action;
+			_trafficAggressionDelta = attackDecision.AggressionDelta;
+			_trafficDecision = attackDecision;
+			return attackDecision.PaceScale;
+		}
 		AiTrafficDecision decision = AiTrafficAdvisor.Evaluate(strategy, lane, routeLimit,
-			Mathf.Max(0f, Physics.ForwardSpeed), _neighbors, dt, _trackTuning);
-		float target = Mathf.Clamp(decision.TargetOffset, -3.6f, 3.6f);
-		if (target == 0f && _trafficOffset != 0f)
-			foreach (var other in _neighbors)
-				if (Mathf.Abs(other.DeltaS) < 7f && Mathf.Abs(other.Lateral - lane) < 2.6f) target = _trafficOffset;
-		_trafficOffset = Mathf.MoveToward(_trafficOffset, target, target == 0f ? dt * 2.5f : Mathf.Abs(decision.LaneDelta));
+			Mathf.Max(0f, Physics.ForwardSpeed), _neighbors, dt, _trackTuning, curvature, signedCurvature);
+		_trafficOffset = AiTrafficAdvisor.SmoothTrafficOffset(_trafficOffset, decision, lane, dt, _neighbors);
 		lane += _trafficOffset;
 		_trafficAction = decision.Action;
+		_trafficAggressionDelta = decision.AggressionDelta;
 		return decision.PaceScale;
-	}
-
-	private float CurrentCurvature()
-	{
-		int index = Mathf.Clamp(Physics.Proj.Index, 0, Physics.Route.Samples.Length - 1);
-		return Mathf.Abs(Physics.Route.Samples[index].Curvature);
 	}
 
 	private float SignedCurvatureAt(float rawS)

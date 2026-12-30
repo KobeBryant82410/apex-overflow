@@ -58,6 +58,14 @@ REQUIRED = {
     "engine/ApexOverflow/scripts/RockMeshAudit.cs",
     "engine/ApexOverflow/scripts/SettingsWheelSelector.cs",
     "engine/ApexOverflow/scripts/CityTreeKit.cs",
+    "engine/ApexOverflow/scripts/ExteriorWallMaterial.cs",
+    EXPORT + "assets/materials/exterior_wall/exterior_wall_manifest.json",
+    *(
+        EXPORT + f"assets/materials/exterior_wall/{key}_{kind}.{ext}"
+        for key in ("plaster", "stucco", "limestone", "rusticated", "brick",
+                    "concrete", "board_concrete", "rubble")
+        for kind, ext in (("albedo", "jpg"), ("normal", "png"), ("orm", "jpg"))
+    ),
     "engine/ApexOverflow/project.godot",
     "docs/TECHNICAL_ARCHITECTURE.md",
     "engine/ApexOverflow/scripts/GameRootModes.cs",
