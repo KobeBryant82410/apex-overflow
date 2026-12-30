@@ -1,16 +1,39 @@
-# 文档与截图索引
+# HORIZONS 文档索引
 
-这里只放需要长期保留的架构、协作和验收资料。临时运行日志、调试截图与草稿不纳入项目目录，统一写入运行时自动创建的 `logs/`，可随时删除。
+本目录只保留当前 v23 版本仍然有效的文档。旧地图 SOP、阶段审计、重复材质报告和过时测试截屏已删除；地图参数、资源路径与构建流程以源码和实际资源库为准。
 
-| 路径 | 用途 |
-| --- | --- |
-| [苏黎世双河环线](ZURICH.md) | 独立数据、烘焙与验收 |
-| [日内瓦地图构建 SOP](GENEVA_MAP_SOP.md) | 数据准备、离线构建、场景接入、验收和新城市复用 |
-| [香港维港夜赛 SOP](HONG_KONG_MAP_SOP.md) | 19.72 km 选线、路宽依据、海底隧道、夜景材质与整圈验收。保留 logs/hk-night 与 logs/hk-source/raw 的小型 JSON/CSV 台账及基础高程/OSM 原料（大体积快照与分幅缓存已轻量化清理） |
-| [瑞士外墙 PBR 材质库](EXTERIOR_WALL_MATERIAL.md) | Blender 烘焙的 8 套写实外墙材质、日内瓦/苏黎世映射与性能预算 |
-| `TECHNICAL_ARCHITECTURE.md` | 当前运行时、渲染、物理、音频与打包架构 |
-| `COLLABORATION.md` | 分支、提交与协作约定 |
-| `archive/AUDIT-2026-12-26.md` | 早期阶段审计存档，不代表当前版本状态 |
-| `screenshots/` | README 与验收说明引用的少量代表性截图 |
+## 技术文档
 
-当前目录已经清理过测试草稿、旧阶段构建、下载缓存和旧打包临时文件。需要重新烘焙数据时，按 `tools/README.md` 重新生成缓存。
+- [TECHNICAL_ARCHITECTURE.md](TECHNICAL_ARCHITECTURE.md)：当前架构、引擎与资源仓库边界、赛道数据、渲染流送、构建导出、打包和自检。
+
+## 项目入口
+
+- [README.md](../README.md)：项目介绍、操作、实机画面与第三方许可摘要。
+- [PACKAGE-INFO.md](../PACKAGE-INFO.md)：Windows 交付包使用说明。
+- [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)：第三方数据、模型、字体与音频的来源和许可。
+- [engine/ApexOverflow/README.md](../engine/ApexOverflow/README.md)：引擎工程目录、运行参数与开发边界。
+- [tools/README.md](../tools/README.md)：地图生成器、离线烘焙工具和打包脚本索引。
+
+## 保留的截图
+
+根目录 README 使用的实机画面：
+
+- [首页大厅](screenshots/v23/lobby-final.png)
+- [C7 Grand Sport 展示](screenshots/v23/lobby-c7-grand-sport.png)
+- [云湾都会起点](screenshots/city-v21/city-start-v21.png)
+- [云湾都会行驶](screenshots/city-v21/city-auto-v21.png)
+- [天脊大奖赛雪峰高原](screenshots/godot-weather-alpine.png)
+- [落日峡谷红岩晚霞](screenshots/godot-weather-dune.png)
+- [赤杉拉力雨中冲线](screenshots/godot-redwood-finish.png)
+- [冲线结算](screenshots/ui-v20/08-results.png)
+
+材质库预览：
+
+- [瑞士外墙 PBR 材质库](screenshots/exterior-wall-library.png)
+- 香港扫描外墙烘焙的源文件、预览板和校验值见 [art_sources/hongkong_facades/README.md](../art_sources/hongkong_facades/README.md)。
+
+## 维护约定
+
+- 不再为本目录增加按阶段命名的临时 SOP、审计记录或重复报告；参数变化直接更新 `TECHNICAL_ARCHITECTURE.md`。
+- `release/godot/assets/` 之外的离线源文件放在 `art_sources/`；可丢弃的日志和中间结果放在 `logs/`。
+- 大体积二进制资源、`release/`、`logs/` 与 `.tools/` 不进入 Git。

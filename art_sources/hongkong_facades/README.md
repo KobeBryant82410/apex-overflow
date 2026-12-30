@@ -1,6 +1,6 @@
 # 香港外墙材质库 · Blender 烘焙交付单
 
-版本：v1.0，生成日期：2026-12-29。状态：已烘焙、已复核、保留为离线材质库。本目录是后续香港夜景立面改造的输入资产，尚未导入 Godot，也没有修改任何地图、建筑或运行时资源。
+版本：v1.0，生成日期：2026-12-29。状态：已烘焙、已复核，并已接入运行时。本目录保留离线源文件、烘焙输入、预览与校验台账；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，由 `KowloonMesh.BindFacades()` 以 9 套材质 × 3 张图载入为 512 分辨率 `Texture2DArray`。下文第 2–5 节记录烘焙时的来源、参数与复现方式，第 6 节为当次烘焙的验收边界，当前接入状态以本节和 `docs/TECHNICAL_ARCHITECTURE.md` 为准。
 
 ## 1　交付结果
 
@@ -87,6 +87,6 @@ Bump 距离的单位是 Blender 米，以一平方米 UV 平铺为基准。若�
 | `art_sources/hongkong_facades/previews/material_board.png` | `f0e70b87c0bf8797d9a55087dfed2065bd8a9c5d7c46fb7fe568bf8d7605c7c8` |
 | `art_sources/hongkong_facades/bake_manifest.json` | `a3d6cd67b8989e2d56235128fc30fc72338d00557453bfd5feb0bcca62c8f8e1` |
 
-## 6　尚未执行
+## 6　烘焙阶段的验收边界
 
-本次只完成离线材质烘焙与验收。没有执行香港地图构建、没有运行材质或游戏构建脚本、没有启动游戏、没有修改 `engine/` 或 `release/`、没有把贴图压成引擎专用格式、没有把材质指定给现有建筑、没有改夜景窗和霓虹着色器，也没有测量导入后的显存、首次渲染时间或帧率。接入时应另行做 UV 尺度、法线绿通道约定、压缩格式、材质槽与夜景灯光下的实机验收。
+首次烘焙批次只完成离线材质烘焙与验收，当时未导入游戏运行时；后续接入已把 27 张贴图复制到 `routes/facades/` 并在运行期降采样到 512、为法线生成 mipmap。贴图仍是由照片推导的 BaseColor / Normal / Roughness 材质估计，不等于实测 PBR；修改贴图或重新烘焙后，应另行做 UV 尺度、法线绿通道约定、夜景灯光与显存/帧率实机验收。

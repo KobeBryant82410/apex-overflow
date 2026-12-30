@@ -12,7 +12,7 @@
 
 | 入口 | 玩法 |
 | --- | --- |
-| 世界地图 | 香港维多利亚港环线，全长 10.00 km，可切换日间与夜晚。从红磡海面出发，经尖沙咀、西九海滨与九龙街区回到维港 |
+| 世界地图 | 香港维多利亚港环线，全长 19.72 km，可切换日间与夜晚。从龙和道沿维港驶向湾仔，经红隧、尖沙咀、旺角与西九龙，再由西隧返回中环码头 |
 | 世界地图 | 日内瓦湖岸环线，全长 21.83 km。普兰帕莱广场起跑，经湖滨与跨河桥段回到城区 |
 | 经典地图 | 天脊大奖赛 24 km、赤杉拉力 26 km、落日峡谷 23.5 km、云湾都会 18.6 km，以及 42 km 无尽地平线 |
 | 创意工坊 | 模式页按 `R`，选择「传统随机」「日内瓦路网」或「香港路网」。车库内按 `R` 重掷当前来源，里程和种子随路线更新 |
@@ -39,13 +39,13 @@
 
 ```powershell
 # 检查当前导出目录的资源清单
-py -3 tools/package_native_zip.py --check-only
+python tools/package_native_zip.py --check-only
 
 # 创建 ZIP64 包并逐项复核 CRC
-py -3 tools/package_native_zip.py
+python tools/package_native_zip.py
 
 # 单独复查已有压缩包
-py -3 tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
+python tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
 ```
 
 校验脚本检查文件清单、地图分块和压缩包完整性。帧率、驾驶手感与跨机器联机效果需要在目标设备上确认。

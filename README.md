@@ -78,7 +78,7 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 
 | 路线 / 模式 | 里程与形态 | 主题 | 场景与玩法亮点 |
 | --- | --- | --- | --- |
-| **香港维多利亚港环线** | 10.00 km · 闭环 | 世界地图 | 世界地图双拼卡片点选城市、香港日间或夜晚。由红磡海面出发，串联尖沙咀、西九海滨与九龙街区；采用地政总署实景建筑、立体窗扇、霓虹店招、分路段护栏与海面着色器 |
+| **香港维多利亚港环线** | 19.72 km · 闭环 | 世界地图 | 世界地图双拼卡片点选城市、香港日间或夜晚。从龙和道沿维港驶向湾仔，经红隧、尖沙咀、旺角与西九龙，再由西隧返回中环码头；采用地政总署实景建筑、立体窗扇、霓虹店招、分路段护栏、海面着色器与夜景外墙材质 |
 | **日内瓦湖岸环线** | 21.83 km · 闭环 | 世界地图 | 湖滨、跨河桥段、长直道和连续反向弯，共用车辆物理、计时、检查点和天气系统 |
 | **天脊大奖赛环线** | 24.0 km · 闭环 | 雪峰高原 Alpine | 长直道、连续高速 S 弯、发卡弯与雪峰峡谷；4 座高精度 DEM 山体、2 座隧道与门架 |
 | **赤杉拉力赛段** | 26.0 km · 开放点对点 | 红木雨林 Redwood | 巨杉林间连续大 S、反向弯与双发卡；湿滑路面考验四驱抓地与刹车点，冲过终点即完赛 |
@@ -145,36 +145,34 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 | 数据持久化 | Godot `ConfigFile` → `user://apex_profile.cfg`（可用 `APEX_PROFILE_PATH` 重定向做冷启动 QA） |
 | 运行方式 | Godot 原生导出，外置资源由 `RuntimeAssets` 从可执行文件同级 `assets/` 目录读取 |
 
-### 工程亮点：17,244 棵百万面行道树的性能攻坚
+### 工程亮点：17,244 棵百万面行道树的运行期几何 LOD
 
-云湾都会旧版几乎无法启动与操控，根因并不是建筑总量，而是 **17,244 棵行道树直接重复绘制百万面级扫描网格**（`tree_small_02` 单株 2,062,487 面，`fir_sapling_medium` 单株 685,046 面）。
+云湾都会旧版几乎无法启动与操控，根因不是建筑总量，而是 **17,244 棵行道树直接重复绘制百万面级扫描网格**（`tree_small_02` 单株 2,062,487 面，`fir_sapling_medium` 单株 685,046 面）。
 
-- **v21：** 把扫描树从同一全精度网格预烘焙为显式 LOD，并按来源 + 空间格 + 距离带分块 `MultiMesh`，同时收紧屋顶、街屋与塔楼的可见距离和阴影预算。
-- **v22：** 近景保留完整扫描树高模；中远景保留原生扫描枝干与树皮，并用同一棵扫描树烘焙的正/侧双面树冠替身替换被压塌的叶片层；替身缺失时回退到仍保有完整叶片的 L3，不再出现“跑到一半只剩枝干”。
-
-| 阶段 | 实测帧耗（RTX 4060 Laptop · Vulkan Forward+） |
-| --- | ---: |
-| 修复前 | 约 1260.6 ms/帧 |
-| v21 静止 90 帧（最终导出复核） | **47.4 ms/帧**（后半段 43.6 ms） |
-| v22 五处里程实拍（0% / 8.7% / 25% / 50% / 75%） | 约 **26–61 ms/帧**，五处均确认完整树冠 |
-
-完整根因、LOD 面数表、分档距离、接口说明与验收矩阵见 **[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)**。
+- **当前方案：** `CityTreeKit.cs` 直接读取全精度扫描树，在运行期从同一网格生成并压实纯几何 LOD，不使用离线烘焙目录、纸片树冠替身或独立低模。近景保留完整扫描细节，中远景各档保持至少 10,000 三角面与完整叶冠体积，并按 `Hero / Street / Far` 距离带和空间格分块 `MultiMesh`。
+- **全图流送：** `SceneStreamingDirector.cs` 对已显示分块做提前激活与迟滞控制；`MidgroundKit.cs` / `MidgroundLod.cs` 生成同源高面数中景档，`FarShellKit.cs` 生成不少于 1 万面的纯几何远景外壳，日志确认 `impostors=0`。
+- **验证边界：** 当前仅在 RTX 4060 Laptop + Vulkan Forward+ 验证，帧耗随赛道、天气和视角变化；架构与分档细节见 **[docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md)**。
 
 ## 从源码构建与重新打包
 
-**环境要求：** Windows x64、Godot 4.8 stable Mono（含 Windows Desktop 导出模板）、.NET 10 SDK、Python 3.12（仅重新打包需要）。
+**环境要求：** Windows x64、Godot 4.8 stable Mono（含 Windows Desktop 导出模板）、.NET 10 SDK、Python 3（仅重新打包需要；本机已验证 3.11.7）。
 
 源码重建需要与本版本匹配的完整包。将 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`，保持原有子目录结构。
 
 ```powershell
-# 从仓库根目录执行，按本机安装位置设置 Godot 路径
-$Repo  = (Resolve-Path .).Path
-$Godot = 'C:\Tools\Godot\Godot_v4.8-stable_mono_win64_console.exe'
+# 从仓库根目录执行，按本机安装位置设置 Godot 与 .NET 路径
+$Repo   = (Resolve-Path .).Path
+$Dotnet = 'D:\Tools\dotnet\dotnet.exe'
+$Godot  = 'D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
+
+# 0. 暂存运行时资源到引擎目录（大体积副本，不提交）
+robocopy "$Repo\release\godot\assets" "$Repo\engine\ApexOverflow\assets" /MIR /XF *.import
+if ($LASTEXITCODE -ge 8) { throw "Asset staging failed" }
 
 # 1. 构建 C# 工程
 Set-Location engine\ApexOverflow
-dotnet restore .\ApexOverflowNative.csproj
-dotnet build .\ApexOverflowNative.csproj -c Release --no-restore
+& $Dotnet restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
+& $Dotnet build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
 
 # 2. 导出 Windows 版
 & $Godot --path . --export-release 'Windows Desktop' "$Repo\release\godot\Horizons.exe"
@@ -183,12 +181,12 @@ dotnet build .\ApexOverflowNative.csproj -c Release --no-restore
 robocopy .\assets "$Repo\release\godot\assets" /E /XF *.import
 if ($LASTEXITCODE -ge 8) { throw "Asset copy failed" }
 Set-Location $Repo
-py -3 tools/package_native_zip.py
+python tools/package_native_zip.py
 ```
 
 - 导出后需确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 已更新，且 `assets/` 已完整镜像；否则 4K 天空、城市高模与音频会缺失。
-- `tools/package_native_zip.py` 写入临时 ZIP64 文件，校验所有条目及 CRC 后替换 `release/Horizons-v1.0-win64.zip`。执行 `py -3 tools/package_native_zip.py --check-only` 可预检文件清单。复核压缩包时运行 `py -3 tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip`。
-- 修改扫描树或 LOD 参数后重新烘焙 LOD / 树冠替身的命令、作者本机的离线构建参数与 CLI 探针用法，见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/ApexOverflow/README.md](engine/ApexOverflow/README.md)。
+- `tools/package_native_zip.py` 写入临时 ZIP64 文件，校验所有条目及 CRC 后替换 `release/Horizons-v1.0-win64.zip`。执行 `python tools/package_native_zip.py --check-only` 可预检文件清单。复核压缩包时运行 `python tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip`。
+- 修改扫描树、中景或远景参数后直接重新构建导出，运行期会即时生成几何 LOD，无需额外烘焙步骤。完整目录边界、赛道数据、CLI 探针与已知限制见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/ApexOverflow/README.md](engine/ApexOverflow/README.md)。
 
 ## 本地自检
 
