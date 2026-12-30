@@ -98,7 +98,7 @@ public static class SceneClosureAudit
 
     private static readonly string[] GlobalBaseNames =
     {
-        "RoadSurface", "RoadMarkings", "RoadHistory", "RoadShoulders", "RoadCurbs", "GuardRails",
+        "RoadSurface", "RoadMarkings", "HarbourPaint_", "RoadHistory", "RoadShoulders", "RoadCurbs", "GuardRails",
         "RoadEdgeWarm", "RoadEdgeCool", "DuneHills", "DuneSand", "DistantGround", "GroundPlane",
         "Terrain", "RoadsideTerrain",
     };
@@ -181,6 +181,9 @@ public static class SceneClosureAudit
         return report;
     }
 
+    private static Transform3D InstanceTransform(MultiMesh mm, int index) => mm.HasMeta("audit_transforms")
+        ? mm.GetMeta("audit_transforms").AsGodotArray<Transform3D>()[index] : mm.GetInstanceTransform(index);
+
     private static void AuditRouteClearance(Node root, TrackRoute route, SceneClosureReport report)
     {
         var auditClock = Stopwatch.StartNew();
@@ -210,7 +213,8 @@ public static class SceneClosureAudit
             // 云湾都会子树由 CityVisionPreview 自己的街具/树冠/地坪/门架审计覆盖，
             // 这里只汇总它的违规计数，避免对整批百万面合批网格做重复顶点扫描。
             bool cityVision = name.StartsWith("CloudBayCity_", StringComparison.Ordinal);
-            bool skipHere = skipGeometry || cityVision;
+            // VictoriaHarbour is a water plane above the two submerged road bores.
+            bool skipHere = skipGeometry || cityVision || (route.Def.Id == "hongkong" && name == "VictoriaHarbour");
             if (!skipHere)
             {
                 foreach (string prefix in GlobalBaseNames)
@@ -237,7 +241,7 @@ public static class SceneClosureAudit
                 {
                     MultiMesh mm = treeMmi.Multimesh;
                     for (int i = 0; i < mm.InstanceCount; i++)
-                        MarkStreetTree(nodeWorld * mm.GetInstanceTransform(i).Origin);
+                        MarkStreetTree(nodeWorld * InstanceTransform(mm, i).Origin);
                 }
                 else
                 {
@@ -265,13 +269,23 @@ public static class SceneClosureAudit
         for (int i = 0; i < streetTreeBins.Length; i++)
             if (streetTreeBins[i]) report.StreetTreeSamplesCovered++;
         report.StreetTreeSamples = SampleCount;
+        if (route.Def.Id == "hongkong")
+        {
+            // No roadside trees inside underwater tunnels.
+            for (int i = 0; i < SampleCount; i++)
+                if (HongKongCircuit.DeckHeight((i+.5f)*route.Length/SampleCount) < 0f)
+                {
+                    report.StreetTreeSamples--;
+                    if (streetTreeBins[i]) report.StreetTreeSamplesCovered--;
+                }
+        }
         report.StreetTreeMaxGap = MaxStreetTreeGap(streetTreeS, route);
         report.CityCorridorViolations = SumCityCorridorViolations(root);
         report.RouteAuditMs = auditClock.ElapsedMilliseconds;
-        string status = report.RouteIntrusions == 0 && report.StreetTreeSamplesCovered == SampleCount ? "PASS" : "FAIL";
+        string status = report.RouteIntrusions == 0 && report.StreetTreeSamplesCovered == report.StreetTreeSamples ? "PASS" : "FAIL";
         GD.Print($"[ROUTE_CLEARANCE_AUDIT] {status} track={route.Def.Id} laneHalf={route.HalfWidth:0.0}m " +
                  $"auditedInstances={report.RouteAuditedInstances} violations={report.RouteIntrusions} " +
-                 $"streetTrees={report.StreetTrees} coverage={report.StreetTreeSamplesCovered}/{SampleCount} " +
+                 $"streetTrees={report.StreetTrees} coverage={report.StreetTreeSamplesCovered}/{report.StreetTreeSamples} " +
                  $"maxGap={report.StreetTreeMaxGap:0}m candidateScans={stats.VertexScans} vertices={stats.Vertices}");
         GD.Print($"[ROUTE_CLEARANCE_PROFILE] track={route.Def.Id} totalMs={report.RouteAuditMs} " +
                  $"vertexMs={stats.VertexClock.ElapsedMilliseconds} candidates={stats.Candidates} " +
@@ -309,7 +323,7 @@ public static class SceneClosureAudit
             Transform3D root = geometryWorld;
             for (int i = 0; i < mm.InstanceCount; i++)
             {
-                Transform3D world = root * mm.GetInstanceTransform(i);
+                Transform3D world = root * InstanceTransform(mm, i);
                 report.RouteAuditedInstances++;
                 if (MayReachRoad(box, localCenter, world, clearance, threshold))
                 {
@@ -550,9 +564,9 @@ public static class SceneClosureAudit
             {
                 Aabb localMesh = mesh.GetAabb();
                 Transform3D nodeGlobal = mmi.GlobalTransform;
-                Aabb result = nodeGlobal * mm.GetInstanceTransform(0) * localMesh;
+                Aabb result = nodeGlobal * InstanceTransform(mm, 0) * localMesh;
                 for (int i = 1; i < count; i++)
-                    result = result.Merge(nodeGlobal * mm.GetInstanceTransform(i) * localMesh);
+                    result = result.Merge(nodeGlobal * InstanceTransform(mm, i) * localMesh);
                 return result;
             }
         }

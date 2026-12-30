@@ -85,7 +85,6 @@ void fragment() {
     private Label? _dTrackEn;
     private Label? _dTrackDesc;
     private Label? _dTrackLength;
-    private Label? _dTrackDuration;
     private Label? _dDifficultyText;
     private Label? _dRouteMeta;
     private Label? _dVehicleName;
@@ -213,14 +212,14 @@ void fragment() {
         button.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
     }
 
-    private static void ApplyDesignTrackButtonStyle(Button button, bool selected)
+    private static void ApplyDesignTrackButtonStyle(Button button, bool selected, Color accent)
     {
         StyleBoxFlat Make(Color fill, Color border, bool glow)
         {
             var style = LobbyDraw.Rounded(fill, border, 1f, 12);
             if (glow)
             {
-                style.ShadowColor = LobbyPalette.A(LobbyPalette.Cyan, 0.15f);
+                style.ShadowColor = LobbyPalette.A(accent, 0.15f);
                 style.ShadowSize = 11;
                 style.ShadowOffset = new Vector2(0f, 4f);
             }
@@ -228,14 +227,14 @@ void fragment() {
         }
         Color selectedFill = new(0.042f, 0.071f, 0.114f, 0.92f);
         Color idleFill = new(0.024f, 0.039f, 0.066f, 0.88f);
-        Color selectedBorder = LobbyPalette.A(LobbyPalette.Cyan, 0.88f);
+        Color selectedBorder = LobbyPalette.A(accent, 0.88f);
         Color idleBorder = LobbyPalette.A(LobbyPalette.Text, 0.14f);
         Color hoverBorder = LobbyPalette.A(LobbyPalette.Text, 0.32f);
         if (selected)
         {
             button.AddThemeStyleboxOverride("normal", Make(selectedFill, selectedBorder, true));
-            button.AddThemeStyleboxOverride("hover", Make(selectedFill.Lightened(0.035f), LobbyPalette.CyanBright, false));
-            button.AddThemeStyleboxOverride("pressed", Make(selectedFill.Darkened(0.03f), LobbyPalette.Cyan, false));
+            button.AddThemeStyleboxOverride("hover", Make(selectedFill.Lightened(0.035f), accent.Lightened(.16f), false));
+            button.AddThemeStyleboxOverride("pressed", Make(selectedFill.Darkened(0.03f), accent, false));
         }
         else
         {
@@ -302,6 +301,9 @@ void fragment() {
     private Control _worldStrip = null!;
     private readonly Button[] _worldWeather = new Button[3];
     private readonly LobbyWeatherPreview[] _weatherArt = new LobbyWeatherPreview[3];
+    private Button _worldDayButton = null!;
+    private Button _worldNightButton = null!;
+    private Label _worldTimeLabel = null!;
     private Control _swissFlag = null!;
 
     private Label _worldHeading = null!;
@@ -329,7 +331,11 @@ void fragment() {
         _worldCredit = LobbyText(_worldStrip, "", new(24, 155), new(365, 22), LobbyFonts.BarlowSemi, 14, LobbyPalette.Muted);
         LobbyRule(_worldStrip, new(392, 21), new(1, 148), 0.20f);
         LobbyText(_worldStrip, "比赛天气   /   WEATHER", new(409, 13), new(340, 28), LobbyFonts.Caps, 14, LobbyPalette.Text);
-        LobbyText(_worldStrip, "Q   切换天气", new(980, 13), new(154, 26), LobbyFonts.CjkMedium, 13, LobbyPalette.CyanBright, HorizontalAlignment.Right);
+        LobbyText(_worldStrip, "Q 切换天气", new(632, 13), new(126, 26), LobbyFonts.CjkMedium, 13, LobbyPalette.CyanBright, HorizontalAlignment.Right);
+        LobbyRule(_worldStrip, new(774, 20), new(1, 24), 0.20f);
+        _worldTimeLabel = LobbyText(_worldStrip, "时段", new(790, 13), new(48, 26), LobbyFonts.CjkMedium, 13, LobbyPalette.Muted);
+        _worldDayButton = MakeWorldTimeButton("白天", new(842, 8), new(140, 32), true);
+        _worldNightButton = MakeWorldTimeButton("夜晚", new(990, 8), new(140, 32), false);
         for (int i = 0; i < _worldWeather.Length; i++)
         {
             int choice = i;
@@ -346,6 +352,52 @@ void fragment() {
         }
     }
 
+    private Button MakeWorldTimeButton(string text, Vector2 position, Vector2 size, bool day)
+    {
+        var button = new Button
+        {
+            Text = text, Position = position, Size = size,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        button.AddThemeFontOverride("font", LobbyFonts.CjkHeavy);
+        button.AddThemeFontSizeOverride("font_size", 14);
+        button.Pressed += () =>
+        {
+            if (HarbourTime.Instance.IsDay == day) return;
+            HarbourTime.Instance.SetDay(day);
+            _audio?.PlayUiClick();
+        };
+        _worldStrip.AddChild(button);
+        return button;
+    }
+
+    private static void ApplyWorldTimeButtonStyle(Button button, bool active)
+    {
+        Color fill = active
+            ? LobbyPalette.A(LobbyPalette.Cyan, 0.24f)
+            : new Color(0.035f, 0.055f, 0.092f, 0.68f);
+        Color hover = active
+            ? LobbyPalette.A(LobbyPalette.Cyan, 0.34f)
+            : new Color(0.075f, 0.110f, 0.165f, 0.86f);
+        Color border = active ? LobbyPalette.CyanBright : LobbyPalette.A(LobbyPalette.Text, 0.20f);
+        Color hoverBorder = active ? LobbyPalette.CyanBright : LobbyPalette.A(LobbyPalette.Text, 0.40f);
+        button.AddThemeStyleboxOverride("normal", LobbyDraw.Rounded(fill, border, active ? 1.6f : 1f, 8));
+        button.AddThemeStyleboxOverride("hover", LobbyDraw.Rounded(hover, hoverBorder, active ? 1.6f : 1f, 8));
+        button.AddThemeStyleboxOverride("pressed", LobbyDraw.Rounded(fill, border, active ? 1.6f : 1f, 8));
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        button.AddThemeColorOverride("font_color", active ? LobbyPalette.CyanBright : LobbyPalette.Text);
+        button.AddThemeColorOverride("font_hover_color", Colors.White);
+        button.AddThemeColorOverride("font_pressed_color", Colors.White);
+    }
+
+    private void ToggleHarbourTimeFromLobby()
+    {
+        if (_selectedTrack.Id != "hongkong") return;
+        HarbourTime.Instance.Activate();
+        _audio?.PlayUiClick();
+    }
+
     private void UpdateWorldWeather()
     {
         UpdateLobbyStageScreen(_selectedTrack);
@@ -353,7 +405,7 @@ void fragment() {
         bool workshop = _selectedTrack.Id == "workshop";
         bool harbour = _selectedTrack.Layout == "hongkong";
         bool canCycle = GameData.Tracks.Length - ClassicCount > 1;
-        string city = _selectedTrack.Id == "zurich" ? "苏黎世" : harbour ? "香港" : "日内瓦";
+        string city = _selectedTrack.Id == "lausanne" ? "洛桑" : _selectedTrack.Id == "zurich" ? "苏黎世" : harbour ? "香港" : "日内瓦";
         _worldHeading.Text = workshop ? "创意工坊   /   WORKSHOP" : "世界地图   /   DESTINATION";
         _worldCity.Text = workshop ? $"{city}路网    /    R 重掷"
             : _selectedTrack.Available ? $"{city}    /    {_selectedTrack.LengthText}" : $"{city}    /    待接入";
@@ -362,18 +414,26 @@ void fragment() {
         _worldHint.Text = workshop ? $"本次路线    {_selectedTrack.LengthText}    ·    种子 {_selectedTrack.Seed % 100000:0000}"
             : !_selectedTrack.Available ? "地图数据未安装"
             : canCycle ? "点击城市重新选择目的地" : "普兰帕莱广场出发    ·    瑞士";
-        if (_selectedTrack.Id=="hongkong") _worldHint.Text="维港夜景  ·  点击城市更换目的地";
-        _worldCredit.Text = _selectedTrack.Id == "zurich" ? "© OSM · © swisstopo · D. Kraft CC BY-SA 3.0" : harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
+        bool hongkong = _selectedTrack.Id == "hongkong";
+        _worldTimeLabel.Visible = _worldDayButton.Visible = _worldNightButton.Visible = hongkong;
+        if (hongkong)
+        {
+            bool day = HarbourTime.Instance.IsDay;
+            ApplyWorldTimeButtonStyle(_worldDayButton, day);
+            ApplyWorldTimeButtonStyle(_worldNightButton, !day);
+            _worldHint.Text = day ? "中环穿城  ·  白天  ·  右上切换 [T]" : "中环穿城  ·  夜晚  ·  右上切换 [T]";
+        }
+        _worldCredit.Text = _selectedTrack.Id == "lausanne" ? "© OSM · OpenFreeMap · Freeze750 CC BY-SA 3.0" : _selectedTrack.Id == "zurich" ? "© OSM · © swisstopo · D. Kraft CC BY-SA 3.0" : harbour ? "© HKSAR Government · LandsD/TD/CEDD · DATA.GOV.HK"
             : "© OpenStreetMap contributors · SITG · © swisstopo";
-        _worldCredit.TooltipText = _selectedTrack.Id == "zurich" ? "苏黎世主题图：Daniel Kraft 摄（Wikimedia Commons，CC BY-SA 3.0，缩放适配）；地图数据 © OpenStreetMap contributors · Stadt Zürich · © swisstopo · 详见 THIRD_PARTY_NOTICES.md" : harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
+        _worldCredit.TooltipText = _selectedTrack.Id == "lausanne" ? "洛桑实景：Freeze750 摄，Bogomolov.PL 调色，CC BY-SA 3.0。路网：OpenFreeMap / OpenMapTiles / © OpenStreetMap contributors。" : _selectedTrack.Id == "zurich" ? "苏黎世主题图：Daniel Kraft 摄（Wikimedia Commons，CC BY-SA 3.0，缩放适配）；地图数据 © OpenStreetMap contributors · Stadt Zürich · © swisstopo · 详见 THIRD_PARTY_NOTICES.md" : harbour ? "香港特别行政区政府地政总署、运输署及土木工程拓展署 · DATA.GOV.HK · 详见 THIRD_PARTY_NOTICES.md" : "";
         for (int i = 0; i < _weatherArt.Length; i++)
-            _weatherArt[i].Refresh(i == _weatherVariant, harbour);
+            _weatherArt[i].Refresh(i == _weatherVariant, harbour, harbour && !HarbourTime.Instance.IsDay);
     }
 
     private void UpdateLobbyStageScreen(TrackDef def)
     {
         bool harbour = def.Layout == "hongkong";
-        string path = def.Id == "zurich" ? "res://assets/ui/lobby/zurich.jpg" : harbour ? "res://assets/ui/lobby/hongkong.jpg" : "res://assets/ui/lobby/geneva.jpg";
+        string path = def.Id == "lausanne" ? "res://assets/ui/lobby/lausanne.jpg" : def.Id == "zurich" ? "res://assets/ui/lobby/zurich.jpg" : harbour ? "res://assets/ui/lobby/hongkong.jpg" : "res://assets/ui/lobby/geneva.jpg";
         if (_lobbyViewTexture == null || _lobbyViewPath != path)
         {
             _lobbyViewPath = path;
@@ -477,63 +537,58 @@ void fragment() {
             LobbyFonts.CjkHeavy, 25, LobbyPalette.Text);
         _dTrackEn = LobbyText(_dTrackGlass, "", new Vector2(16f, 96f), new Vector2(334f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted);
-        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(16f, 114f), new Vector2(334f, 58f),
-            LobbyFonts.CjkRegular, 11, LobbyPalette.Muted, HorizontalAlignment.Left,
-            TextServer.AutowrapMode.Arbitrary, 2);
+        _dTrackDesc = LobbyText(_dTrackGlass, "", new Vector2(16f, 114f), new Vector2(334f, 96f),
+            LobbyFonts.CjkRegular, 13, LobbyPalette.Text, HorizontalAlignment.Left,
+            TextServer.AutowrapMode.Arbitrary, 5);
 
-        LobbyText(_dTrackGlass, "里程  DISTANCE", new Vector2(16f, 176f), new Vector2(104f, 16f),
+        LobbyText(_dTrackGlass, "里程  DISTANCE", new Vector2(16f, 214f), new Vector2(104f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        LobbyText(_dTrackGlass, "预计用时  TIME", new Vector2(128f, 176f), new Vector2(108f, 16f),
+        LobbyText(_dTrackGlass, "难度  LEVEL", new Vector2(248f, 214f), new Vector2(102f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        LobbyText(_dTrackGlass, "难度  LEVEL", new Vector2(248f, 176f), new Vector2(102f, 16f),
-            LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        LobbyRule(_dTrackGlass, new Vector2(120f, 183f), new Vector2(1f, 42f), 0.075f);
-        LobbyRule(_dTrackGlass, new Vector2(240f, 183f), new Vector2(1f, 42f), 0.075f);
-        _dTrackLength = LobbyText(_dTrackGlass, "", new Vector2(16f, 197f), new Vector2(104f, 26f),
+        LobbyRule(_dTrackGlass, new Vector2(240f, 221f), new Vector2(1f, 42f), 0.075f);
+        _dTrackLength = LobbyText(_dTrackGlass, "", new Vector2(16f, 235f), new Vector2(214f, 26f),
             LobbyFonts.Numeric, 22, LobbyPalette.Text);
-        _dTrackDuration = LobbyText(_dTrackGlass, "", new Vector2(128f, 200f), new Vector2(108f, 24f),
-            LobbyFonts.CjkHeavy, 17, LobbyPalette.Text);
         _dDifficultyDots = new LobbyDifficultyDots
         {
-            Position = new Vector2(249f, 207f),
+            Position = new Vector2(249f, 245f),
             Size = new Vector2(52f, 7f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dDifficultyDots);
-        _dDifficultyText = LobbyText(_dTrackGlass, "", new Vector2(308f, 199f), new Vector2(42f, 22f),
+        _dDifficultyText = LobbyText(_dTrackGlass, "", new Vector2(308f, 237f), new Vector2(42f, 22f),
             LobbyFonts.Numeric, 14, LobbyPalette.Text, HorizontalAlignment.Right);
-        LobbyRule(_dTrackGlass, new Vector2(16f, 234f), new Vector2(334f, 1f), 0.075f);
+        LobbyRule(_dTrackGlass, new Vector2(16f, 272f), new Vector2(334f, 1f), 0.075f);
 
-        LobbyText(_dTrackGlass, "赛段特征  /  CHARACTER", new Vector2(16f, 241f), new Vector2(292f, 16f),
+        LobbyText(_dTrackGlass, "赛段特征  /  CHARACTER", new Vector2(16f, 279f), new Vector2(292f, 16f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
         _dTags = new LobbyTagsStrip
         {
-            Position = new Vector2(16f, 258f),
+            Position = new Vector2(16f, 296f),
             Size = new Vector2(334f, 50f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dTags);
-        LobbyRule(_dTrackGlass, new Vector2(16f, 314f), new Vector2(334f, 1f), 0.075f);
+        LobbyRule(_dTrackGlass, new Vector2(16f, 352f), new Vector2(334f, 1f), 0.075f);
 
-        LobbyText(_dTrackGlass, "路线轮廓", new Vector2(16f, 321f), new Vector2(62f, 17f),
+        LobbyText(_dTrackGlass, "路线轮廓", new Vector2(16f, 359f), new Vector2(62f, 17f),
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
-        LobbyText(_dTrackGlass, "ROUTE PROFILE", new Vector2(80f, 323f), new Vector2(130f, 15f),
+        LobbyText(_dTrackGlass, "ROUTE PROFILE", new Vector2(80f, 361f), new Vector2(130f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        _dRouteMeta = LobbyText(_dTrackGlass, "", new Vector2(206f, 323f), new Vector2(144f, 15f),
+        _dRouteMeta = LobbyText(_dTrackGlass, "", new Vector2(206f, 361f), new Vector2(144f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.Muted, HorizontalAlignment.Right);
-        var chart = new Control { Position = new(16, 344), Size = new(334, 218), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var chart = new Control { Position = new(16, 382), Size = new(334, 180), MouseFilter = Control.MouseFilterEnum.Ignore };
         chart.Draw += () =>
         {
             chart.DrawRect(new Rect2(Vector2.Zero, chart.Size), new Color("#04132586"));
             for (int x = 9; x < 334; x += 16)
-            for (int y = 11; y < 217; y += 16)
+            for (int y = 11; y < 179; y += 16)
                 chart.DrawRect(new Rect2(x, y, 1, 1), LobbyPalette.A(Colors.White, 0.23f));
         };
         _dTrackGlass.AddChild(chart);
         _dRoute = new LobbyRouteProfile
         {
-            Position = new Vector2(16f, 344f),
-            Size = new Vector2(334f, 216f),
+            Position = new Vector2(16f, 382f),
+            Size = new Vector2(334f, 178f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _dTrackGlass.AddChild(_dRoute);
@@ -546,11 +601,13 @@ void fragment() {
             LobbyFonts.CjkMedium, 10, LobbyPalette.Muted);
         LobbyText(_classicStrip, "TRACK SELECT", new Vector2(96f, 660f), new Vector2(150f, 15f),
             LobbyFonts.Caps, 10, LobbyPalette.MutedDim);
-        LobbyText(_classicStrip, "← / → 切换赛道   ·   R 重掷创意工坊   ·   ENTER 发车",
+        LobbyText(_classicStrip, "滚轮 / ← → 切换赛道   ·   R 重掷创意工坊   ·   ENTER 发车",
             new Vector2(600f, 660f), new Vector2(592f, 15f), LobbyFonts.Caps, 10,
             LobbyPalette.MutedDim, HorizontalAlignment.Right);
 
-        const float cardW = 188f, cardH = 184f, cardX0 = 24f, cardY = 686f, cardStep = 196f;
+        const float cardH = 184f, cardX0 = 24f, cardY = 686f, gap = 12f;
+        float cardStep = (1192f - cardX0 + gap) / Mathf.Max(1, ClassicCount);
+        float cardW = cardStep - gap;
         for (int i = 0; i < GameData.Tracks.Length; i++)
         {
             int index = i;
@@ -569,12 +626,12 @@ void fragment() {
             button.MouseEntered += () =>
             {
                 if (_selectedTrack.Id != def.Id && _dTrackButtons.Count > index && _dTrackButtons[index] != null)
-                    _dTrackButtons[index].Modulate = new Color(1f, 1f, 1f, 0.82f);
+                    _dTrackButtons[index].Modulate = Colors.White;
             };
             button.MouseExited += () =>
             {
                 if (_selectedTrack.Id != def.Id && _dTrackButtons.Count > index && _dTrackButtons[index] != null)
-                    _dTrackButtons[index].Modulate = new Color(1f, 1f, 1f, 0.55f);
+                    _dTrackButtons[index].Modulate = new Color(1f, 1f, 1f, 0.90f);
             };
             _lobbyUi.AddChild(button);
             var paint = new LobbyTrackCardPaint
@@ -584,6 +641,7 @@ void fragment() {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
             button.AddChild(paint);
+            BindWheel(button, CycleClassic);
             _dTrackButtons.Add(button);
             _dTrackPaints.Add(paint);
         }
@@ -620,6 +678,7 @@ void fragment() {
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
             button.AddChild(paint);
+            BindWheel(button, step => SelectVehicle(Array.IndexOf(HomeGarageDeck(), _selectedVehicle) + step));
             _dVehicleButtons.Add(button);
             _dVehiclePaints.Add(paint);
         }
@@ -1011,16 +1070,15 @@ void fragment() {
         _lobbyVehicle.Scale = Vector3.One * 0.88f;
 
         _camera.Position = new Vector3(0.73f, 2.30f, 7.55f);
-        _camera.Fov = 43.5f;
+        _camera.Fov = 39f;
         _camera.LookAt(new Vector3(0f, 1.06f, 0f), Vector3.Up);
     }
 
     private void UpdateLobbyUi()
     {
         if (_dTrackName == null || _dTrackMode == null || _dPbRecord == null || _dTrackEn == null ||
-            _dTrackDesc == null || _dTrackLength == null || _dTrackDuration == null || _dRouteMeta == null) return;
+            _dTrackDesc == null || _dTrackLength == null || _dRouteMeta == null) return;
         TrackDef td = _selectedTrack;
-        int minutes = Mathf.Max(1, Mathf.RoundToInt(td.TargetTimeSeconds / 60f));
         int trackIndex = Array.FindIndex(GameData.Tracks, track => track.Id == td.Id);
         _classicStrip.Visible = !td.IsWorld;
         _worldStrip.Visible = !_classicStrip.Visible;
@@ -1031,22 +1089,22 @@ void fragment() {
             "geneva" => "日内瓦路网",
             _ => GameData.ThemeLabel(td.Theme),
         };
+        _dTrackMode.AddThemeColorOverride("font_color",TrackArtwork.Accent(td.Id));
         _dTrackMode.Text = td.Id == "workshop"
             ? $"创意工坊  ·  {source}  ·  种子 {td.Seed % 100000:0000}"
             : $"{td.ModeLabel}  ·  {td.Region}  ·  #{trackIndex + 1:00}";
-        _swissFlag.Visible = td.Layout is "geneva" or "zurich";
+        _swissFlag.Visible = td.Layout is "geneva" or "zurich" or "lausanne";
         int nameSize = td.IsWorld ? 29 : 25;
         float availableWidth = _swissFlag.Visible ? 292f : 334f;
         while (nameSize > 19 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, td.Name, nameSize) > availableWidth) nameSize--;
         _dTrackName.AddThemeFontSizeOverride("font_size", nameSize);
         _dTrackName.Text = LobbyDraw.Fit(LobbyFonts.CjkHeavy, td.Name, nameSize, availableWidth);
         _dTrackEn.Text = LobbyDraw.Fit(LobbyFonts.Caps, td.En.ToUpperInvariant(), 10, 334f);
-        _dTrackDesc.AddThemeFontSizeOverride("font_size", td.IsWorld ? 12 : 11);
+        _dTrackDesc.AddThemeFontSizeOverride("font_size", td.IsWorld ? 12 : 13);
         _dTrackDesc.Text = td.Id == "workshop" && td.IsWorld
             ? td.Description.Replace("。", "。\n").TrimEnd()
             : LobbyTrackDescription(td);
         _dTrackLength.Text = td.Available ? td.LengthText.ToUpperInvariant() : "待接入";
-        _dTrackDuration.Text = td.Available ? $"约 {minutes} 分钟" : "接入后开放";
         _dDifficultyDots?.SetValue(td.Difficulty, 6f, 3.6f);
         if (_dDifficultyText != null) _dDifficultyText.Text = $"{Mathf.Clamp(td.Difficulty, 0, 5)} / 5";
         _dTags?.SetTags(td.Tags);
@@ -1069,11 +1127,11 @@ void fragment() {
             bool selected = def.Id == td.Id;
             var button = _dTrackButtons[i];
             button.Visible = _classicStrip.Visible && i < ClassicCount;
-            float baseX = 24f + i * 196f;
+            float baseX = button.Position.X;
             button.Position = new Vector2(baseX, 686f - (selected ? 4f : 0f));
             button.Scale = selected ? new Vector2(1.02f, 1.028f) : Vector2.One;
-            button.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.78f);
-            ApplyDesignTrackButtonStyle(button, selected);
+            button.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.90f);
+            ApplyDesignTrackButtonStyle(button, selected, TrackArtwork.Accent(def.Id));
             (string best, string caption) = LobbyCardRecord(def);
             _dTrackPaints[i].SetTrack(i, def, selected, best, caption);
         }
@@ -1125,23 +1183,6 @@ void fragment() {
         BuildLobbyUi();
 
         UpdateLobbyUi();
-    }
-
-    private void OnHiddenVehicleUnlockChanged(bool unlocked)
-    {
-        if (PlayerProfile.HiddenVehicleUnlocked != unlocked)
-            PlayerProfile.SetHiddenVehicleUnlocked(unlocked);
-        VehicleDef[] deck = HomeGarageDeck();
-        if (!unlocked && _selectedVehicle.Id == GameData.HiddenVehicle.Id)
-        {
-            _selectedVehicle = deck.Length > 0 ? deck[0] : GameData.Vehicles[0];
-            _audio?.SetVehicle(_selectedVehicle.Id);
-            RebuildLobbyVehicle();
-        }
-        RebuildLobbyUi();
-        if (_galleryOpen) RefreshGalleryUi();
-        if (_screen == RootScreen.Lobby)
-            _audio?.PlayUiConfirm();
     }
 
     private void ApplyLobbyTheme()

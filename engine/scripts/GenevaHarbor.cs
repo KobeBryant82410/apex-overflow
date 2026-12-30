@@ -32,7 +32,7 @@ internal static class GenevaHarbor
             Vector3 center = shore.Lerp(bend, i / 105f) + along * (2.1f + rng.NextSingle());
             jetty.Rock(center, new Vector3(size, size * 0.77f, size), i, Concrete.Darkened(rng.NextSingle() * 0.48f), 7, 3);
         }
-        jetty.Commit(world, "GenevaBreakwater", MeshBatch.VertexColorMaterial()).VisibilityRangeEnd = 1300f;
+        jetty.Commit(world, "GenevaBreakwater", PbrMaterialLibrary.StreetFinish("smooth_pale_concrete")).VisibilityRangeEnd = 1300f;
 
         var marina = new MeshBatch();
         Vector3[] piers = [new(1025f, Water, 90f), new(915f, Water, 163f), new(1275f, Water, -80f)];
@@ -54,7 +54,7 @@ internal static class GenevaHarbor
                 }
             }
         }
-        marina.Commit(world, "EauxVivesMarina", MeshBatch.VertexColorMaterial(0.45f, 0.08f)).VisibilityRangeEnd = 950f;
+        marina.Commit(world, "EauxVivesMarina", PbrMaterialLibrary.StreetFinish("satin_brushed_metal", .16f)).VisibilityRangeEnd = 950f;
         AddJet(world, nozzle + Vector3.Up * 1.8f);
     }
 

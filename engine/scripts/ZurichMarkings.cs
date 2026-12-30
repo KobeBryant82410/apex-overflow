@@ -58,8 +58,11 @@ internal sealed class ZurichMarkings
 
     private Vector3 Point(float s, float x)
     {
-        var tangent = _route.SampleTangent(s);
-        return _route.SamplePosition(s) + Vector3.Up * .060f + new Vector3(tangent.Z, 0, -tangent.X) * x;
+        float f = _route.WrapS(s) / _route.Ds;
+        var samples = _route.Samples;
+        int i = Mathf.FloorToInt(f);
+        Vector3 right = samples[i % samples.Length].Right.Lerp(samples[(i + 1) % samples.Length].Right, f - i);
+        return _route.SamplePosition(s) + Vector3.Up * SwissRoadSurface.LineHeight + right * x;
     }
 
     private void Band(float s, float end, float x, float width, Color color)
@@ -86,7 +89,7 @@ internal sealed class ZurichMarkings
         _paint.Tri(Point(s-1.28f,x+turn*1.25f), Point(s,x+turn*.34f), Point(s-2.55f,x+turn*.34f), White, Vector3.Up);
     }
 
-    internal MeshBatch Build()
+    internal MeshBatch Build(Func<Vector3, bool>? surveyed = null)
     {
         var sites = new List<int>();
         var ranked = new List<int>(_candidates.Keys);
@@ -125,18 +128,21 @@ internal sealed class ZurichMarkings
         for (int i = 0; i < samples.Length; i++)
         {
             float s = samples[i].S, end = s + _route.Ds;
-            Band(s,end,-edge,.14f,White);
-            Band(s,end, edge,.14f,White);
+            float mid = (s + end) * .5f;
+            if (surveyed == null || !surveyed(Point(mid,-edge))) Band(s,end,-edge,.14f,White);
+            if (surveyed == null || !surveyed(Point(mid, edge))) Band(s,end, edge,.14f,White);
             if (gap[i]) continue;
+            if (surveyed != null && surveyed(Point(mid,0))) continue;
             float curve = Mathf.Abs(samples[i].Curvature);
             if (curve > .011f || i % 6 < 2) Band(s,end,0,.15f,White);
-            if (curve < .004f && i % 3 == 0)
+            if (surveyed == null && curve < .004f && i % 3 == 0)
             {
                 Band(s,s+1.3f,-4.05f,.12f,Yellow);
                 Band(s,s+1.3f, 4.05f,.12f,Yellow);
             }
         }
-        GD.Print($"[ZurichPaint] sites={sites.Count} crossings={crossings} yields={sites.Count-crossings} turns={turns} first={ (sites.Count > 0 ? samples[sites[0]].S : 0):F0}");
+        if (surveyed == null)
+            GD.Print($"[ZurichPaint] sites={sites.Count} crossings={crossings} yields={sites.Count-crossings} turns={turns} first={ (sites.Count > 0 ? samples[sites[0]].S : 0):F0}");
         return _paint;
     }
 }

@@ -98,11 +98,18 @@ internal static class HarbourFrontage
     {
         using var reader=new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(HongKongCircuit.Root+"routes/pavement.bin")));
         var b=new MeshBatch();
-        foreach(var tint in new[]{new Color("#cbb89d"),new Color("#b88e7e"),new Color("#c0bdab"),new Color("#aaa99d")})
+        Color[] layers=[new("#c5bdb0"),new("#b9b6ae"),new("#b4aa98"),new("#52733f"),new("#b3b1aa")];
+        for(int layer=0;layer<layers.Length;layer++)
         {
-            int count=reader.ReadInt32();
-            Vector3 ReadPoint()=>new(reader.ReadSingle(),4.972f,reader.ReadSingle());
+            var tint=layers[layer]; int count=reader.ReadInt32();
+            Vector3 ReadPoint()=>new(reader.ReadSingle(),layer==3?4.935f:4.972f,reader.ReadSingle());
             for(int i=0;i<count;i++)b.Tri(ReadPoint(),ReadPoint(),ReadPoint(),tint,Vector3.Up);
+        }
+        using(var apron=new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(HongKongCircuit.Root+"routes/street-apron.bin"))))
+        {
+            Vector3 Read()=>new(apron.ReadSingle(),4.963f,apron.ReadSingle());
+            int count=apron.ReadInt32();
+            for(int i=0;i<count;i++)b.Tri(Read(),Read(),Read(),new("#a79f91"),Vector3.Up);
         }
         var stone=new ShaderMaterial{Shader=new Shader{Code="""
             shader_type spatial;
@@ -110,13 +117,17 @@ internal static class HarbourFrontage
             varying vec2 p;
             void vertex(){p=VERTEX.xz;}
             void fragment(){
-                vec2 grid=p/vec2(.78,.39);
+                vec2 grid=p/vec2(.6,.3);
+                vec2 band=abs(fract(p/4.8)-.5);
+                float border=smoothstep(.45,.47,max(band.x,band.y));
                 grid.x+=mod(floor(grid.y),2.)*.5;
                 vec2 edge=abs(fract(grid)-.5);
                 vec2 joint=smoothstep(vec2(.47),vec2(.5),edge);
                 float fade=1.-smoothstep(.08,.48,length(fwidth(p)));
                 float grain=fract(sin(dot(floor(grid),vec2(7.31,19.532)))*348.12);
                 ALBEDO=pow(COLOR.rgb,vec3(2.2))*(.91+fade*(.14*grain-.33*max(joint.x,joint.y)));
+                ALBEDO*=1.-.26*border*(1.-smoothstep(35.,105.,length(VERTEX)));
+                if(COLOR.g>COLOR.r+.08) ALBEDO=pow(COLOR.rgb,vec3(2.2))*(.95+.05*sin(p.x*2.)+.04*cos(p.y*3.)+.14*grain*fade);
                 ROUGHNESS=.81;
             }
             """}};
@@ -135,6 +146,7 @@ internal static class HarbourFrontage
         }
         var panes=new ShaderMaterial {Shader=new Shader {Code="""
             shader_type spatial;
+            uniform float illumination = 1.0;
             render_mode cull_disabled;
             varying flat float suite;
             varying float y;
@@ -148,13 +160,14 @@ internal static class HarbourFrontage
                 ROUGHNESS=glass?.18:.52;
                 METALLIC=glass?.07:.26;
                 vec3 lamp=mix(vec3(1.,.56,.25),vec3(.6,.86,1.),smoothstep(.79,.92,suite));
-                EMISSION=glass?lamp*(.033+.45*smoothstep(.29,.91,suite))*(.78-.39*y):vec3(0.);
+                EMISSION=glass && illumination>.5?lamp*(.033+.45*smoothstep(.29,.91,suite))*(.78-.39*y):vec3(0.);
             }
             """}};
         // The storefronts share the nine photographic HK arrays already bound to survey walls.
         // In the trim batch UV.x selects the material. Horizontal caps use a separate projection.
         var fronts = new ShaderMaterial { Shader=new Shader { Code="""
             shader_type spatial;
+            uniform float illumination = 1.0;
             render_mode cull_disabled;
             uniform sampler2DArray hk_BaseColor : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
             uniform sampler2DArray hk_Normal : filter_linear_mipmap, repeat_enable;
@@ -192,6 +205,7 @@ internal static class HarbourFrontage
         var displays=new Dictionary<int,MeshBatch>();
         var showcase=new ShaderMaterial { Shader=new Shader { Code="""
             shader_type spatial;
+            uniform float illumination = 1.0;
             render_mode cull_disabled;
             varying vec3 p;
             void vertex(){p=VERTEX;}
@@ -200,7 +214,7 @@ internal static class HarbourFrontage
                 float edge=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),3.);
                 float light=.18+.36*smoothstep(5.1,7.6,p.y);
                 ALBEDO=tint*.24;
-                EMISSION=tint*light+vec3(.045,.10,.15)*edge;
+                EMISSION=tint*light*illumination+vec3(.045,.10,.15)*edge;
                 ROUGHNESS=.19; SPECULAR=.66;
             }
             """ }};
@@ -210,9 +224,12 @@ internal static class HarbourFrontage
         var tubes=new Dictionary<int,MeshBatch>();
         var neon=new ShaderMaterial {Shader=new Shader {Code="""
             shader_type spatial;
+            uniform float illumination = 1.0;
             render_mode cull_disabled;
-            void fragment(){ ALBEDO=COLOR.rgb*.2; EMISSION=pow(COLOR.rgb,vec3(2.2))*7.8; }
+            void fragment(){ ALBEDO=COLOR.rgb*.2; EMISSION=pow(COLOR.rgb,vec3(2.2))*3.2*illumination; }
             """}};
+        foreach(var material in new[]{panes, showcase, neon})
+            material.SetShaderParameter("illumination",world.CurrentStyle.Night ? 1f : .08f);
         Color[] glow={new("#ff254b"),new("#27e6c3"),new("#ffac33"),new("#ff486d"),new("#61c9ff")};
         var labels=new List<Vector3>();
         int windows=0,plazas=0,serial=0;
@@ -230,7 +247,8 @@ internal static class HarbourFrontage
             int type=(int)F(0),station=(int)F(1),key=station/96;
             var p=new Vector3(F(2),F(4),F(3));var normal=new Vector3(F(5),0,F(6)).Normalized();
             // Keep fixtures off both liners and away from the approach walls.
-            if(station is >298 and <400 or >2179 and <4066 or >5488 and <5658 or >14521 and <16523)continue;
+            if(HongKongCircuit.NearStructure(station))continue;
+            if(type is 2 or 3 or 4 && (station<2600 || ((int)Mathf.Abs(p.X*3+p.Z))%4!=0))continue;
             var right=Vector3.Up.Cross(normal);float yaw=Mathf.Atan2(normal.X,normal.Z);
             var basis=new Basis(right,Vector3.Up,normal);
             var stamp=++serial;
@@ -272,6 +290,23 @@ internal static class HarbourFrontage
                 }
                 Tile(0,-1.30f,.31f,1.77f,.29f,2);
                 Box(0,-1.15f,.29f,1.78f,.045f,.23f,Aluminium);
+                // Retail clusters alternate with stone office entrances in Central.
+                if((station<2600 || station>20200) && (station/17)%3!=1)
+                {
+                    // A single lobby finish spans adjacent bays, then changes with the street frontage.
+                    int lobby=(station/26)%5;
+                    Tile(0,1.27f,.34f,1.86f,.66f,lobby switch {0=>3,1=>6,2=>0,3=>8,_=>2});
+                    Color glazing=lobby switch {0=>new("#457675"),1=>new("#957860"),2=>new("#394455"),3=>new("#778890"),_=>new("#536671")};
+                    glass.Box(P(0,-.09f,.175f),new(1.73f,2.08f,.04f),glazing,yaw);
+                    for(int j=-1;j<=1;j++) Box(j*.51f,-.09f,.23f,.045f,2.1f,.07f,Aluminium);
+                    Box(0,.94f,.44f,2.06f,.08f,.8f,Black);
+                    if(!labels.Exists(q=>q.DistanceSquaredTo(p)<400))
+                    {
+                        labels.Add(p);
+                        Text(P(0,1.28f,.38f),normal,"大堂   LOBBY",.16f,Black);
+                    }
+                    continue;
+                }
                 if(bay==0 || bay==7)
                 {
                     Box(0,-.08f,.176f,1.73f,2.15f,.066f,bay==0?Teal:new Color("#736c62"));
@@ -317,11 +352,13 @@ internal static class HarbourFrontage
                     Box(0,.896f,1.08f,2.06f,.13f,.056f,accent);
                 }
 
-                if(labels.Exists(q=>q.DistanceSquaredTo(p)<135))
+                if(labels.Exists(q=>q.DistanceSquaredTo(p)<(station>=8000 && station<14500?54:86)))
                 {
-                    if(stamp%3==0)Text(P(0,1.32f,.428f),normal,Shops[(bay+station/32)%Shops.Length],.292f,Colors.White);
+                    if(stamp%2==0)Text(P(0,1.32f,.428f),normal,Shops[(bay+station/32)%Shops.Length],.292f,Colors.White);
                     continue;
                 }
+                var road=world.Route.Project(p);
+                if(new Vector2(road.Point.X-p.X,road.Point.Z-p.Z).Length()<world.Route.HalfWidthAt(road.S)+3.1f)continue;
                 labels.Add(p);
                 if(!tubes.TryGetValue(key,out var strip))tubes[key]=strip=new MeshBatch();
                 Color tube=glow[stamp%glow.Length];

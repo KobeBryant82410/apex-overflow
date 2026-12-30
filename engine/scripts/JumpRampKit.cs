@@ -130,6 +130,7 @@ public static class JumpRampKit
                     float rampLength = 12.4f + variant * 1.7f + (def.Theme == TrackTheme.Dune ? 0.4f : 0f);
                     float rampHeight = 1.58f + Hash01(seed + slot * 173 + attempt * 29) * 0.34f
                                        + (def.IsEndless && route.ThemeAt(s) == TrackTheme.Dune ? 0.12f : 0f);
+                    if (def.IsEndless && (route.ThemeAt(s) == TrackTheme.City || route.ThemeAt(s + rampLength) == TrackTheme.City)) continue;
                     if (!IsSiteValid(route, gateS, s, rampLength, maxCurv, maxSlope)) continue;
                     float lateral = ((ramps.Count & 1) == 0 ? 1f : -1f) * LaneCenter;
                     ramps.Add(new RouteJumpRamp

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Author, bake and preview the shared exterior-wall PBR library in Blender 4.2.
+r"""Author, bake and preview the shared exterior-wall PBR library in Blender 4.2.
 
 Run with a Python interpreter that can import bpy, numpy and Pillow:
 
     set PYTHONPATH=D:\Horizons\.tools\bpy
-    D:\Anaconda\python.exe tools/03_materials/exterior_wall/build_exterior_wall_materials.py --resolution 1024
+    python tools/03_materials/exterior_wall/build_exterior_wall_materials.py --resolution 1024
 
 The library was art-directed from street references of Geneva and Zurich:
 - Geneva: warm honey limestone ashlar, heavily rusticated street-level stone,
@@ -21,21 +21,25 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 import bpy
+import bmesh
 import numpy as np
 from PIL import Image, ImageFilter
+from mathutils import Vector
 
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "engine/assets/materials/exterior_wall"
+OUT = ROOT / "release/godot/assets/materials/exterior_wall"
+ART_OUT = ROOT / "art_sources/exterior_wall"
 BLEND_NAME = "exterior_wall_library.blend"
 MANIFEST_NAME = "exterior_wall_manifest.json"
-PREVIEW_PATH = ROOT / "art_sources/exterior_wall/previews/exterior_wall_library.png"
+PREVIEW_PATH = ART_OUT / "previews/exterior_wall_library.png"
 DEFAULT_RES = 1024
 TWO_PI = math.tau
 
@@ -692,9 +696,11 @@ def create_procedural_material(spec: WallSpec) -> tuple[bpy.types.Material, dict
 
     output = graph.new("ShaderNodeOutputMaterial", "Material Output", 2400, 80)
     bsdf = graph.new("ShaderNodeBsdfPrincipled", "Principled BSDF", 2120, 80)
-    bsdf.inputs["Base Color"].default_value = (0.55, 0.52, 0.47, 1.0)
     bsdf.inputs["Metallic"].default_value = 0.0
-    bsdf.inputs["Roughness"].default_value = 0.85
+    bsdf.inputs["IOR"].default_value = 1.46
+    bsdf.inputs["Specular IOR Level"].default_value = 0.32
+    graph.link(sockets["color"], bsdf.inputs["Base Color"])
+    graph.link(sockets["rough"], bsdf.inputs["Roughness"])
     bump = graph.new("ShaderNodeBump", "Micro relief", 1860, -360)
     bump.inputs["Strength"].default_value = sockets["bump"]
     bump.inputs["Distance"].default_value = sockets["distance"]
@@ -849,6 +855,12 @@ def bake_spec(spec: WallSpec, material: bpy.types.Material, resolution: int, wor
 
 
 def write_blend(materials: list[bpy.types.Material], path: Path) -> None:
+    for obj in list(bpy.data.objects):
+        if obj.name.startswith("Bake_"):
+            mesh = obj.data
+            bpy.data.objects.remove(obj, do_unlink=True)
+            if mesh is not None and mesh.users == 0:
+                bpy.data.meshes.remove(mesh)
     bpy.context.preferences.filepaths.save_version = 0
     for material in materials:
         if "_bake_sockets" in material:
@@ -856,6 +868,133 @@ def write_blend(materials: list[bpy.types.Material], path: Path) -> None:
         for node in list(material.node_tree.nodes):
             if node.name.startswith("__Bake"):
                 material.node_tree.nodes.remove(node)
+    for material in materials:
+        material["library_version"] = 3
+
+    collection = bpy.data.collections.new("Swiss Procedural Showcase")
+    bpy.context.scene.collection.children.link(collection)
+    neutral = bpy.data.materials.new("HX_Display_Plinth")
+    neutral.use_nodes = True
+    neutral.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.045, 0.052, 0.062, 1.0)
+    neutral.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.72
+    label_mat = bpy.data.materials.new("HX_Display_Label")
+    label_mat.use_nodes = True
+    label_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.85, 0.88, 0.92, 1.0)
+
+    for index, (spec, material) in enumerate(zip(SPECS, materials)):
+        col, row = index % 4, index // 4
+        cx, cz = (col - 1.5) * 3.25, (0.5 - row) * 3.5
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        for vert in bm.verts:
+            vert.co = Vector((vert.co.x * 2.45, vert.co.y * 0.42, vert.co.z * 2.05))
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        for face in bm.faces:
+            face.normal_update()
+            nx, ny, nz = abs(face.normal.x), abs(face.normal.y), abs(face.normal.z)
+            for loop in face.loops:
+                co = loop.vert.co
+                if nx >= ny and nx >= nz:
+                    uv = (co.y / spec.tile_size, co.z / spec.tile_size)
+                elif ny >= nx and ny >= nz:
+                    uv = (co.x / spec.tile_size, co.z / spec.tile_size)
+                else:
+                    uv = (co.x / spec.tile_size, co.y / spec.tile_size)
+                loop[uv_layer].uv = uv
+        mesh = bpy.data.meshes.new(f"Sample_{spec.key}")
+        bm.to_mesh(mesh)
+        bm.free()
+        panel = bpy.data.objects.new(f"Sample_{spec.key}", mesh)
+        panel.location = (cx, 0.0, cz)
+        collection.objects.link(panel)
+        panel.data.materials.append(material)
+        bevel = panel.modifiers.new("Edge Bevel", "BEVEL")
+        bevel.width = 0.035
+        bevel.segments = 3
+
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=0.38,
+                                             location=(cx + 0.78, -0.36, cz - 0.62))
+        sphere = bpy.context.active_object
+        sphere.name = f"Sphere_{spec.key}"
+        for old in list(sphere.users_collection):
+            old.objects.unlink(sphere)
+        collection.objects.link(sphere)
+        for poly in sphere.data.polygons:
+            poly.use_smooth = True
+        uv_layer = sphere.data.uv_layers.active
+        for poly in sphere.data.polygons:
+            for li in poly.loop_indices:
+                uv_layer.data[li].uv = (
+                    uv_layer.data[li].uv[0] * (2.0 * math.pi * 0.38 / spec.tile_size),
+                    uv_layer.data[li].uv[1] * (math.pi * 0.38 / spec.tile_size),
+                )
+        sphere.data.materials.append(material)
+
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, 0.05, cz - 1.10))
+        plinth = bpy.context.active_object
+        plinth.name = f"Plinth_{spec.key}"
+        plinth.scale = (2.55, 0.72, 0.12)
+        for old in list(plinth.users_collection):
+            old.objects.unlink(plinth)
+        collection.objects.link(plinth)
+        plinth.data.materials.append(neutral)
+        for old in list(bpy.context.scene.collection.objects):
+            if old == plinth:
+                bpy.context.scene.collection.objects.unlink(plinth)
+
+        text_curve = bpy.data.curves.new(f"Label_{spec.key}", "FONT")
+        text_curve.body = f"{index}: {spec.label}\nTile {spec.tile_size:.1f} m"
+        text_curve.size = 0.17
+        text_curve.align_x = "CENTER"
+        text_obj = bpy.data.objects.new(f"Label_{spec.key}", text_curve)
+        text_obj.location = (cx, -0.44, cz - 1.36)
+        text_obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        text_obj.data.materials.append(label_mat)
+        collection.objects.link(text_obj)
+
+    scene = bpy.context.scene
+    world = bpy.data.worlds.new("Library Studio Sky")
+    world.use_nodes = True
+    sky = world.node_tree.nodes.new("ShaderNodeTexSky")
+    sky.sky_type = "NISHITA"
+    sky.sun_elevation = math.radians(28.0)
+    sky.sun_rotation = math.radians(135.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.32
+    world.node_tree.links.new(sky.outputs["Color"], world.node_tree.nodes["Background"].inputs["Color"])
+    scene.world = world
+
+    for name, location, energy, size, color in (
+        ("Key Softbox", (-5.0, -7.0, 7.5), 1900.0, 5.0, (1.0, 0.90, 0.80)),
+        ("Rim Softbox", (6.0, -2.0, 5.0), 1200.0, 4.0, (0.72, 0.84, 1.0)),
+    ):
+        light_data = bpy.data.lights.new(name, "AREA")
+        light_data.energy = energy
+        light_data.shape = "DISK"
+        light_data.size = size
+        light_data.color = color
+        light = bpy.data.objects.new(name, light_data)
+        light.location = location
+        direction = Vector((0.0, 0.0, 0.0)) - light.location
+        light.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        collection.objects.link(light)
+
+    camera_data = bpy.data.cameras.new("Library Camera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = 14.2
+    camera = bpy.data.objects.new("Library Camera", camera_data)
+    camera.location = (0.0, -19.0, 0.9)
+    camera.rotation_euler = (Vector((0.0, 0.0, 0.0)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 64
+    scene.cycles.use_denoising = True
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.render.resolution_x = 1920
+    scene.render.resolution_y = 1080
+
+    path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(path), check_existing=False)
     print(f"[ExteriorWall] saved {path}", flush=True)
 
@@ -869,6 +1008,7 @@ def build_baked_material(spec: WallSpec) -> bpy.types.Material:
     out = nodes.new("ShaderNodeOutputMaterial")
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Specular IOR Level"].default_value = 0.34
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
     uv = nodes.new("ShaderNodeTexCoord")
@@ -888,13 +1028,20 @@ def build_baked_material(spec: WallSpec) -> bpy.types.Material:
     sep = nodes.new("ShaderNodeSeparateColor")
     links.new(orm_tex.outputs["Color"], sep.inputs["Color"])
     links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+    ao_mix = nodes.new("ShaderNodeMixRGB")
+    ao_mix.name = "AO Cavity Balance"
+    ao_mix.blend_type = "MULTIPLY"
+    ao_mix.inputs[0].default_value = 0.55
+    links.new(albedo_tex.outputs["Color"], ao_mix.inputs[1])
+    links.new(sep.outputs["Red"], ao_mix.inputs[2])
+    links.new(ao_mix.outputs["Color"], bsdf.inputs["Base Color"])
 
     normal_tex = nodes.new("ShaderNodeTexImage")
     normal_tex.image = bpy.data.images.load(str(OUT / f"{spec.key}_normal.png"), check_existing=True)
     normal_tex.image.colorspace_settings.name = "Non-Color"
     links.new(mapping.outputs["Vector"], normal_tex.inputs["Vector"])
     nm = nodes.new("ShaderNodeNormalMap")
-    nm.inputs["Strength"].default_value = 1.0
+    nm.inputs["Strength"].default_value = 0.95
     links.new(normal_tex.outputs["Color"], nm.inputs["Color"])
     links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     return material
@@ -1022,18 +1169,21 @@ def main() -> int:
             lin = np.where(arr <= 0.04045, arr / 12.92, ((arr + 0.055) / 1.055) ** 2.4)
             means[spec.key] = [float(v) for v in lin.mean(axis=(0, 1))]
 
-    write_blend(materials, OUT / BLEND_NAME)
+    write_blend(materials, ART_OUT / BLEND_NAME)
+    shutil.rmtree(work, ignore_errors=True)
 
     manifest = {
-        "version": 2,
+        "version": 3,
         "resolution": resolution,
         "authoring": "Blender 4.2 procedural node graphs (Cycles CPU bake)",
+        "blend_file": f"art_sources/exterior_wall/{BLEND_NAME}",
         "layers": [
             {
                 "layer": index,
                 "key": spec.key,
                 "label": spec.label,
                 "tile_size": spec.tile_size,
+                "tile_size_xy": [spec.tile_size, spec.tile_size],
                 "mean_linear": [round(v, 5) for v in means[spec.key]],
             }
             for index, spec in enumerate(SPECS)

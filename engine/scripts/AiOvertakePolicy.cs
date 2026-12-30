@@ -307,13 +307,15 @@ public sealed partial class AiOvertakePolicy
     /// 训练器与 RaceOpponent 共用此方法，保证训练/实战 1:1 一致。
     /// </summary>
     public static DriveInput ComputeAttackDrive(VehiclePhysics car, float targetLane,
-        AiTrafficDecision decision, AiTrackTuning track)
+        AiTrafficDecision decision, AiTrackTuning track, RaceStyle? tuning = null)
     {
+        RaceStyle style = tuning ?? RaceStyle.Default;
         TrackRoute route = car.Route;
         float speed = Mathf.Max(1f, car.ForwardSpeed);
         float cornerLatG = decision.CornerLatG > 1f ? decision.CornerLatG : 34f;
+        cornerLatG *= style.Corner;
         float horizon = Mathf.Clamp(speed * 1.7f, 55f, 310f);
-        float brakeDecel = car.Def.BrakeDecel * 1.05f;
+        float brakeDecel = car.Def.BrakeDecel * 1.05f * style.Brake;
         float desiredTop = car.Def.TopSpeed * car.TopSpeedScale * Mathf.Max(1.05f, decision.PaceScale) * 1.12f;
         float desiredSq = desiredTop * desiredTop;
         for (int i = 0; i <= 24; i++)
@@ -326,7 +328,7 @@ public sealed partial class AiOvertakePolicy
         }
         float desired = Mathf.Sqrt(desiredSq);
 
-        float look = Mathf.Clamp(9f + speed * 0.58f, 10f, 48f);
+        float look = Mathf.Clamp(9f + speed * 0.58f * style.Look, 10f, 48f);
         float targetS = route.Closed ? route.WrapS(car.Proj.S + look)
             : Mathf.Min(car.Proj.S + look, route.Length - 0.5f);
         Vector3 targetPos = route.SamplePosition(targetS);
@@ -346,7 +348,7 @@ public sealed partial class AiOvertakePolicy
         }
 
         float curveAhead = route.MaxCurvatureAhead(car.Proj.S, Mathf.Clamp(speed * 2.8f, 56f, 240f), 16);
-        bool boost = car.NitroReady && speed > 16f && curveAhead <= 0.0036f * track.StraightLimitScale &&
+        bool boost = car.NitroReady && speed > 16f && curveAhead <= 0.0036f * track.StraightLimitScale * style.Nitro &&
                      brake == 0f && !car.Offroad && decision.Action != AiTrafficAdvisor.ActionFollow;
         return new DriveInput { Throttle = throttle, Brake = brake, Steer = steer, Boost = boost };
     }

@@ -1,0 +1,1346 @@
+{
+  "schema": 1,
+  "provider": "ambientCG",
+  "license": "CC0-1.0",
+  "license_url": "https://ambientcg.com/license",
+  "note": "CC0 permits commercial and non-commercial use without attribution. URLs and hashes are retained for provenance.",
+  "materials": [
+    {
+      "key": "painted_white_brick",
+      "title": "Painted White Brick",
+      "category": "Masonry",
+      "use": "Painted courtyard and urban infill masonry",
+      "asset_id": "Bricks060",
+      "display_name": "Bricks 060",
+      "source_url": "https://ambientcg.com/a/Bricks060",
+      "download_url": "https://ambientcg.com/get?file=Bricks060_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 105,
+      "api_dimension_y_cm": 105,
+      "physical_tile_m": [
+        1.05,
+        1.05
+      ],
+      "normal_strength": 0.85,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.012,
+      "archive_sha256": "e8dce6fd843fce863bd60aa118ae904d52cef020b4db7d343a2e389fc489ac6f",
+      "maps": {
+        "albedo": {
+          "file": "textures/painted_white_brick/painted_white_brick_albedo.jpg",
+          "archive_member": "Bricks060_1K-JPG_Color.jpg",
+          "bytes": 1169954,
+          "sha256": "d56a6900be43dc9d37c0725257a04ee4e0d3840efd53ad9bab82cc6897de8435",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/painted_white_brick/painted_white_brick_normal.jpg",
+          "archive_member": "Bricks060_1K-JPG_NormalGL.jpg",
+          "bytes": 1838326,
+          "sha256": "c4b8fffa7cb3d2e9462f93d6e65ffcd6e8edc2f202b782018ae6a508c23998cd",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/painted_white_brick/painted_white_brick_roughness.jpg",
+          "archive_member": "Bricks060_1K-JPG_Roughness.jpg",
+          "bytes": 640257,
+          "sha256": "143f9c13813031150016ffdf6f771deb6f9c0852a4a28a143b8b8b575f00d22f",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/painted_white_brick/painted_white_brick_ao.jpg",
+          "archive_member": "Bricks060_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 555466,
+          "sha256": "1e7209acbc67b231209631ca5d645f3e1ae02ab817dbda469acc2e747e78d55d",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/painted_white_brick/painted_white_brick_height.jpg",
+          "archive_member": "Bricks060_1K-JPG_Displacement.jpg",
+          "bytes": 393732,
+          "sha256": "b40d1d4fcd3407c3eba49108633dfcc04ecd41c9347800d0ee38147dd7735e7e",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.85,
+      "coat": 0.0,
+      "height_m": 0.012
+    },
+    {
+      "key": "buff_yellow_brick",
+      "title": "Buff Yellow Brick",
+      "category": "Masonry",
+      "use": "Zurich residential and perimeter block brickwork",
+      "asset_id": "Bricks053",
+      "display_name": "Bricks 053",
+      "source_url": "https://ambientcg.com/a/Bricks053",
+      "download_url": "https://ambientcg.com/get?file=Bricks053_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRPhotogrammetry",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 130,
+      "api_dimension_y_cm": 130,
+      "physical_tile_m": [
+        1.3,
+        1.3
+      ],
+      "normal_strength": 0.95,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.014,
+      "archive_sha256": "8fdff3ad68df3c9aadc47e118c72af639357076af5d835f7986f2999740d5c0f",
+      "maps": {
+        "albedo": {
+          "file": "textures/buff_yellow_brick/buff_yellow_brick_albedo.jpg",
+          "archive_member": "Bricks053_1K-JPG_Color.jpg",
+          "bytes": 1116366,
+          "sha256": "45d24b4a6b1123bd1ab71633bd2ba336c4f4fa5d2fd4b4cc90c4783b017bc0b9",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/buff_yellow_brick/buff_yellow_brick_normal.jpg",
+          "archive_member": "Bricks053_1K-JPG_NormalGL.jpg",
+          "bytes": 2197464,
+          "sha256": "d4cad8c587b5ba3af196a4fce75a0d45102ed49363f4196a54ff918d60a3eb31",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/buff_yellow_brick/buff_yellow_brick_roughness.jpg",
+          "archive_member": "Bricks053_1K-JPG_Roughness.jpg",
+          "bytes": 561011,
+          "sha256": "f7d39dc4ccacc4483c7eba9d3c43e3098c08493e6663c6371c1018721d9178f0",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/buff_yellow_brick/buff_yellow_brick_ao.jpg",
+          "archive_member": "Bricks053_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 338914,
+          "sha256": "5e00a3d35202dd4c321a9ecbf7da5452b3a7638e171814946969dd627c6fb16c",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/buff_yellow_brick/buff_yellow_brick_height.jpg",
+          "archive_member": "Bricks053_1K-JPG_Displacement.jpg",
+          "bytes": 312428,
+          "sha256": "fc782d679067c027e2c76abd6269b9625d1b74aa6e40a79a5e80bc66efea79f5",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.95,
+      "coat": 0.0,
+      "height_m": 0.014
+    },
+    {
+      "key": "grey_clinker_brick",
+      "title": "Grey Clinker Brick",
+      "category": "Masonry",
+      "use": "Cool grey clinker and industrial facade masonry",
+      "asset_id": "Bricks061",
+      "display_name": "Bricks 061",
+      "source_url": "https://ambientcg.com/a/Bricks061",
+      "download_url": "https://ambientcg.com/get?file=Bricks061_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 105,
+      "api_dimension_y_cm": 105,
+      "physical_tile_m": [
+        1.05,
+        1.05
+      ],
+      "normal_strength": 0.95,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.014,
+      "archive_sha256": "94db490365ff3d3374cc4bbffdc8ea09d12194350bbe28d3660b9b642649ac59",
+      "maps": {
+        "albedo": {
+          "file": "textures/grey_clinker_brick/grey_clinker_brick_albedo.jpg",
+          "archive_member": "Bricks061_1K-JPG_Color.jpg",
+          "bytes": 873575,
+          "sha256": "eddd51dddba6f864f2960a8e2a1592897eabb6e6567cc86b67e9ca79432b46dc",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/grey_clinker_brick/grey_clinker_brick_normal.jpg",
+          "archive_member": "Bricks061_1K-JPG_NormalGL.jpg",
+          "bytes": 1828664,
+          "sha256": "4c63737468a68672c97feeab745fcdeb55797eedc9125180309e434fb8bac9be",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/grey_clinker_brick/grey_clinker_brick_roughness.jpg",
+          "archive_member": "Bricks061_1K-JPG_Roughness.jpg",
+          "bytes": 637774,
+          "sha256": "8fad174bab6b3b2b3d0b0456808a9d2172bf397186f37556628294af3ead1a8b",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/grey_clinker_brick/grey_clinker_brick_ao.jpg",
+          "archive_member": "Bricks061_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 552895,
+          "sha256": "7b1882b4f25babbdd7b00aa541325a7a9f861361d58e7df92ce267b2f00d8104",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/grey_clinker_brick/grey_clinker_brick_height.jpg",
+          "archive_member": "Bricks061_1K-JPG_Displacement.jpg",
+          "bytes": 390216,
+          "sha256": "4d238edd375faea743801f09430a6be2043abfd21b5185aad1760a869f8c5b0d",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.95,
+      "coat": 0.0,
+      "height_m": 0.014
+    },
+    {
+      "key": "peeling_limewash",
+      "title": "Peeling Historic Plaster",
+      "category": "Plaster & Concrete",
+      "use": "Weathered lime render with exposed undercoat",
+      "asset_id": "PaintedPlaster016",
+      "display_name": "Painted Plaster 016",
+      "source_url": "https://ambientcg.com/a/PaintedPlaster016",
+      "download_url": "https://ambientcg.com/get?file=PaintedPlaster016_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        2.4,
+        2.4
+      ],
+      "normal_strength": 1.05,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.016,
+      "archive_sha256": "7cb21ab2f0dbe7b599ba31c0140c0b85a100e30a0406e66502c18d067ec8f60e",
+      "maps": {
+        "albedo": {
+          "file": "textures/peeling_limewash/peeling_limewash_albedo.jpg",
+          "archive_member": "PaintedPlaster016_1K-JPG_Color.jpg",
+          "bytes": 1183233,
+          "sha256": "90036ce402221a4abdd0e2ea81146349fa44714f732107973dac9ae895e0db95",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/peeling_limewash/peeling_limewash_normal.jpg",
+          "archive_member": "PaintedPlaster016_1K-JPG_NormalGL.jpg",
+          "bytes": 2318542,
+          "sha256": "d6522f7ea4c94a7f37ce41bb936ac8543199fd24fc747b6a196a94e329224a02",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/peeling_limewash/peeling_limewash_roughness.jpg",
+          "archive_member": "PaintedPlaster016_1K-JPG_Roughness.jpg",
+          "bytes": 677423,
+          "sha256": "e6ff83aad8ac294e964c0d1eea9a9d62fd02e28db04d5e6d10ab9bb3a242d8d2",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/peeling_limewash/peeling_limewash_ao.jpg",
+          "archive_member": "PaintedPlaster016_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 759839,
+          "sha256": "636d66195a8f53313593601862511bdc827b42dde182f8b320d88608a3c9559b",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/peeling_limewash/peeling_limewash_height.jpg",
+          "archive_member": "PaintedPlaster016_1K-JPG_Displacement.jpg",
+          "bytes": 557684,
+          "sha256": "9037e7703d5401c92fb5e4003827f41deb2c8bf52468ba3df7d786b28c828a5f",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 1.05,
+      "coat": 0.0,
+      "height_m": 0.016
+    },
+    {
+      "key": "smooth_pale_concrete",
+      "title": "Smooth Pale Concrete",
+      "category": "Plaster & Concrete",
+      "use": "Precast pale concrete wall panels",
+      "asset_id": "Concrete034",
+      "display_name": "Concrete 034",
+      "source_url": "https://ambientcg.com/a/Concrete034",
+      "download_url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRApproximated",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 110,
+      "api_dimension_y_cm": 55,
+      "physical_tile_m": [
+        1.1,
+        0.55
+      ],
+      "normal_strength": 0.65,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.007,
+      "archive_sha256": "5839d284d94ffb8d2a56df742ec522b13dd311c52dbd42b8fd33f0409ceedb81",
+      "maps": {
+        "albedo": {
+          "file": "textures/smooth_pale_concrete/smooth_pale_concrete_albedo.jpg",
+          "archive_member": "Concrete034_1K-JPG_Color.jpg",
+          "bytes": 269501,
+          "sha256": "8ceb9186d990b31fce785e06fdc6974c160f1d27c43f6160266f164deba713aa",
+          "width": 1024,
+          "height": 512,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/smooth_pale_concrete/smooth_pale_concrete_normal.jpg",
+          "archive_member": "Concrete034_1K-JPG_NormalGL.jpg",
+          "bytes": 821681,
+          "sha256": "e509eb9dfa978e780fbebfd2acacc2ce158b5b7ced722ddc0759039dd51e18ca",
+          "width": 1024,
+          "height": 512,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/smooth_pale_concrete/smooth_pale_concrete_roughness.jpg",
+          "archive_member": "Concrete034_1K-JPG_Roughness.jpg",
+          "bytes": 217708,
+          "sha256": "a4a9e39857a19afd23a778e5abf44fcdf6bd7f93918f1cf6878b41933e553511",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/smooth_pale_concrete/smooth_pale_concrete_height.jpg",
+          "archive_member": "Concrete034_1K-JPG_Displacement.jpg",
+          "bytes": 189234,
+          "sha256": "136226ea667221e6a62ce23853148ecda4309222c1dea253fa6245709ded9a8a",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.65,
+      "coat": 0.0,
+      "height_m": 0.007
+    },
+    {
+      "key": "aged_square_ceramic",
+      "title": "Aged Square Ceramic Tile",
+      "category": "Ceramic",
+      "use": "Satin glazed large-format tile cladding",
+      "asset_id": "Tiles141",
+      "display_name": "Tiles 141",
+      "source_url": "https://ambientcg.com/a/Tiles141",
+      "download_url": "https://ambientcg.com/get?file=Tiles141_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 200,
+      "api_dimension_y_cm": 200,
+      "physical_tile_m": [
+        2.0,
+        2.0
+      ],
+      "normal_strength": 0.72,
+      "coat_weight": 0.18,
+      "displacement_scale_m": 0.006,
+      "archive_sha256": "6ee56eba21592b9c02c6ee78dd93c6b585b62a2558d143d53e19457c82379d52",
+      "maps": {
+        "albedo": {
+          "file": "textures/aged_square_ceramic/aged_square_ceramic_albedo.jpg",
+          "archive_member": "Tiles141_1K-JPG_Color.jpg",
+          "bytes": 1135438,
+          "sha256": "5ad047e2b23efe633ed4654d7dc5856988e7d643ca66a7b1e7aaa97093dc3294",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/aged_square_ceramic/aged_square_ceramic_normal.jpg",
+          "archive_member": "Tiles141_1K-JPG_NormalGL.jpg",
+          "bytes": 703536,
+          "sha256": "2e4899df376672ee6b7f9e6fd3002ee6505eb415dfe93ff3fb6edf1b0a23a3dd",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/aged_square_ceramic/aged_square_ceramic_roughness.jpg",
+          "archive_member": "Tiles141_1K-JPG_Roughness.jpg",
+          "bytes": 578826,
+          "sha256": "174765746f9bc49f03d5989efdde4da1d490479e162a423bd0cb723d0682c624",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/aged_square_ceramic/aged_square_ceramic_height.jpg",
+          "archive_member": "Tiles141_1K-JPG_Displacement.jpg",
+          "bytes": 250470,
+          "sha256": "ae11ec906ee801c95338d703436e37508076e4ed3e9e2f312b018967473ed966",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.72,
+      "coat": 0.18,
+      "height_m": 0.006
+    },
+    {
+      "key": "glossy_cream_tile",
+      "title": "Glossy Cream Glazed Tile",
+      "category": "Ceramic",
+      "use": "Glazed shopfront and arcade tilework",
+      "asset_id": "Tiles010",
+      "display_name": "Tiles 010",
+      "source_url": "https://ambientcg.com/a/Tiles010",
+      "download_url": "https://ambientcg.com/get?file=Tiles010_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        1.5,
+        1.5
+      ],
+      "normal_strength": 0.78,
+      "coat_weight": 0.38,
+      "displacement_scale_m": 0.007,
+      "archive_sha256": "14d87fcd62d10977b5e57778d5271912e0fc3eab702d4ffbc55855e8a84c6280",
+      "maps": {
+        "albedo": {
+          "file": "textures/glossy_cream_tile/glossy_cream_tile_albedo.jpg",
+          "archive_member": "Tiles010_1K-JPG_Color.jpg",
+          "bytes": 339793,
+          "sha256": "cbca0c868fac28008833718acf21cb8204b7c6a01c74060cb954873970b2a970",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/glossy_cream_tile/glossy_cream_tile_normal.jpg",
+          "archive_member": "Tiles010_1K-JPG_NormalGL.jpg",
+          "bytes": 950290,
+          "sha256": "b2d4c6750e80d7451ec12b61ccfe897db3f30dfdb73735619d071c7409b09e90",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/glossy_cream_tile/glossy_cream_tile_roughness.jpg",
+          "archive_member": "Tiles010_1K-JPG_Roughness.jpg",
+          "bytes": 483510,
+          "sha256": "beb6abf5ab6ffe35bbbdadc170091f9de50b9ef3762e81a37330550686c473b4",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/glossy_cream_tile/glossy_cream_tile_ao.jpg",
+          "archive_member": "Tiles010_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 43066,
+          "sha256": "692dcdae37d85e77a6ecc80ff63384f3d01c61a9a96ec9a6bc05e519b02b2f17",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/glossy_cream_tile/glossy_cream_tile_height.jpg",
+          "archive_member": "Tiles010_1K-JPG_Displacement.jpg",
+          "bytes": 272535,
+          "sha256": "927b6c0209195cf89d9f9c51b9139ebdea3608ee7f9f2355f91507ccd021de28",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.78,
+      "coat": 0.38,
+      "height_m": 0.007
+    },
+    {
+      "key": "dark_corrugated_steel",
+      "title": "Dark Corrugated Steel",
+      "category": "Metal",
+      "use": "Industrial corrugated steel cladding and shutters",
+      "asset_id": "CorrugatedSteel009",
+      "display_name": "Corrugated Steel 009",
+      "source_url": "https://ambientcg.com/a/CorrugatedSteel009",
+      "download_url": "https://ambientcg.com/get?file=CorrugatedSteel009_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRPhotogrammetry",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        2.0,
+        1.0
+      ],
+      "normal_strength": 0.9,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.012,
+      "archive_sha256": "fa917cba8bbf4ceb645cf27e4c1a4a17621d3b1ad44a4125997cdd05662711fb",
+      "maps": {
+        "albedo": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_albedo.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_Color.jpg",
+          "bytes": 511931,
+          "sha256": "d873459d9752377688fd14e0e4f4b813fc787e66880ce7d06ada07831be048f0",
+          "width": 1024,
+          "height": 512,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_normal.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_NormalGL.jpg",
+          "bytes": 486696,
+          "sha256": "0682a09b02db4bd964e0297126355e7d95ebfeb31aa9c8e9835297cdc46d396a",
+          "width": 1024,
+          "height": 512,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_roughness.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_Roughness.jpg",
+          "bytes": 293320,
+          "sha256": "9af07f183450a11dc59bf2cb71e91e84f8a60e866724a54e6b86f8f2fdcebbae",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_ao.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 149584,
+          "sha256": "5bbe0875736d2313bceafae6c807150697f32b9c8ebae3c541489b2365c6351a",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_height.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_Displacement.jpg",
+          "bytes": 152825,
+          "sha256": "f121692a1df54756c7f137e288b92f0c644003a885ec16a80da53a00f2b37da5",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "metallic": {
+          "file": "textures/dark_corrugated_steel/dark_corrugated_steel_metallic.jpg",
+          "archive_member": "CorrugatedSteel009_1K-JPG_Metalness.jpg",
+          "bytes": 180665,
+          "sha256": "f6e180c91aac80365c74fa58e47caef4622690307bf439cfc8243fc618b885ad",
+          "width": 1024,
+          "height": 512,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.9,
+      "coat": 0.0,
+      "height_m": 0.012
+    },
+    {
+      "key": "satin_brushed_metal",
+      "title": "Satin Brushed Aluminium",
+      "category": "Metal",
+      "use": "Brushed aluminium trim, equipment and panels",
+      "asset_id": "Metal032",
+      "display_name": "Metal 032",
+      "source_url": "https://ambientcg.com/a/Metal032",
+      "download_url": "https://ambientcg.com/get?file=Metal032_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        1.0,
+        1.0
+      ],
+      "normal_strength": 0.45,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.002,
+      "archive_sha256": "9e4f363905a647958c273154fa125d2a6440892d0e583f9b3af24bb08b5afc3c",
+      "maps": {
+        "albedo": {
+          "file": "textures/satin_brushed_metal/satin_brushed_metal_albedo.jpg",
+          "archive_member": "Metal032_1K-JPG_Color.jpg",
+          "bytes": 701900,
+          "sha256": "49493d6ade78ccbbbd270c6a15e4b4c9b1a097e66ddf28a1073de3e85712d9af",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/satin_brushed_metal/satin_brushed_metal_normal.jpg",
+          "archive_member": "Metal032_1K-JPG_NormalGL.jpg",
+          "bytes": 341948,
+          "sha256": "8537c1015de5cc33d20231e5b6aa27309edcb983e1c37e608d08bb00f733747d",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/satin_brushed_metal/satin_brushed_metal_roughness.jpg",
+          "archive_member": "Metal032_1K-JPG_Roughness.jpg",
+          "bytes": 404875,
+          "sha256": "55d3eee2b69008ad3701b18977495531d0e3515105102e56f40a4d1098d10bce",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/satin_brushed_metal/satin_brushed_metal_height.jpg",
+          "archive_member": "Metal032_1K-JPG_Displacement.jpg",
+          "bytes": 526006,
+          "sha256": "b8ce7b052ca7ae31d5adb7fbd51c6d1b19d69c0ba3ae622be5c2886a172eb821",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "metallic": {
+          "file": "textures/satin_brushed_metal/satin_brushed_metal_metallic.jpg",
+          "archive_member": "Metal032_1K-JPG_Metalness.jpg",
+          "bytes": 4257,
+          "sha256": "843102638fa0a5bf897888868877efab8ccdc4cb84a48e57bdb52bfb30f5e714",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.45,
+      "coat": 0.0,
+      "height_m": 0.002
+    },
+    {
+      "key": "aged_blackened_metal",
+      "title": "Aged Blackened Steel",
+      "category": "Metal",
+      "use": "Darkened steel frames, railings and machinery",
+      "asset_id": "Metal063",
+      "display_name": "Metal 063",
+      "source_url": "https://ambientcg.com/a/Metal063",
+      "download_url": "https://ambientcg.com/get?file=Metal063_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRApproximated",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        1.0,
+        1.0
+      ],
+      "normal_strength": 0.55,
+      "coat_weight": 0.08,
+      "displacement_scale_m": 0.003,
+      "archive_sha256": "cc0a7f83d4bfd6c5d38638d17a0c214a004ccd295b8c554c959537bc278167ed",
+      "maps": {
+        "albedo": {
+          "file": "textures/aged_blackened_metal/aged_blackened_metal_albedo.jpg",
+          "archive_member": "Metal063_1K-JPG_Color.jpg",
+          "bytes": 1259638,
+          "sha256": "d4122954971c26b529614f39fb12310de00005d44ce103430c35132f61fca077",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/aged_blackened_metal/aged_blackened_metal_normal.jpg",
+          "archive_member": "Metal063_1K-JPG_NormalGL.jpg",
+          "bytes": 343987,
+          "sha256": "51e521e2fafd01387216b52fce315e2f094a1fa6efab77a92e2c79870bb2df01",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/aged_blackened_metal/aged_blackened_metal_roughness.jpg",
+          "archive_member": "Metal063_1K-JPG_Roughness.jpg",
+          "bytes": 731180,
+          "sha256": "e83993283739d0a5d350ecd15cf82969aa59ec6e2293bcc6a14aea8a92ba283d",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/aged_blackened_metal/aged_blackened_metal_height.jpg",
+          "archive_member": "Metal063_1K-JPG_Displacement.jpg",
+          "bytes": 770082,
+          "sha256": "81e1cb4c96d23890c7626d44b705656c54c095a44fd1c8d72242d5d2265ac817",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "metallic": {
+          "file": "textures/aged_blackened_metal/aged_blackened_metal_metallic.jpg",
+          "archive_member": "Metal063_1K-JPG_Metalness.jpg",
+          "bytes": 737142,
+          "sha256": "1bd888a9fa307197fd5eaaa883561cfd8350ae634fce0d378e83b8e05632daf8",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.55,
+      "coat": 0.08,
+      "height_m": 0.003
+    },
+    {
+      "key": "natural_oak_grain",
+      "title": "Natural Oak Grain",
+      "category": "Wood",
+      "use": "Joinery, furniture and interior timber",
+      "asset_id": "Wood049",
+      "display_name": "Wood 049",
+      "source_url": "https://ambientcg.com/a/Wood049",
+      "download_url": "https://ambientcg.com/get?file=Wood049_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 80,
+      "api_dimension_y_cm": 80,
+      "physical_tile_m": [
+        0.8,
+        0.8
+      ],
+      "normal_strength": 0.65,
+      "coat_weight": 0.12,
+      "displacement_scale_m": 0.003,
+      "archive_sha256": "74ec51bcf5ddfc2e9af6205dc5cbcc90ad51c22117e013ff8b1c7258f8ecbc69",
+      "maps": {
+        "albedo": {
+          "file": "textures/natural_oak_grain/natural_oak_grain_albedo.jpg",
+          "archive_member": "Wood049_1K-JPG_Color.jpg",
+          "bytes": 954756,
+          "sha256": "451ee4dd719628289b4969f75dc583b5f77f8471d5d885ba5015fd90e7e5ce61",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/natural_oak_grain/natural_oak_grain_normal.jpg",
+          "archive_member": "Wood049_1K-JPG_NormalGL.jpg",
+          "bytes": 1559595,
+          "sha256": "e9aaec13f9c6199e7ec440433005a8c52a88332f26a3887fc057179089fb747a",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/natural_oak_grain/natural_oak_grain_roughness.jpg",
+          "archive_member": "Wood049_1K-JPG_Roughness.jpg",
+          "bytes": 708949,
+          "sha256": "7683f29e71c24b987e4a7dcc74d5a9ed5ab4cac2e145d507799ba9c9c2c4ef54",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/natural_oak_grain/natural_oak_grain_height.jpg",
+          "archive_member": "Wood049_1K-JPG_Displacement.jpg",
+          "bytes": 599648,
+          "sha256": "3fcb2a67d00a0fff5171d9a42e720765287a80a76a9e80eaf07405ca6ea1c1a2",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.65,
+      "coat": 0.12,
+      "height_m": 0.003
+    },
+    {
+      "key": "weathered_wood_planks",
+      "title": "Weathered Timber Planks",
+      "category": "Wood",
+      "use": "Weathered exterior boarding and timber decks",
+      "asset_id": "Planks037A",
+      "display_name": "Planks 037 A",
+      "source_url": "https://ambientcg.com/a/Planks037A",
+      "download_url": "https://ambientcg.com/get?file=Planks037A_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        1.8,
+        1.8
+      ],
+      "normal_strength": 1.0,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.012,
+      "archive_sha256": "df255df16475bad251f194eb173017c46d5354d572348d435808717c478cf144",
+      "maps": {
+        "albedo": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_albedo.jpg",
+          "archive_member": "Planks037A_1K-JPG_Color.jpg",
+          "bytes": 1317443,
+          "sha256": "e584e1db148c27a4185b5e2397b1bc708beaab2ee88fc46f938ba65fd56d33bc",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_normal.jpg",
+          "archive_member": "Planks037A_1K-JPG_NormalGL.jpg",
+          "bytes": 986087,
+          "sha256": "eff680947108272c090927344cca34e5e92140ee2274d48bc843e8262731aaa4",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_roughness.jpg",
+          "archive_member": "Planks037A_1K-JPG_Roughness.jpg",
+          "bytes": 559789,
+          "sha256": "b90f02676f75f1b82dd00d7568c436095846b9006117aac14be80d2449a50df3",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_ao.jpg",
+          "archive_member": "Planks037A_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 279759,
+          "sha256": "76cfcee8f80cc834af9ca7da7d9da2949e3e7ca2c18123132d9b2e9f598d26a3",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_height.jpg",
+          "archive_member": "Planks037A_1K-JPG_Displacement.jpg",
+          "bytes": 221848,
+          "sha256": "b58ddcfbd49486732e6831577004a4a054e3ad1abc43cf7c7677b02402c57f51",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "metallic": {
+          "file": "textures/weathered_wood_planks/weathered_wood_planks_metallic.jpg",
+          "archive_member": "Planks037A_1K-JPG_Metalness.jpg",
+          "bytes": 24660,
+          "sha256": "65f6b901ad0a7399d243f6b2cc70e82443cc4c270537092c92cb1b7ff515028f",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 1.0,
+      "coat": 0.0,
+      "height_m": 0.012
+    },
+    {
+      "key": "dark_clay_roof_tiles",
+      "title": "Dark Clay Roof Tiles",
+      "category": "Roofing",
+      "use": "Curved clay beaver-tail roof covering",
+      "asset_id": "RoofingTiles013A",
+      "display_name": "Roofing Tiles 013 A",
+      "source_url": "https://ambientcg.com/a/RoofingTiles013A",
+      "download_url": "https://ambientcg.com/get?file=RoofingTiles013A_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 290,
+      "api_dimension_y_cm": 290,
+      "physical_tile_m": [
+        2.9,
+        2.9
+      ],
+      "normal_strength": 1.05,
+      "coat_weight": 0.04,
+      "displacement_scale_m": 0.028,
+      "archive_sha256": "d2718f7b70f61b14ce68a8682f26ee9386223a530687d09428c6025fc4925101",
+      "maps": {
+        "albedo": {
+          "file": "textures/dark_clay_roof_tiles/dark_clay_roof_tiles_albedo.jpg",
+          "archive_member": "RoofingTiles013A_1K-JPG_Color.jpg",
+          "bytes": 403258,
+          "sha256": "13779a23d342e1f80001d380889744eb6795460e8b8b993f7b9bb89da78089d4",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/dark_clay_roof_tiles/dark_clay_roof_tiles_normal.jpg",
+          "archive_member": "RoofingTiles013A_1K-JPG_NormalGL.jpg",
+          "bytes": 718594,
+          "sha256": "08d9718bd62c5de5c4cc886a68cf3dbad5996136f52f16249b07a896e0c29005",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/dark_clay_roof_tiles/dark_clay_roof_tiles_roughness.jpg",
+          "archive_member": "RoofingTiles013A_1K-JPG_Roughness.jpg",
+          "bytes": 564671,
+          "sha256": "4cb93f5e8d84b97f3247aad4051c3805ea51f88a05a6c703abe32ab0bcec65c6",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/dark_clay_roof_tiles/dark_clay_roof_tiles_ao.jpg",
+          "archive_member": "RoofingTiles013A_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 310035,
+          "sha256": "6d57e59e22d0aa1d05123ec5cba1f5ce3973698151021fef3f35a5df961eb9cc",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/dark_clay_roof_tiles/dark_clay_roof_tiles_height.jpg",
+          "archive_member": "RoofingTiles013A_1K-JPG_Displacement.jpg",
+          "bytes": 220471,
+          "sha256": "0be3de6e781717477dd3ffbf8165dfd5b5c73fa6bc2476fd4b3d542005455c47",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 1.05,
+      "coat": 0.04,
+      "height_m": 0.028
+    },
+    {
+      "key": "terracotta_clay_roof",
+      "title": "Terracotta Clay Roof",
+      "category": "Roofing",
+      "use": "Warm terracotta beaver-tail roof tiles",
+      "asset_id": "RoofingTiles011A",
+      "display_name": "Roofing Tiles 011 A",
+      "source_url": "https://ambientcg.com/a/RoofingTiles011A",
+      "download_url": "https://ambientcg.com/get?file=RoofingTiles011A_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 290,
+      "api_dimension_y_cm": 290,
+      "physical_tile_m": [
+        2.9,
+        2.9
+      ],
+      "normal_strength": 1.05,
+      "coat_weight": 0.05,
+      "displacement_scale_m": 0.028,
+      "archive_sha256": "bd9687dea8cc49edf63aa80f87cd6fe7ed2f6716c72c47657d36c6745f81660f",
+      "maps": {
+        "albedo": {
+          "file": "textures/terracotta_clay_roof/terracotta_clay_roof_albedo.jpg",
+          "archive_member": "RoofingTiles011A_1K-JPG_Color.jpg",
+          "bytes": 565020,
+          "sha256": "909859c21f0324c7c7dbe0d448e247ac9998579e90de53fe1474b64342dae893",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/terracotta_clay_roof/terracotta_clay_roof_normal.jpg",
+          "archive_member": "RoofingTiles011A_1K-JPG_NormalGL.jpg",
+          "bytes": 749604,
+          "sha256": "f17fc7aa70bd62204fb4b4603c62deee05219aca811b6860b5c94600153fbdee",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/terracotta_clay_roof/terracotta_clay_roof_roughness.jpg",
+          "archive_member": "RoofingTiles011A_1K-JPG_Roughness.jpg",
+          "bytes": 563688,
+          "sha256": "d70d2c024162b984a2250db60dc402051c77f03199693f653bdb524117bbb8c0",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/terracotta_clay_roof/terracotta_clay_roof_ao.jpg",
+          "archive_member": "RoofingTiles011A_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 305362,
+          "sha256": "c1b7fe43dbc72ebc482ba95788624c575b9a4b2b5984554f9e820e4dac2a455d",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/terracotta_clay_roof/terracotta_clay_roof_height.jpg",
+          "archive_member": "RoofingTiles011A_1K-JPG_Displacement.jpg",
+          "bytes": 226206,
+          "sha256": "38c47fe19c0b8404c3aeec88c6334cb5f202467663969b3213d1c58c8ba9715a",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      }
+    },
+    {
+      "key": "alpine_slate_roof",
+      "title": "Alpine Slate Roof",
+      "category": "Roofing",
+      "use": "Grey slate roof courses for Swiss pitched roofs",
+      "asset_id": "RoofingTiles003",
+      "display_name": "Roofing Tiles 003",
+      "source_url": "https://ambientcg.com/a/RoofingTiles003",
+      "download_url": "https://ambientcg.com/get?file=RoofingTiles003_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRProcedural",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        2.2,
+        2.2
+      ],
+      "normal_strength": 1.0,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.02,
+      "archive_sha256": "0fd7342268bf9e5949331a9a8e679762516605f79a3a3e4cabea1dce68ce15c4",
+      "maps": {
+        "albedo": {
+          "file": "textures/alpine_slate_roof/alpine_slate_roof_albedo.jpg",
+          "archive_member": "RoofingTiles003_1K-JPG_Color.jpg",
+          "bytes": 1033089,
+          "sha256": "b984977aa581fa1d8484279f23870b1508914cc954f541e347ae88d4a1af82bc",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/alpine_slate_roof/alpine_slate_roof_normal.jpg",
+          "archive_member": "RoofingTiles003_1K-JPG_NormalGL.jpg",
+          "bytes": 2038992,
+          "sha256": "7d5d5912fb04003ebc46d1d1d7f5c802f5774be0a155d40e3c60c2c21e6b2835",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/alpine_slate_roof/alpine_slate_roof_roughness.jpg",
+          "archive_member": "RoofingTiles003_1K-JPG_Roughness.jpg",
+          "bytes": 821462,
+          "sha256": "6d4e66713ba800157b029139988068830a705f1686418332526c4c9bff448aaa",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/alpine_slate_roof/alpine_slate_roof_height.jpg",
+          "archive_member": "RoofingTiles003_1K-JPG_Displacement.jpg",
+          "bytes": 348017,
+          "sha256": "649fe8bcc57b83411fe91d2e629f1265b5dd74a854172a7178e54d7d895d0d5b",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 1.0,
+      "coat": 0.0,
+      "height_m": 0.02
+    },
+    {
+      "key": "modern_granite_paving",
+      "title": "Modern Granite Paving",
+      "category": "Paving",
+      "use": "Large-format urban footway and plaza slabs",
+      "asset_id": "PavingStones136",
+      "display_name": "Paving Stones 136",
+      "source_url": "https://ambientcg.com/a/PavingStones136",
+      "download_url": "https://ambientcg.com/get?file=PavingStones136_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRPhotogrammetry",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 0,
+      "api_dimension_y_cm": 0,
+      "physical_tile_m": [
+        2.4,
+        2.4
+      ],
+      "normal_strength": 0.9,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.012,
+      "archive_sha256": "a0934b008683333265e061319aa1ceb018b3a721969147606415033b27a13ae3",
+      "maps": {
+        "albedo": {
+          "file": "textures/modern_granite_paving/modern_granite_paving_albedo.jpg",
+          "archive_member": "PavingStones136_1K-JPG_Color.jpg",
+          "bytes": 1192545,
+          "sha256": "5291854f8a7fcf554f2e278e36426eee9de65dd71d93c7f837b2c3f80ca42cfa",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/modern_granite_paving/modern_granite_paving_normal.jpg",
+          "archive_member": "PavingStones136_1K-JPG_NormalGL.jpg",
+          "bytes": 1210149,
+          "sha256": "a302144995a7d7b638864a8f28ed1c8bf68d8c7b6c6e3daac6ad5b0bbf4bc9c0",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/modern_granite_paving/modern_granite_paving_roughness.jpg",
+          "archive_member": "PavingStones136_1K-JPG_Roughness.jpg",
+          "bytes": 664278,
+          "sha256": "37370086ad37d163f089646da366692e10515e7c94128fe7bac83daa64015267",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/modern_granite_paving/modern_granite_paving_ao.jpg",
+          "archive_member": "PavingStones136_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 520371,
+          "sha256": "249e4bb7fdfc71290d6a9311b2214777f762984a7d14d4e9cf416c2b6d6d7eee",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/modern_granite_paving/modern_granite_paving_height.jpg",
+          "archive_member": "PavingStones136_1K-JPG_Displacement.jpg",
+          "bytes": 249055,
+          "sha256": "17b428addba6dd325eabfa04fe35c68aada687680bddc0df89126b1947d173dc",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 0.9,
+      "coat": 0.0,
+      "height_m": 0.012
+    },
+    {
+      "key": "historic_fan_cobble",
+      "title": "Historic Fan Cobblestone",
+      "category": "Paving",
+      "use": "European fan-pattern cobblestone squares",
+      "asset_id": "PavingStones151",
+      "display_name": "Paving Stones 151",
+      "source_url": "https://ambientcg.com/a/PavingStones151",
+      "download_url": "https://ambientcg.com/get?file=PavingStones151_1K-JPG.zip",
+      "provider": "ambientCG",
+      "license": "CC0-1.0",
+      "license_url": "https://ambientcg.com/license",
+      "creation_method": "PBRPhotogrammetry",
+      "creation_method_name": "Height field photogrammetry",
+      "api_dimension_x_cm": 540,
+      "api_dimension_y_cm": 540,
+      "physical_tile_m": [
+        5.4,
+        5.4
+      ],
+      "normal_strength": 1.1,
+      "coat_weight": 0.0,
+      "displacement_scale_m": 0.026,
+      "archive_sha256": "dcc3ce0f17ef6f94050d76bfbf64ece41487327f6de3e79d1eef349d4f6b0d7d",
+      "maps": {
+        "albedo": {
+          "file": "textures/historic_fan_cobble/historic_fan_cobble_albedo.jpg",
+          "archive_member": "PavingStones151_1K-JPG_Color.jpg",
+          "bytes": 1417869,
+          "sha256": "0c81d8607db055c4de8cc0bb91c83a002e37a9c6b07247eda5d946b8c896eacf",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "sRGB"
+        },
+        "normal": {
+          "file": "textures/historic_fan_cobble/historic_fan_cobble_normal.jpg",
+          "archive_member": "PavingStones151_1K-JPG_NormalGL.jpg",
+          "bytes": 1704330,
+          "sha256": "77ca38c5e30fd05ecaa4129fbe50d59eb353143a2d6944e6a74861a7bf18fc29",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "colorspace": "Non-Color (OpenGL +Y)"
+        },
+        "roughness": {
+          "file": "textures/historic_fan_cobble/historic_fan_cobble_roughness.jpg",
+          "archive_member": "PavingStones151_1K-JPG_Roughness.jpg",
+          "bytes": 781398,
+          "sha256": "061c2b4502da715c762ee236d346dc7005a5dd9cced491a49ffc270281b7fd6f",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "ao": {
+          "file": "textures/historic_fan_cobble/historic_fan_cobble_ao.jpg",
+          "archive_member": "PavingStones151_1K-JPG_AmbientOcclusion.jpg",
+          "bytes": 767423,
+          "sha256": "c07f8d6e5a9df903d264d9eaa2de18d8f9da9b476b3f7fc6275d3bdde50af868",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        },
+        "height": {
+          "file": "textures/historic_fan_cobble/historic_fan_cobble_height.jpg",
+          "archive_member": "PavingStones151_1K-JPG_Displacement.jpg",
+          "bytes": 546473,
+          "sha256": "90548540d77a5b6d4cf749e2acd6791fe250e8466efd1c941ca5303089963d6b",
+          "width": 1024,
+          "height": 1024,
+          "mode": "L",
+          "colorspace": "Non-Color"
+        }
+      },
+      "normal": 1.1,
+      "coat": 0.0,
+      "height_m": 0.026
+    }
+  ]
+}

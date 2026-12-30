@@ -51,7 +51,7 @@ public static class PlayerProfile
     public static bool MusicEnabled { get; private set; } = true;
     public static int SelectedMusicTrack { get; private set; }
     public static bool ItemModeEnabled { get; private set; }
-    public static bool HiddenVehicleUnlocked { get; private set; }
+    public static bool HiddenVehicleUnlocked => true;
     public static bool MultiplayerLiteRendering { get; private set; } = true;
     private static string[] _selectedGarageVehicleIds = (string[])GameData.DefaultGarageIds.Clone();
     public static string[] SelectedGarageVehicleIds => (string[])_selectedGarageVehicleIds.Clone();
@@ -82,7 +82,6 @@ public static class PlayerProfile
         SelectedMusicTrack = Mathf.Clamp(ReadInt(cfg, SettingsSection, "music_track_index", 0),
             0, Math.Max(0, GameMusic.Tracks.Length - 1));
         ItemModeEnabled = ReadBool(cfg, SettingsSection, "item_mode_enabled", false);
-        HiddenVehicleUnlocked = ReadBool(cfg, SettingsSection, "hidden_vehicle_unlocked", false);
         MultiplayerLiteRendering = ReadBool(cfg, SettingsSection, "multiplayer_lite_rendering", true);
         string garageIds = ReadString(cfg, SettingsSection, "garage_vehicle_ids", "");
         _selectedGarageVehicleIds = SanitizeGarageIds(
@@ -170,14 +169,6 @@ public static class PlayerProfile
     {
         EnsureLoaded();
         ItemModeEnabled = enabled;
-        Save();
-    }
-
-    public static void SetHiddenVehicleUnlocked(bool unlocked)
-    {
-        EnsureLoaded();
-        HiddenVehicleUnlocked = unlocked;
-        _selectedGarageVehicleIds = SanitizeGarageIds(_selectedGarageVehicleIds, HiddenVehicleUnlocked);
         Save();
     }
 
@@ -269,6 +260,12 @@ public static class PlayerProfile
         Save();
     }
 
+    internal static string[] SavedTrackIds()
+    {
+        EnsureLoaded();
+        return Records.Keys.ToArray();
+    }
+
     public static TrackRecord? GetRecord(string trackId)
     {
         EnsureLoaded();
@@ -294,7 +291,7 @@ public static class PlayerProfile
             bool hasWorkshop = false;
             foreach (KeyValuePair<string, TrackRecord> kv in Records)
             {
-                if (kv.Value.CompletedRuns <= 0) continue;
+                if (kv.Value.CompletedRuns <= 0 || kv.Key == "apex-grand") continue;
                 if (kv.Key == "workshop" || kv.Key.StartsWith("workshop-", StringComparison.Ordinal))
                 {
                     hasWorkshop = true;
@@ -380,7 +377,6 @@ public static class PlayerProfile
         bool previousMusic = MusicEnabled;
         int previousMusicTrack = SelectedMusicTrack;
         bool previousItemMode = ItemModeEnabled;
-        bool previousHiddenUnlocked = HiddenVehicleUnlocked;
         bool previousMultiplayerLite = MultiplayerLiteRendering;
         string[] previousGarageIds = SelectedGarageVehicleIds;
         float previousAiSpeedBoost = AiSpeedBoost;
@@ -411,7 +407,7 @@ public static class PlayerProfile
             Check(Mathf.Abs(AiSpeedBoost - 0.10f) < 1e-4f, "clamp-ai-speed-boost-max");
             SetAiSpeedBoost(-0.05f);
             Check(Mathf.Abs(AiSpeedBoost - 0.00f) < 1e-4f, "clamp-ai-speed-boost-min");
-            Check(!HiddenVehicleUnlocked, "default-hidden-vehicle-locked");
+            Check(HiddenVehicleUnlocked, "default-p1-unlocked");
             Check(MultiplayerLiteRendering, "default-multiplayer-lite-on");
             Check(SelectedGarageVehicleIds.SequenceEqual(GameData.DefaultGarageIds), "default-garage-six");
             Check(CompletedTrackCount == 0, "default-records-empty");
@@ -423,7 +419,6 @@ public static class PlayerProfile
             SetMusicEnabled(false);
             SetSelectedMusicTrack(GameMusic.Tracks.Length - 1);
             SetAiSpeedBoost(0.07f);
-            SetHiddenVehicleUnlocked(true);
             SetMultiplayerLiteRendering(false);
             var customGarage = new[]
             {
@@ -535,7 +530,6 @@ public static class PlayerProfile
             MusicEnabled = previousMusic;
             SelectedMusicTrack = previousMusicTrack;
             ItemModeEnabled = previousItemMode;
-            HiddenVehicleUnlocked = previousHiddenUnlocked;
             MultiplayerLiteRendering = previousMultiplayerLite;
             _selectedGarageVehicleIds = SanitizeGarageIds(previousGarageIds, HiddenVehicleUnlocked);
             AiSpeedBoost = previousAiSpeedBoost;
@@ -565,7 +559,6 @@ public static class PlayerProfile
         MusicEnabled = true;
         SelectedMusicTrack = 0;
         ItemModeEnabled = false;
-        HiddenVehicleUnlocked = false;
         MultiplayerLiteRendering = true;
         _selectedGarageVehicleIds = (string[])GameData.DefaultGarageIds.Clone();
         AiSpeedBoost = AiSpeedBoostMax;

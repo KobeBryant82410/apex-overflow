@@ -8,7 +8,6 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using FileAccess = Godot.FileAccess;
 
 namespace ApexOverflowNative;
 
@@ -45,6 +44,8 @@ public static class HighPolyCityTowerKit
     private static ShaderMaterial? _facadeMaterial;
     private static ShaderMaterial? _roofMaterial;
     private static bool _loaded;
+    private static bool _loadFailed;
+    private static string _loadError = "";
     private static long _manifestLoadMs;
     private static long _totalParseMs;
     private static int _spawnSerial;
@@ -54,6 +55,8 @@ public static class HighPolyCityTowerKit
     private static int _nearMaxTriangles;
     private static long _totalCompressedBytes;
     private static long _totalRawBytes;
+
+    public static bool IsLoaded => _loaded;
 
     public static bool IsReady
     {
@@ -124,75 +127,93 @@ public static class HighPolyCityTowerKit
 
     public static void EnsureLoaded()
     {
-        if (_loaded) return;
+        if (!TryEnsureLoaded())
+            throw new InvalidOperationException($"HighPolyCityTowerKit failed to load: {_loadError}");
+    }
+
+    public static bool TryEnsureLoaded()
+    {
+        if (_loaded) return true;
         lock (Gate)
         {
-            if (_loaded) return;
-            if (!BitConverter.IsLittleEndian)
-                throw new PlatformNotSupportedException("HighPolyCityTowerKit APCT v1 currently requires a little-endian runtime.");
-
-            var sw = Stopwatch.StartNew();
-            string manifestPath = $"{AssetRoot}/{ManifestFileName}";
-            if (!FileAccess.FileExists(manifestPath))
-                throw new FileNotFoundException($"HighPolyCityTowerKit manifest missing: {manifestPath}");
-            byte[] manifestBytes = FileAccess.GetFileAsBytes(manifestPath);
-            if (manifestBytes == null || manifestBytes.Length == 0)
-                throw new InvalidDataException($"HighPolyCityTowerKit manifest is empty: {manifestPath}");
-
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            ManifestDto manifest = JsonSerializer.Deserialize<ManifestDto>(manifestBytes, options)
-                ?? throw new InvalidDataException("HighPolyCityTowerKit manifest parse returned null");
-            if (!string.Equals(manifest.Format, "APCT", StringComparison.Ordinal) || manifest.Version != FormatVersion)
-                throw new InvalidDataException($"HighPolyCityTowerKit unsupported manifest format={manifest.Format} version={manifest.Version}");
-            if (manifest.Prototypes == null || manifest.Prototypes.Count != ProfileCount * 2)
-                throw new InvalidDataException($"HighPolyCityTowerKit expected 16 prototypes, got {manifest.Prototypes?.Count ?? 0}");
-
-            var list = new List<PrototypeSpec>(manifest.Prototypes.Count);
-            _lookup = new PrototypeSpec?[ProfileCount, 2];
-            _farMinTriangles = int.MaxValue;
-            _nearMinTriangles = int.MaxValue;
-            _farMaxTriangles = 0;
-            _nearMaxTriangles = 0;
-            _totalCompressedBytes = 0;
-            _totalRawBytes = 0;
-
-            foreach (PrototypeSpec p in manifest.Prototypes)
+            if (_loaded) return true;
+            if (_loadFailed) return false;
+            try
             {
-                int profileIndex = Array.IndexOf(Profiles, p.Profile);
-                if (profileIndex < 0)
-                    throw new InvalidDataException($"HighPolyCityTowerKit unknown profile in manifest: {p.Profile}");
-                int detailIndex = p.Detail switch { "far" => 0, "near" => 1, _ => -1 };
-                if (detailIndex < 0 || _lookup[profileIndex, detailIndex] != null)
-                    throw new InvalidDataException($"HighPolyCityTowerKit invalid/duplicate detail: {p.Profile}/{p.Detail}");
-                if (p.Surfaces.Length != 2)
-                    throw new InvalidDataException($"HighPolyCityTowerKit {p.Profile}/{p.Detail} expected 2 surfaces, got {p.Surfaces.Length}");
-                int target = detailIndex == 0 ? FarTargetTriangles : NearTargetTriangles;
-                if (p.Triangles < target)
-                    throw new InvalidDataException($"HighPolyCityTowerKit {p.Profile}/{p.Detail} has {p.Triangles} tris, below {target}");
-                if (string.IsNullOrWhiteSpace(p.File) || !p.File.EndsWith(".ctw.gz", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"HighPolyCityTowerKit invalid asset filename for {p.Profile}/{p.Detail}");
+                if (!BitConverter.IsLittleEndian)
+                    throw new PlatformNotSupportedException("HighPolyCityTowerKit APCT v1 currently requires a little-endian runtime.");
 
-                p.ProfileIndex = profileIndex;
-                _lookup[profileIndex, detailIndex] = p;
-                list.Add(p);
-                _totalCompressedBytes += p.BytesCompressed;
-                _totalRawBytes += p.BytesRaw;
-                if (detailIndex == 0)
+                var sw = Stopwatch.StartNew();
+                string manifestPath = $"{AssetRoot}/{ManifestFileName}";
+                if (!RuntimeAssets.Exists(manifestPath))
+                    throw new FileNotFoundException($"HighPolyCityTowerKit manifest missing: {manifestPath}");
+                byte[] manifestBytes = RuntimeAssets.GetBytes(manifestPath);
+                if (manifestBytes == null || manifestBytes.Length == 0)
+                    throw new InvalidDataException($"HighPolyCityTowerKit manifest is empty: {manifestPath}");
+
+                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                ManifestDto manifest = JsonSerializer.Deserialize<ManifestDto>(manifestBytes, options)
+                    ?? throw new InvalidDataException("HighPolyCityTowerKit manifest parse returned null");
+                if (!string.Equals(manifest.Format, "APCT", StringComparison.Ordinal) || manifest.Version != FormatVersion)
+                    throw new InvalidDataException($"HighPolyCityTowerKit unsupported manifest format={manifest.Format} version={manifest.Version}");
+                if (manifest.Prototypes == null || manifest.Prototypes.Count != ProfileCount * 2)
+                    throw new InvalidDataException($"HighPolyCityTowerKit expected 16 prototypes, got {manifest.Prototypes?.Count ?? 0}");
+
+                var list = new List<PrototypeSpec>(manifest.Prototypes.Count);
+                _lookup = new PrototypeSpec?[ProfileCount, 2];
+                _farMinTriangles = int.MaxValue;
+                _nearMinTriangles = int.MaxValue;
+                _farMaxTriangles = 0;
+                _nearMaxTriangles = 0;
+                _totalCompressedBytes = 0;
+                _totalRawBytes = 0;
+
+                foreach (PrototypeSpec p in manifest.Prototypes)
                 {
-                    _farMinTriangles = Math.Min(_farMinTriangles, p.Triangles);
-                    _farMaxTriangles = Math.Max(_farMaxTriangles, p.Triangles);
+                    int profileIndex = Array.IndexOf(Profiles, p.Profile);
+                    if (profileIndex < 0)
+                        throw new InvalidDataException($"HighPolyCityTowerKit unknown profile in manifest: {p.Profile}");
+                    int detailIndex = p.Detail switch { "far" => 0, "near" => 1, _ => -1 };
+                    if (detailIndex < 0 || _lookup[profileIndex, detailIndex] != null)
+                        throw new InvalidDataException($"HighPolyCityTowerKit invalid/duplicate detail: {p.Profile}/{p.Detail}");
+                    if (p.Surfaces.Length != 2)
+                        throw new InvalidDataException($"HighPolyCityTowerKit {p.Profile}/{p.Detail} expected 2 surfaces, got {p.Surfaces.Length}");
+                    int target = detailIndex == 0 ? FarTargetTriangles : NearTargetTriangles;
+                    if (p.Triangles < target)
+                        throw new InvalidDataException($"HighPolyCityTowerKit {p.Profile}/{p.Detail} has {p.Triangles} tris, below {target}");
+                    if (string.IsNullOrWhiteSpace(p.File) || !p.File.EndsWith(".ctw.gz", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"HighPolyCityTowerKit invalid asset filename for {p.Profile}/{p.Detail}");
+
+                    p.ProfileIndex = profileIndex;
+                    _lookup[profileIndex, detailIndex] = p;
+                    list.Add(p);
+                    _totalCompressedBytes += p.BytesCompressed;
+                    _totalRawBytes += p.BytesRaw;
+                    if (detailIndex == 0)
+                    {
+                        _farMinTriangles = Math.Min(_farMinTriangles, p.Triangles);
+                        _farMaxTriangles = Math.Max(_farMaxTriangles, p.Triangles);
+                    }
+                    else
+                    {
+                        _nearMinTriangles = Math.Min(_nearMinTriangles, p.Triangles);
+                        _nearMaxTriangles = Math.Max(_nearMaxTriangles, p.Triangles);
+                    }
                 }
-                else
-                {
-                    _nearMinTriangles = Math.Min(_nearMinTriangles, p.Triangles);
-                    _nearMaxTriangles = Math.Max(_nearMaxTriangles, p.Triangles);
-                }
+                _prototypes = list.ToArray();
+                _manifestLoadMs = sw.ElapsedMilliseconds;
+                _loaded = true;
+                EnsureMaterials();
+                GD.Print($"[HighPolyCityTowerKit] loaded manifest prototypes={_prototypes.Length} far={_farMinTriangles}..{_farMaxTriangles} near={_nearMinTriangles}..{_nearMaxTriangles} tris compressed={_totalCompressedBytes / 1048576.0:0.0}MiB raw={_totalRawBytes / 1048576.0:0.0}MiB manifest={_manifestLoadMs}ms");
+                return true;
             }
-            _prototypes = list.ToArray();
-            _manifestLoadMs = sw.ElapsedMilliseconds;
-            _loaded = true;
-            EnsureMaterials();
-            GD.Print($"[HighPolyCityTowerKit] loaded manifest prototypes={_prototypes.Length} far={_farMinTriangles}..{_farMaxTriangles} near={_nearMinTriangles}..{_nearMaxTriangles} tris compressed={_totalCompressedBytes / 1048576.0:0.0}MiB raw={_totalRawBytes / 1048576.0:0.0}MiB manifest={_manifestLoadMs}ms");
+            catch (Exception ex)
+            {
+                _loadFailed = true;
+                _loadError = ex.Message;
+                GD.PushError($"[HighPolyCityTowerKit] load failed: {ex.Message}");
+                return false;
+            }
         }
     }
 
@@ -286,7 +307,7 @@ public static class HighPolyCityTowerKit
     /// </summary>
     public static void SetDaylightMode(bool enabled, Color? wallTint = null, Color? glassTint = null, float emission = 0.22f)
     {
-        EnsureLoaded();
+        if (!TryEnsureLoaded()) return;
         if (_facadeMaterial == null) return;
         Color wall = wallTint ?? new Color("#d8d0c2");
         Color glass = glassTint ?? new Color("#9ebcd4");
@@ -385,9 +406,9 @@ public static class HighPolyCityTowerKit
         var totalSw = Stopwatch.StartNew();
         var ioSw = Stopwatch.StartNew();
         string resPath = $"{AssetRoot}/{spec.File}";
-        if (!FileAccess.FileExists(resPath))
+        if (!RuntimeAssets.Exists(resPath))
             throw new FileNotFoundException($"HighPolyCityTowerKit asset missing: {resPath}");
-        byte[] compressed = FileAccess.GetFileAsBytes(resPath)
+        byte[] compressed = RuntimeAssets.GetBytes(resPath)
             ?? throw new InvalidDataException($"HighPolyCityTowerKit unreadable asset: {resPath}");
         byte[] raw;
         using (var input = new MemoryStream(compressed, writable: false))

@@ -12,11 +12,11 @@ namespace ApexOverflowNative;
 /// 策略层也无碰撞避让护栏，碰撞只通过真实物理接触造成的掉速自然影响适应度。
 /// 运行：Horizons.exe --headless -- --train-ai-overtake --rounds=24 --episodes=192 --out=绝对路径.json --bake-cs=绝对路径.cs
 /// </summary>
-public static class AiOvertakeTrainer
+public static partial class AiOvertakeTrainer
 {
     private const float Dt = 1f / 30f;
     private const int TotalTicks = 540;
-    private const float EgoTopSpeedScale = 1.10f;
+    private const float EgoTopSpeedScale = 1f;
     private const float PassMargin = 6.5f;
     private const float CornerCurvatureThreshold = 0.0045f;
 
@@ -72,10 +72,10 @@ public static class AiOvertakeTrainer
     private static float SpeedObjective(float meanKph, float cornerKph) => meanKph;
 
     public static int Run(string outputPath, int rounds = 24, int episodesPerRound = 192, int seed = 20261230,
-        string? bakeCsPath = null)
+        string? bakeCsPath = null, string? compareAgainst = null)
     {
         ulong t0 = Time.GetTicksMsec();
-        string[] trackIds = { "apex-grand", "neon-metropolis", "redwood-rally", "dune-canyon", "geneva", "zurich" };
+        string[] trackIds = { "neon-metropolis", "redwood-rally", "dune-canyon", "geneva", "zurich" };
         var tracks = trackIds.Select(id =>
         {
             var route = new TrackRoute(GameData.Track(id));
@@ -95,32 +95,40 @@ public static class AiOvertakeTrainer
             GameData.Vehicle("nissan-gtr-r35"),
             GameData.Vehicle("bmw-m4-cs"),
         };
-        Scenario[] fitnessPool = Enumerable.Range(0, episodesPerRound)
-            .Select(i => BuildScenario(tracks, egoDeck, seed + i * 7919)).ToArray();
+        if (compareAgainst != null)
+        {
+            float[]? baseline = TryLoadWeightsFromJson(compareAgainst);
+            float[]? candidate = TryLoadWeightsFromJson(outputPath);
+            if (baseline == null || candidate == null)
+            {
+                GD.PrintErr("[RL] comparison requires two valid policy files");
+                return 1;
+            }
+            // Keep this independent sample out of the CEM search and checkpoint selection.
+            Scenario[] audit = Enumerable.Range(0, 2048)
+                .Select(i => BuildScenario(tracks, egoDeck, -120000000 - i * 3571)).ToArray();
+            EvalSummary before = Evaluate(new AiOvertakePolicy(baseline), audit, tracks);
+            EvalSummary after = Evaluate(new AiOvertakePolicy(candidate), audit, tracks);
+            GD.Print($"[RL] audit n={audit.Length} before={FormatSummary(before)} after={FormatSummary(after)}");
+            return after.MeanKph > before.MeanKph ? 0 : 1;
+        }
+
         Scenario[] valPool = Enumerable.Range(0, 192)
             .Select(i => BuildScenario(tracks, egoDeck, 700000 + i * 6151)).ToArray();
         Scenario[] testPool = Enumerable.Range(0, 128)
             .Select(i => BuildScenario(tracks, egoDeck, 910000 + i * 4201)).ToArray();
 
-        var priorPolicy = new AiOvertakePolicy();
         GD.Print($"[RL] start tracks={string.Join(",", trackIds)} params={AiOvertakePolicy.ParamCount} " +
-                 $"trainScenarios={fitnessPool.Length} val={valPool.Length} test={testPool.Length} " +
+                 $"trainScenarios={episodesPerRound} val={valPool.Length} test={testPool.Length} " +
                  $"duration={TotalTicks * Dt:0.0}s cornerSeeds={string.Join(",", tracks.Select(t => t.CornerStarts.Length))}");
 
-        EvalSummary legacyVal = Evaluate(priorPolicy, valPool, tracks, legacyBaseline: true);
-        EvalSummary legacyTest = Evaluate(priorPolicy, testPool, tracks, legacyBaseline: true);
-        EvalSummary baselineVal = Evaluate(priorPolicy, valPool, tracks);
-        EvalSummary baselineTest = Evaluate(priorPolicy, testPool, tracks);
-        GD.Print($"[RL] legacy-before val={FormatSummary(legacyVal)} test={FormatSummary(legacyTest)}");
-        GD.Print($"[RL] prior-start val={FormatSummary(baselineVal)} test={FormatSummary(baselineTest)}");
-
         float[]? warmWeights = TryLoadWeightsFromJson(outputPath);
-        bool warmStart = warmWeights != null;
-        float[] startWeights = warmWeights ?? priorPolicy.Weights;
+        bool warmStart = warmWeights != null || AiOvertakePolicy.Shared.Trained;
+        float[] startWeights = warmWeights ?? AiOvertakePolicy.Shared.Weights;
         var startPolicy = new AiOvertakePolicy(startWeights, trained: false);
 
-        const int population = 56;
-        const int eliteCount = 10;
+        const int population = 40;
+        const int eliteCount = 8;
         int parallelWorkers = Mathf.Clamp(System.Environment.ProcessorCount - 2, 2, 20);
         float[] mu = (float[])startPolicy.Weights.Clone();
         float[] sigma = Enumerable.Repeat(warmStart ? 0.18f : 0.32f, AiOvertakePolicy.ParamCount).ToArray();
@@ -131,14 +139,25 @@ public static class AiOvertakeTrainer
 
         for (int round = 1; round <= rounds; round++)
         {
+            // Rotate scenarios between rounds, keeping them identical across candidates.
+            Scenario[] fitnessPool = Enumerable.Range(0, episodesPerRound)
+                .Select(i => BuildScenario(tracks, egoDeck, unchecked(seed + ((round - 1) * episodesPerRound + i) * 7919)))
+                .ToArray();
             var rng = new Random(unchecked(seed + round * 104729));
             var candidates = new float[population][];
-            for (int c = 0; c < population; c++)
+            candidates[0] = (float[])mu.Clone();
+            candidates[1] = bestWeights;
+            // Mirror each perturbation around the current mean.
+            for (int c = 2; c < population; c += 2)
             {
-                var candidate = new float[AiOvertakePolicy.ParamCount];
-                for (int p = 0; p < candidate.Length; p++)
-                    candidate[p] = c == 0 ? mu[p] : mu[p] + sigma[p] * NextGaussian(rng);
-                candidates[c] = candidate;
+                var plus = candidates[c] = new float[mu.Length];
+                var minus = candidates[c + 1] = new float[mu.Length];
+                for (int p = 0; p < mu.Length; p++)
+                {
+                    float delta = sigma[p] * NextGaussian(rng);
+                    plus[p] = mu[p] + delta;
+                    minus[p] = mu[p] - delta;
+                }
             }
 
             var fitResults = new (float meanKph, float cornerKph)[population];
@@ -165,7 +184,7 @@ public static class AiOvertakeTrainer
                 float eliteMean = (float)elites.Average(e => e.weights[p]);
                 float eliteStd = (float)Mathf.Sqrt(elites.Average(e => (e.weights[p] - eliteMean) * (e.weights[p] - eliteMean)));
                 mu[p] = eliteMean;
-                sigma[p] = Mathf.Max(0.11f, eliteStd * 0.85f + sigma[p] * 0.15f);
+                sigma[p] = Mathf.Max(0.045f, eliteStd * 0.85f + sigma[p] * 0.15f);
             }
 
             var meanPolicy = new AiOvertakePolicy(mu);
@@ -190,21 +209,26 @@ public static class AiOvertakeTrainer
         }
 
         var trainedPolicy = new AiOvertakePolicy(bestWeights, trained: true);
+        EvalSummary baselineTest = Evaluate(startPolicy, testPool, tracks);
+        GD.Print($"[RL] incumbent test={FormatSummary(baselineTest)}");
         EvalSummary afterVal = Evaluate(trainedPolicy, valPool, tracks);
         EvalSummary afterTest = Evaluate(trainedPolicy, testPool, tracks);
         GD.Print($"[RL] eval-after val={FormatSummary(afterVal)} test={FormatSummary(afterTest)}");
         GD.Print($"[RL] test-action-share {FormatActionShare(afterTest.ActionShare)}");
-        AiOvertakePolicy.SaveWeights(outputPath, bestWeights, rounds, episodesPerRound, legacyTest.MeanReward, afterTest.MeanReward,
-            legacyTest.MeanKph, afterTest.MeanKph, legacyTest.CornerKph, afterTest.CornerKph,
-            legacyTest.CollisionsPerEpisode, afterTest.CollisionsPerEpisode);
+        if (!(afterTest.MeanKph > baselineTest.MeanKph && bestScore > startVal.MeanKph))
+        {
+            GD.Print("[RL-RESULT] incumbent retained, files unchanged");
+            return 0;
+        }
+        AiOvertakePolicy.SaveWeights(outputPath, bestWeights, rounds, episodesPerRound, baselineTest.MeanReward, afterTest.MeanReward,
+            baselineTest.MeanKph, afterTest.MeanKph, baselineTest.CornerKph, afterTest.CornerKph,
+            baselineTest.CollisionsPerEpisode, afterTest.CollisionsPerEpisode);
         if (!string.IsNullOrWhiteSpace(bakeCsPath)) WriteBakedCs(bakeCsPath, bestWeights);
         GD.Print($"[RL-RESULT] DONE saved={outputPath} elapsed={(Time.GetTicksMsec() - t0) / 1000.0:0.0}s " +
-                 $"legacyKph {legacyTest.MeanKph:0.00}->{afterTest.MeanKph:0.00} " +
-                 $"legacyCornerKph {legacyTest.CornerKph:0.00}->{afterTest.CornerKph:0.00} " +
-                 $"priorTestKph {baselineTest.MeanKph:0.00}->{afterTest.MeanKph:0.00} " +
-                 $"priorTestCornerKph {baselineTest.CornerKph:0.00}->{afterTest.CornerKph:0.00} " +
-                 $"testPass {legacyTest.PassRate * 100f:0.0}%->{afterTest.PassRate * 100f:0.0}% " +
-                 $"testColl/ep {legacyTest.CollisionsPerEpisode:0.00}->{afterTest.CollisionsPerEpisode:0.00}");
+                 $"incumbentTestKph {baselineTest.MeanKph:0.00}->{afterTest.MeanKph:0.00} " +
+                 $"incumbentTestCornerKph {baselineTest.CornerKph:0.00}->{afterTest.CornerKph:0.00} " +
+                 $"testPass {baselineTest.PassRate * 100f:0.0}%->{afterTest.PassRate * 100f:0.0}% " +
+                 $"testColl/ep {baselineTest.CollisionsPerEpisode:0.00}->{afterTest.CollisionsPerEpisode:0.00}");
         return 0;
     }
 
@@ -233,7 +257,7 @@ public static class AiOvertakeTrainer
             var weights = new float[AiOvertakePolicy.ParamCount];
             int i = 0;
             foreach (var item in array.EnumerateArray()) weights[i++] = item.GetSingle();
-            return weights;
+            return weights.All(float.IsFinite) ? weights : null;
         }
         catch
         {
@@ -256,7 +280,7 @@ public static class AiOvertakeTrainer
 
     public static string RunPolicyAudit()
     {
-        string[] trackIds = { "apex-grand", "neon-metropolis", "redwood-rally", "dune-canyon", "geneva", "zurich" };
+        string[] trackIds = { "neon-metropolis", "redwood-rally", "dune-canyon", "geneva", "zurich" };
         var tracks = trackIds.Select(id =>
         {
             var route = new TrackRoute(GameData.Track(id));
@@ -541,9 +565,15 @@ public static class AiOvertakeTrainer
         float passSum = 0f, fullPass = 0f, collisions = 0f, guardrails = 0f, kphSum = 0f, cornerSum = 0f;
         var actionTotals = new int[AiOvertakePolicy.ActionCount];
         long actionCountSum = 0;
-        foreach (Scenario scenario in pool)
+        // Preserve summation order across worker counts.
+        var results = new Trajectory[pool.Length];
+        Parallel.For(0, pool.Length, new ParallelOptions { MaxDegreeOfParallelism = Mathf.Clamp(System.Environment.ProcessorCount - 2, 2, 20) }, i =>
         {
-            Trajectory t = RunEpisode(policy, scenario, tracks[scenario.TrackIndex], legacyBaseline, collectActionStats: true);
+            Scenario scenario = pool[i];
+            results[i] = RunEpisode(policy, scenario, tracks[scenario.TrackIndex], legacyBaseline, collectActionStats: true);
+        });
+        foreach (Trajectory t in results)
+        {
             passSum += t.Passed / (float)Mathf.Max(1, t.RivalCount);
             fullPass += t.Passed == t.RivalCount ? 1f : 0f;
             collisions += t.Collisions;

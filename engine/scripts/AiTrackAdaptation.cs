@@ -32,10 +32,6 @@ public sealed record AiTrackTuning(
     private static readonly IReadOnlyDictionary<string, AiTrackTuning> Official =
         new Dictionary<string, AiTrackTuning>(StringComparer.OrdinalIgnoreCase)
         {
-            ["apex-grand"] = new(
-                "apex-grand", "天脊 · 高速大奖赛",
-                0.012f, 1.06f, 0.05f, 0.96f, 1.08f, 1.18f, 1.12f, 1.06f, 1.12f, 1.08f, 0.92f,
-                "高速走线 · 晚刹长氮气"),
             ["redwood-rally"] = new(
                 "redwood-rally", "赤杉 · 雨林拉力",
                 0.004f, 1.04f, 0.00f, 0.80f, 1.15f, 0.90f, 0.94f, 1.10f, 1.10f, 1.08f, 1.08f,
@@ -52,6 +48,10 @@ public sealed record AiTrackTuning(
                 "geneva", "日内瓦 · 湖岸环线",
                 0.006f, 1.03f, 0.01f, 0.72f, 1.08f, 0.89f, 1.10f, 0.86f, 1.10f, 1.06f, 0.90f,
                 "湖岸直道 · 连弯提前收油，收窄切弯幅度"),
+            ["lausanne"] = new(
+                "lausanne", "洛桑 · 乌希湖岸",
+                0.005f, 1.03f, 0.01f, 0.70f, 1.08f, 0.90f, 1.11f, 0.84f, 1.10f, 1.06f, 0.88f,
+                "湖畔直道加速 · 连弯保留制动余量"),
             ["zurich"] = new(
                 "zurich", "苏黎世 · 双河环线",
                 0.004f, 1.03f, 0.01f, 0.67f, 1.08f, 0.89f, 1.12f, 0.82f, 1.10f, 1.06f, 0.86f,
@@ -61,14 +61,14 @@ public sealed record AiTrackTuning(
                 0.004f, 1.03f, 0.01f, 0.67f, 1.08f, 0.91f, 1.12f, 0.82f, 1.10f, 1.06f, 0.86f,
                 "西九海滨弯提前减速 · 窄街留出转向空间"),
             ["endless-horizon"] = new(
-                "endless-horizon", "四象 · 无尽全地形",
+                "endless-horizon", "三境 · 无尽远征",
                 0.016f, 1.06f, 0.05f, 0.98f, 1.15f, 1.14f, 1.10f, 1.06f, 1.12f, 1.08f, 1.00f,
                 "全地形切换 · 氮气窗口与抓地节奏自适应"),
         };
 
     public static readonly string[] OfficialTrackIds =
     {
-        "apex-grand", "redwood-rally", "dune-canyon", "neon-metropolis", "endless-horizon", "geneva", "hongkong", "zurich",
+        "redwood-rally", "dune-canyon", "neon-metropolis", "endless-horizon", "geneva", "hongkong", "zurich", "lausanne",
     };
 
     public static AiTrackTuning ForTrack(string? trackId)
@@ -85,7 +85,7 @@ public sealed record AiTrackTuning(
 
         AiTrackTuning themed = def.Theme switch
         {
-            TrackTheme.Alpine => ForTrack("apex-grand"),
+            TrackTheme.Alpine => ForTrack("dune-canyon"),
             TrackTheme.Redwood => ForTrack("redwood-rally"),
             TrackTheme.Dune => ForTrack("dune-canyon"),
             TrackTheme.City or TrackTheme.Endless => ForTrack("neon-metropolis"),

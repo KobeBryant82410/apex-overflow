@@ -152,6 +152,14 @@ public sealed partial class CheckpointGate : Node3D
 /// </summary>
 public static class CheckpointGateKit
 {
+    internal static float Station(TrackRoute route, int index, int count)
+    {
+        if (route.Def.IsEndless) return index <= 0 ? 46f : index < route.ZoneThemes.Length ? 0.5f * (route.ZoneStart(index) + route.ZoneEnd(index)) : route.Length * (index + .5f) / count;
+        if (index == 0) return 46f;
+        if (route.Def.CheckpointStations.Length > 0) return route.Def.CheckpointStations[index - 1];
+        return !route.Closed && index == count - 1 ? route.Length - 18f : route.Length * index / count;
+    }
+
     public const int MinimumTriangles = 30_000;
     public const int TargetMaximumTriangles = 80_000;
 
@@ -223,10 +231,7 @@ public static class CheckpointGateKit
             bool openStage = !def.IsEndless && !route.Closed;
             bool isFinish = openStage && g == gateCount - 1;
             bool flagship = g == 0 || isFinish;
-            float s = g == 0 ? 46f : def.IsEndless
-                ? route.Length * (g + 0.5f) / gateCount
-                : def.CheckpointStations.Length > 0 ? def.CheckpointStations[g - 1]
-                : isFinish ? route.Length - 18f : route.Length * g / gateCount;
+            float s = Station(route, g, gateCount);
             ThemeStyle gateStyle = styleAt?.Invoke(s) ?? style;
             string title;
             if (def.IsEndless)

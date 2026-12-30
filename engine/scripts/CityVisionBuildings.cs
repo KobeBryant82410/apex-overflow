@@ -343,25 +343,29 @@ internal sealed class FacadeBatch
         Vert(a, n, u0, color); Vert(c, n, u2, color); Vert(d, n, u3, color);
     }
 
-    public void StreetWall(Vector3 a, Vector3 b, float height, Color tint, GenevaFrontage.FacadeStyle style, float storey, int wallMaterial = -1)
+    public void StreetWall(Vector3 a, Vector3 b, float height, Color tint, GenevaFrontage.FacadeStyle style,
+        float storey, int wallMaterial, float offset, float perimeter)
     {
         Vector3 top = Vector3.Up * height;
         Vector3 normal = top.Cross(b - a).Normalized();
-        float u = a.DistanceTo(b) / 3.2f, v = height / storey;
+        float length = a.DistanceTo(b);
+        var (bays, margin) = GenevaFrontage.Layout(length);
+        float u0 = -margin / GenevaFrontage.Bay, u1 = (length - margin) / GenevaFrontage.Bay;
+        float v = height / storey;
         if (!_streetChannels)
         {
             _st.SetCustomFormat(0, SurfaceTool.CustomFormat.Rgba8Unorm);
             _st.SetCustomFormat(1, SurfaceTool.CustomFormat.Rgba8Unorm);
+            _st.SetCustomFormat(2, SurfaceTool.CustomFormat.RgFloat);
             _streetChannels = true;
         }
         Vector3 window = style.Opening;
         _st.SetCustom(0, new Color(window.X, window.Y, window.Z, style.Glazing));
-        float wallHint = wallMaterial >= 0 ? ExteriorWallMaterial.EncodeHint(wallMaterial) : 0f;
-        _st.SetCustom(1, new Color(style.Texture, style.ShopChance, wallHint, 0f));
-        // Each edge can end partway through a bay after road-clearance clipping.
-        _st.SetUV2(new Vector2(u, v));
+        _st.SetCustom(1, new Color(style.Texture, style.ShopChance, ExteriorWallMaterial.EncodeHint(wallMaterial), style.Seed));
+        _st.SetCustom(2, new Color(offset + margin, perimeter, 0f));
+        _st.SetUV2(new Vector2(bays, v));
         Quad(Vector3.Zero, 0f, a, b, b + top, a + top,
-            Vector2.Zero, new(u, 0), new(u, v), new(0, v), EncodeStyle(tint, style.Type), normal);
+            new(u0, 0), new(u1, 0), new(u1, v), new(u0, v), EncodeStyle(tint, style.Type), normal);
     }
 
     public void BoxWalls(Vector3 center, float w, float h, float d, float yaw, Color wall, int style, float baseY)

@@ -81,10 +81,12 @@ public static class TunnelKit
 
         if (def.IsEndless)
         {
-            for (int zone = 1; zone < route.ZoneThemes.Length; zone += 2)
+            for (int zone = 2; zone <= 6 && zone < route.ZoneThemes.Length; zone += 2)
             {
-                float s0 = zone * route.BlockLength + 1430f;
-                if (s0 + 120f > route.Length - 30f) continue;
+                if (route.ZoneThemes[zone] == TrackTheme.City) continue;
+                float z0 = route.ZoneStart(zone), z1 = route.ZoneEnd(zone);
+                float s0 = 0.5f * (z0 + z1) - 61f;
+                if (s0 < z0 + 120f || s0 + 122f > z1 - 120f) continue;
                 TrackTheme theme = route.ThemeAt(s0);
                 if (theme == TrackTheme.Endless) theme = TrackTheme.Alpine;
                 string label = theme switch
@@ -561,7 +563,7 @@ public static class TunnelKit
 
         bool dune = theme == TrackTheme.Dune;
         string asset = dune
-            ? "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf"
+            ? "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf"
             : "res://assets/nature/rocks/mountainside/mountainside_solid_2k.gltf";
         // Poly Haven 资产原始包围盒的 宽:高:深，保持原比例避免峭壁被横向压扁。
         float ratioW = dune ? 8.279043f / 4.961063f : 10.209299f / 10.522144f;

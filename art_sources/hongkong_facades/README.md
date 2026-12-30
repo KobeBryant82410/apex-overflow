@@ -1,6 +1,6 @@
 # 香港外墙材质库 · Blender 烘焙交付单
 
-版本：v1.0，生成日期：2026-12-29。状态：已烘焙、已复核，并已接入运行时。本目录保留离线源文件、烘焙输入、预览与校验台账；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，由 `KowloonMesh.BindFacades()` 以 9 套材质 × 3 张图载入为 512 分辨率 `Texture2DArray`。下文第 2–5 节记录烘焙时的来源、参数与复现方式，第 6 节为当次烘焙的验收边界，当前接入状态以本节和 `docs/TECHNICAL_ARCHITECTURE.md` 为准。
+版本：v1.0，生成日期：2026-12-29。状态：已烘焙、已复核，并已接入运行时。本目录保留离线源文件、烘焙输入、预览与校验台账；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，由 `KowloonMesh.BindFacades()` 以 9 套材质 × 3 张图载入为 512 分辨率 `Texture2DArray`。下文第 2–5 节记录烘焙时的来源、参数与复现方式，第 6 节为当次烘焙的验收边界，当前接入状态以本节和 `docs/architecture/TECHNICAL_ARCHITECTURE.md` 为准。
 
 ## 1　交付结果
 

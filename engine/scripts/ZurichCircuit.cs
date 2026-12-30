@@ -11,23 +11,41 @@ internal static class ZurichCircuit
         && RuntimeAssets.Exists(Root + "water.bin") && RuntimeAssets.Exists(Root + "roofs.bin") && RuntimeAssets.Exists(Root + "grass.bin") && RuntimeAssets.Exists(Root + "surroundings.bin");
 
     // Art direction by neighbourhood, not surveyed individual paint colours.
-    private static readonly Color[] Altstadt = { new("#ebe0c9"), new("#d9c3a4"), new("#d8dfcf"), new("#e6c3ae"), new("#c5d2d4"), new("#e8d4a3") };
-    private static readonly Color[] West = { new("#b48770"), new("#c6c3b6"), new("#879ca5"), new("#b3a79e"), new("#b8c4c2") };
-    private static readonly Color[] Villas = { new("#e7e0d0"), new("#e1d2b5"), new("#dbc7b9"), new("#c2cbbb"), new("#d0d1cd") };
-    private static readonly Color[] Tiles = { new("#9e573d"), new("#a36347"), new("#695956"), new("#8c4835"), new("#6d7072"), new("#ae684c") };
+    private static readonly Color[] Altstadt =
+    {
+        new("#eadcc3"), new("#f0e6d2"), new("#e2d1b5"), new("#e8dfcd"), new("#e7cf9f"), new("#e8cab8"), new("#b8c8d2"),
+    };
+    private static readonly Color[] West = { new("#b8b6b2"), new("#c5c6c3"), new("#cfcac2"), new("#d0cfca") };
+    private static readonly Color[] Villas = { new("#efe8da"), new("#eae0cc"), new("#e8d7c8"), new("#e9e0d1"), new("#e5dac7") };
+    private static readonly Color[] Tiles = { new("#984833"), new("#a5533b"), new("#8e4230"), new("#a25b40"), new("#5f4a3e"), new("#5c636b") };
     internal static Color Tile(int index) => Tiles[index % Tiles.Length];
-    internal static Color Canvas(int index) => (index % 3) switch { 0 => new("#195f74"), 1 => new("#38584b"), _ => new("#953e38") };
+    internal static Color Canvas(int index) => (index % 3) switch { 0 => new("#24566b"), 1 => new("#2f5646"), _ => new("#8d3b32") };
 
     internal static (Color Tint, GenevaFrontage.FacadeStyle Style, float Storey) Appearance(Vector2 p, float height, int index)
     {
-        bool old = p.X > 40 && p.X < 720 && p.Y > -240 && p.Y < 760;
-        bool west = p.X < -820 && p.Y < -450;
-        int key = (int)(unchecked((uint)index * 2654435761u) >> 10);
-        bool office = !old && (height > 32 || (west && key % 3 == 0));
-        var palette = old ? Altstadt : west ? West : Villas;
-        int style = office ? 2 : old ? (key % 2 == 0 ? 5 : 1) : key % 3 == 0 ? 3 : 0;
-        float storey = old ? 3.02f : office ? 3.68f : 3.24f;
-        return (palette[key % palette.Length], new(style, office ? .72f : old ? .225f : .29f, west ? .23f : .14f, old ? .83f : .32f), storey);
+        int key = (int)(ExteriorWallMaterial.Hash01(index, p, 0x4865B143u) * 65536f);
+        float seed = ExteriorWallMaterial.Hash01(index, p, 0x8355A9F1u);
+        bool office = height > 32f;
+        if (SwissDistrict.Altstadt(p))
+        {
+            int tone = (key % 100) switch { < 4 => 6, < 20 => 5, _ => (key / 100) % 5 };
+            return (Altstadt[tone], new(key % 2 == 0 ? 5 : 1, .225f, .16f, .82f, seed), 3.05f);
+        }
+        if (SwissDistrict.ZurichWest(p))
+        {
+            int loft = office ? 2 : key % 3 == 0 ? 4 : 3;
+            return (West[key % West.Length], new(loft, office ? .68f : .42f, .23f, .32f, seed), 3.66f);
+        }
+        if (p.X is >= -120 and <= 450 && p.Y is >= -560 and < -40)
+        {
+            Color sandstone = (key % 3) switch { 0 => new("#e6dcc8"), 1 => new("#dfd4bf"), _ => new("#d8d0c0") };
+            return (sandstone, new(office ? 4 : 0, .32f, .16f, .68f, seed), 3.5f);
+        }
+        if (!office && ((p.Y > 1050 && p.X is > -450 and < 1500) || (p.X > 1000 && p.Y > 800)))
+            return (Villas[key % Villas.Length], new(1, .27f, .12f, .23f, seed), 3.38f);
+        int style = office ? 2 : key % 3 == 0 ? 3 : 0;
+        Color tint = key % 6 == 0 ? Altstadt[5] : Villas[key % Villas.Length];
+        return (tint, new(style, office ? .72f : .29f, .14f, .32f, seed), office ? 3.68f : 3.24f);
     }
 
     internal static void BuildWater(RaceWorld world, ShaderMaterial material)
@@ -77,15 +95,15 @@ internal static class ZurichCircuit
                 if (j > 0 && last.DistanceSquaredTo(point) > .001f)
                 {
                     Vector3 right = Vector3.Up.Cross(point - last).Normalized();
-                    void Strip(MeshBatch mesh, float offset, float half)
+                    void Strip(MeshBatch mesh, float offset, float half, Color tint)
                     {
                         Vector3 a = right * (offset - half), b = right * (offset + half);
-                        mesh.Quad(last+a, point+a, point+b, last+b, Colors.White, Vector3.Up);
+                        mesh.Quad(last+a, point+a, point+b, last+b, tint, Vector3.Up);
                     }
-                    if (width < 0) { Strip(rails, -.5f, .052f); Strip(rails, .5f, .052f); }
+                    if (width < 0) { Strip(rails, -.5f, .052f, new Color("#93999c")); Strip(rails, .5f, .052f, new Color("#93999c")); }
                     else
                     {
-                        Strip(roads, 0, width * .5f);
+                        Strip(roads, 0, width * .5f, new Color("#6a6e74"));
                         markings.AddStreet(last, point, width);
                     }
                 }
@@ -93,7 +111,7 @@ internal static class ZurichCircuit
             }
         }
         world.BuildZurichPaint(markings);
-        roads.Commit(world,"ZurichStreets",MeshBatch.SolidMaterial(new Color("#646768"),.87f,0),false);
-        rails.Commit(world,"ZurichTram",MeshBatch.SolidMaterial(new Color("#93999c"),.28f,.8f),false);
+        roads.Commit(world,"ZurichStreets",PbrMaterialLibrary.StreetFinish("smooth_pale_concrete"),false);
+        rails.Commit(world,"ZurichTram",PbrMaterialLibrary.StreetFinish("satin_brushed_metal",.8f),false);
     }
 }

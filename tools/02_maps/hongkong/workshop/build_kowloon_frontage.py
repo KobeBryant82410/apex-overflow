@@ -3,7 +3,14 @@ import numpy as np, shapely as g, struct, json
 from pathlib import Path
 from scipy.spatial import cKDTree, ConvexHull
 root=Path(__file__).resolve().parents[4]/'engine/assets/models/hongkong'
-r=root/'routes';route=np.loadtxt(r/'victoria-harbour.path',delimiter=',');tree=cKDTree(route)
+import sys
+central = '--central-b' in sys.argv
+if central:
+ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'route'))
+ from central_b import stage as root, prep
+r=root/'routes'
+route=np.loadtxt(prep/'central-b-xy.csv' if central else r/'victoria-harbour.path',delimiter=',')
+tree=cKDTree(route)
 loop=g.LineString(np.vstack([route,route[0]])).simplify(.08);zone=loop.buffer(155);g.prepare(zone);zb=zone.bounds
 def footprint(p):
  q=np.unique(p,axis=0)
@@ -46,12 +53,12 @@ for cell in range(nc):
  if not len(start):continue
  floors=np.maximum(0,np.round((lo-4.78)/3.2).astype(int));tops=np.minimum(7,np.round((hi-4.78)/3.2).astype(int))
  for k in range(7):
-  y=6.42+3.2*k;sel=(floors<=k)&(k<tops)&(lo-.1<y)&(y<hi)&(dist>7.5)&(dist<52)&(seg_s>1000)&(seg_s<9740);counts=np.floor(span[sel]/2.18).astype(int)
+  y=6.42+3.2*k;sel=(floors<=k)&(k<tops)&(lo-.1<y)&(y<hi)&(dist>7.5)&(dist<52)&((seg_s>1000)&(seg_s<9740)|central);counts=np.floor(span[sel]/2.18).astype(int)
   if not len(counts) or not counts.any():continue
   keep_rows=counts>0;st=start[sel][keep_rows];tt=t[sel][keep_rows];sspan=span[sel][keep_rows];nn=norm[sel][keep_rows];counts=counts[keep_rows];total=int(counts.sum())
   rep=np.repeat(np.arange(len(counts)),counts);offsets=np.concatenate([(np.arange(c)+.5)/c for c in counts])*sspan[rep]
   pts=st[rep]+offsets[:,None]*tt[rep];dd,si=tree.query(pts);proj=si*2
-  keep=(dd>=8.5)&(dd<=41)&(proj>=1100)&(proj<=9640);nkeep=int(keep.sum())
+  keep=(dd>=8.5)&(dd<=41)&((proj>=1100)&(proj<=9640)|central);nkeep=int(keep.sum())
   if not nkeep:continue
   arr=np.column_stack([dd[keep],proj[keep],pts[keep,0],pts[keep,1],np.full(nkeep,y),nn[rep[keep],0],nn[rep[keep],1],np.full(nkeep,k)]).astype('f4')
   # Collapse overlapping surveyed triangles before they leave the cell. One
@@ -81,6 +88,9 @@ print('footprints',len(foot),'chosen walls',len(chosen),flush=True)
 # Derive pedestrian space from the same surveyed coastline, park boundaries,
 # building footprints and carriageways used in the scene. No invented buildings.
 keep=loop.buffer(8.2)
+if central:
+ widths=np.loadtxt(r/'night-road.csv',delimiter=',')[:,1]
+ keep=g.union_all(g.buffer(g.points(route),np.maximum(8.2,widths+1.6)))
 def local(items):return g.union_all([p for p in items if p.intersects(zone)],grid_size=.04).buffer(.22)
 blocks=local(foot);traffic=local(roads)
 land=zone.difference(g.union_all([sea,keep,traffic,blocks])).buffer(0)
@@ -104,7 +114,7 @@ def triangulate(area):
  ok=g.covers(geom,g.points(samples.reshape(-1,2))).reshape(len(raw),len(weights)).all(1)&(a>.015)
  return raw[ok].astype('f4')
 with (r/'pavement.bin').open('wb') as out:
- for area in (waterfront,walk,paths,forecourt):
+ for area in (waterfront,walk,paths,garden,forecourt):
   pts=triangulate(area)
   out.write(struct.pack('<i',len(pts)));pts.astype('<f4').tofile(out)
   print('surface',round(area.area),'m2',len(pts),flush=True)

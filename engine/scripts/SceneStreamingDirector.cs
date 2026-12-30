@@ -196,7 +196,12 @@ public sealed partial class SceneStreamingDirector : Node
         bool cameraChanged = !_hasCameraSample
                             || cameraPos.DistanceTo(_lastCameraPosition) >= SceneLayerPolicy.CameraRefreshDistance
                             || cameraForward.Dot(_lastCameraForward) < 0.84f;
-        RouteProjection projection = _route.Project(cameraPos, _projectionHint, 80);
+        // 首次采样或跨城市/大跳点时，局部投影窗口找不到正确分块，必须全局投影。
+        bool globalProjection = force || !_hasCameraSample
+            || cameraPos.DistanceSquaredTo(_lastCameraPosition) > 120f * 120f;
+        RouteProjection projection = _route.Project(cameraPos,
+            globalProjection ? -1 : _projectionHint,
+            globalProjection ? 0 : 80);
         float travel = LastPlayerS < 0f
             ? float.MaxValue
             : Mathf.Abs(Mathf.PosMod(projection.S - LastPlayerS + _route.Length * 0.5f, _route.Length) -

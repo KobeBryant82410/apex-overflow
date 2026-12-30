@@ -38,11 +38,6 @@ public sealed partial class RaceWorld
             FarShellStats stats = FarShellKit.Build(this, Route, Def, StyleAt, MinRouteDistXZ);
             GD.Print($"[RaceWorld] far shell closed {stats.Summary}");
         }
-        if (Def.IsEndless && System.Array.Exists(Route.ZoneThemes, theme => theme == TrackTheme.City))
-        {
-            CityShellStats city = CityShellKit.Build(this, Route, Def, MinRouteDistXZ);
-            GD.Print($"[RaceWorld] cloud bay shell closed {city.Summary}");
-        }
     }
 
     public string MidgroundQualitySummary()

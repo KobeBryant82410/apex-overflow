@@ -5,16 +5,24 @@ import numpy as np
 import shapely as g
 from PIL import Image, ImageDraw
 
-root = Path('engine/assets/models/hongkong')
+import sys
+central = '--central-b' in sys.argv
+if central:
+    from central_b import stage as root, proposal, prep
+else:
+    root = Path('engine/assets/models/hongkong')
 r = root/'routes'
 track = np.loadtxt(r/'victoria-harbour.path',delimiter=',')
 profile = np.loadtxt(r/'night-road.csv',delimiter=',')
 s = profile[:,0]
+if central: track=np.loadtxt(prep/'central-b-xy.csv',delimiter=',')
 line = g.LinearRing(track)
 near = line.buffer(600)
 g.prepare(near)
 # Cut the approaches in the horizontal ground layers. Water remains over the tubes.
 bores = [(2199,4046),(14541,16503)]
+if central:
+    bores = [(float(a),float(b)) for a,b,h,*_ in (row.split(',') for row in (r/'central-structures.csv').read_text(encoding='utf8').splitlines()) if float(h)<0]
 cut = g.union_all([g.LineString(track[(s>=a-3)&(s<=b+3)]).buffer(9.35,cap_style='flat') for a,b in bores])
 zone = cut.buffer(7)
 g.prepare(zone)
@@ -45,9 +53,12 @@ with (root/'workshop/district.bin').open('rb') as f, (r/'night-district.bin').op
     for p in banks: write('H',len(p));p.astype('<f4').tofile(out)
     for _ in range(read('i')[0]): f.seek(read('fH')[1]*8,1)
     streets=[]
-    for name,level,pts in json.loads(Path('logs/hk-night/network.json').read_bytes()):
+    if central:
+        network=((row[2],row[4],row[6]) for row in json.loads((proposal/'road_extract.json').read_bytes())['records'])
+    else: network=json.loads(Path('logs/hk-night/network.json').read_bytes())
+    for name,level,pts in network:
         if int(level)!=0: continue
-        p=(np.array(pts)-[835000,819000])*[1,-1]
+        p=np.array(pts) if central else (np.array(pts)-[835000,819000])*[1,-1]
         road=g.LineString(p)
         if not near.intersects(road):continue
         draw.line(pixels(p),fill='#657788',width=2)

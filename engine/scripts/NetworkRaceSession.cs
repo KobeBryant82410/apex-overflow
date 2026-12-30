@@ -9,7 +9,7 @@ public sealed partial class NetworkRaceSession : Node
 {
 	public const int DefaultPort = 25641;
 
-	private const int ProtocolVersion = 3;
+	private const int ProtocolVersion = 4;
 
 	private const int PeerTimeoutFactor = 32;
 
@@ -23,7 +23,7 @@ public sealed partial class NetworkRaceSession : Node
 
 	private const ulong ReconnectRetryDelayMs = 500;
 
-	public const float CountdownSeconds = 3.0f;
+	public const float CountdownSeconds = 5.0f;
 
 	private bool _localLoaded;
 
@@ -241,8 +241,50 @@ public sealed partial class NetworkRaceSession : Node
 		LobbyWeather = Mathf.Clamp(weather, 0, 2);
 		HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
 		if (IsHost && State == NetworkRaceState.Lobby && RemotePeerId != 0)
-			RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId);
+			RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId, LobbyTrack.Seed, (int)LobbyTrack.Theme);
 		LobbyChanged?.Invoke();
+	}
+
+	public bool ReturnRequested { get; private set; }
+	private bool _peerReturning;
+	public event Action? RoomRestored;
+
+	public void RequestRoom()
+	{
+		if (!InRace || _reconnecting || RemotePeerId == 0) return;
+		ReturnRequested = true;
+		if (!IsHost) RpcId(1L, nameof(ReceiveReturnRequest));
+		else TryRestoreRoom();
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveReturnRequest()
+	{
+		if (!IsHost || !InRace || Multiplayer.GetRemoteSenderId() != RemotePeerId) return;
+		_peerReturning = true;
+		TryRestoreRoom();
+	}
+
+	private void TryRestoreRoom()
+	{
+		if (!ReturnRequested || !_peerReturning || _reconnecting) return;
+		RpcId(RemotePeerId, nameof(ReceiveRestoreRoom));
+		RestoreRoom();
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveRestoreRoom()
+	{
+		if (!IsHost && InRace && ReturnRequested) RestoreRoom();
+	}
+
+	private void RestoreRoom()
+	{
+		State = NetworkRaceState.Lobby;
+		ReturnRequested = _peerReturning = false;
+		_localLoaded = _remoteLoaded = _countdownPrepared = _countdownStarted = false;
+		_countdownRemaining = 0;
+		RoomRestored?.Invoke();
 	}
 
 	public bool BeginRace(NetworkRaceStart start)
@@ -300,6 +342,7 @@ public sealed partial class NetworkRaceSession : Node
 			_peer = null;
 		}
 		Multiplayer.MultiplayerPeer = null;
+		ReturnRequested = _peerReturning = false;
 		State = NetworkRaceState.Offline;
 		RemotePeerId = 0;
 		IsHost = false;
@@ -665,7 +708,7 @@ public sealed partial class NetworkRaceSession : Node
 		State = NetworkRaceState.Lobby;
 		if (resumed) ReconnectsSucceeded++;
 		RpcId(RemotePeerId, "ReceiveWelcome", _roomToken, resumed);
-		RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId);
+		RpcId(RemotePeerId, "ReceiveLobbyState", LobbyTrackId, LobbyWeather, HostVehicleId, LobbyTrack.Seed, (int)LobbyTrack.Theme);
 		GuestJoined?.Invoke();
 		GD.Print($"[Network] guest ready vehicle={RemoteVehicleId} resumed={resumed}");
 	}
@@ -760,7 +803,7 @@ public sealed partial class NetworkRaceSession : Node
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveLobbyState(string trackId, int weather, string hostVehicleId)
+	private void ReceiveLobbyState(string trackId, int weather, string hostVehicleId, int seed, int theme)
 	{
 		if (IsHost || State != NetworkRaceState.Lobby || Multiplayer.GetRemoteSenderId() != 1) return;
 		if (!SelectLobbyTrack(trackId))
@@ -769,7 +812,8 @@ public sealed partial class NetworkRaceSession : Node
 			ConnectionFailed?.Invoke("缺少房主选择的赛道，请更新地图后重新加入。");
 			return;
 		}
-		if (LobbyTrack.CityRouteNumber > 0) RpcId(1L, "ReceiveVehicle", trackId);
+		if (trackId == "workshop") GameData.PrepareWorkshopRun(seed, theme);
+        if (LobbyTrack.CityRouteNumber > 0) RpcId(1L, "ReceiveVehicle", trackId);
 		LobbyWeather = Mathf.Clamp(weather, 0, 2);
 		HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
 		LobbyChanged?.Invoke();

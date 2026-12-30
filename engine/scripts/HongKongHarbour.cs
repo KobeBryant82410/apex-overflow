@@ -11,6 +11,16 @@ internal static class HongKongHarbour
         render_mode cull_disabled, specular_schlick_ggx;
         uniform float sea_level;
         uniform float rain = 0.0;
+        uniform bool night = false;
+        // Approximate elongated specular returns along the actual camera-to-tower ray.
+        float streak(vec2 origin,vec2 ray,vec2 target,float depth,float ripple,float radius){
+            vec2 delta=target-origin;
+            float along=dot(delta,ray);
+            float across=dot(delta,vec2(-ray.y,ray.x));
+            float width=radius+abs(along)*.016;
+            float d=abs(across+ripple*width)/width;
+            return smoothstep(depth-12.,depth+32.,along)*(1.-smoothstep(.01,1.35,d));
+        }
         varying vec2 position_m;
         void vertex() {
             position_m = VERTEX.xz;
@@ -38,14 +48,38 @@ internal static class HongKongHarbour
             ROUGHNESS = 0.19 + 0.13 * rain;
             SPECULAR = 0.46;
             EMISSION=vec3(0.);
-            {
-                vec2 ray=normalize(position_m-CAMERA_POSITION_WORLD.xz);
-                float column=atan(ray.y,ray.x)*113.+surface.x*31.;
-                float shimmer=pow(max(0.,sin(column)*cos(column*.41)),5.);
-                EMISSION=mix(vec3(.07,.29,.48),vec3(.95,.47,.16),step(0.,sin(column*.13)))*shimmer*.32;
+            vec2 eye=CAMERA_POSITION_WORLD.xz;
+            vec2 ray=normalize(position_m-eye);
+            float depth=length(position_m-eye);
+            float ripple=dot(surface,vec2(7.,-9.));
+            float facets=smoothstep(-.55,1.1,ripple+.28*sin(position_m.x*1.3+TIME));
+            if(night){
+                vec3 cool=vec3(.26,.57,.86);
+                vec3 gold=vec3(1.,.61,.27);
+                vec3 reflected=cool*streak(eye,ray,vec2(-545.,2727.),depth,ripple,34.)
+                    +gold*streak(eye,ray,vec2(-291.,2733.),depth,ripple,21.)
+                    +vec3(.75,.82,1.)*streak(eye,ray,vec2(-309.,3400.),depth,ripple,31.)
+                    +gold*streak(eye,ray,vec2(928.,3307.),depth,ripple,38.)
+                    +cool*streak(eye,ray,vec2(874.,2975.),depth,ripple,83.)
+                    +cool*streak(eye,ray,vec2(-450.,735.),depth,ripple,46.)
+                    +gold*streak(eye,ray,vec2(512.,1815.),depth,ripple,27.)
+                    +vec3(.72,.35,.19)*streak(eye,ray,vec2(-560.,1009.),depth,ripple,57.);
+                EMISSION=vec3(.003,.012,.023)+reflected*(.034+.47*facets*facets)*(.35+.65*grazing);
+                ALBEDO*=.53;
+            }else{
+                ALBEDO=mix(vec3(.022,.15,.145),vec3(.082,.19,.23),grazing)*(.83+.22*facets);
+                EMISSION=vec3(.034,.052,.065)*grazing;
             }
         }
         """;
+
+    internal static ShaderMaterial CreateMaterial(float seaLevel, bool night)
+    {
+        var water = new ShaderMaterial { Shader = new Shader { Code = Reflections } };
+        water.SetShaderParameter("sea_level", seaLevel);
+        water.SetShaderParameter("night", night);
+        return water;
+    }
 
     internal static void Build(RaceWorld world)
     {
@@ -79,6 +113,7 @@ internal static class HongKongHarbour
         surface.Index();
         var water = new ShaderMaterial { Shader = new Shader { Code = Reflections } };
         water.SetShaderParameter("sea_level", seaLevel);
+        water.SetShaderParameter("night",world.CurrentStyle.Night);
         world.LakeMaterial = water;
         world.AddChild(new MeshInstance3D
         {

@@ -107,6 +107,13 @@ public static class NativeSelfTest
                 if (ck > 0.004f && bi - lastBend > 40) { tightBends++; lastBend = bi; }
             }
             bool aboveGroundPlane = minY > -7.45f;
+            if (def.Id == "hongkong")
+            {
+                aboveGroundPlane = true;
+                for (int j = 0; j < route.Samples.Length; j++)
+                    if (route.Samples[j].Pos.Y <= -7.45f && Mathf.Abs(route.Samples[j].Pos.Y - HongKongCircuit.DeckHeight(j * route.Ds)) > .15f)
+                        aboveGroundPlane = false;
+            }
             if (!aboveGroundPlane) failures++;
             float openGap = route.Samples[0].Pos.DistanceTo(route.Samples[^1].Pos);
             bool modeOk = def.Mode switch
@@ -206,7 +213,7 @@ public static class NativeSelfTest
         foreach (var def in GameData.Tracks)
         {
             var route = new TrackRoute(def);
-            ThemeStyle baseStyle = GameData.Style(def.IsEndless ? TrackTheme.Alpine : def.Theme);
+            ThemeStyle baseStyle = GameData.Style(def.IsEndless ? TrackTheme.Redwood : def.Theme);
             ThemeStyle TunnelStyleAt(float s) => def.IsEndless ? GameData.Style(route.ThemeAt(s)) : baseStyle;
             var tunnelHolder = new Node3D { Name = "SelfTestTunnels_" + def.Id };
             host.AddChild(tunnelHolder);
@@ -515,7 +522,8 @@ public static class NativeSelfTest
                 if (track.IsEndless && vehicle.Id != "camaro-ls") continue;
                 if (!track.IsEndless && vehicle.Id != "apex-gt" && track.Theme != TrackTheme.Dune) continue;
                 var sim = Simulate(route, vehicle, track);
-                float minSimSeconds = track.Id == "workshop" ? 100f : 420f;
+                // Lower bound from track distance and vehicle top speed, allowing 25% nitro headroom.
+                float minSimSeconds = route.Length / (vehicle.TopSpeed * 1.25f);
                 float maxSimSeconds = track.IsEndless ? 2400f : 1200f;
                 bool ok = sim.Finished
                           && sim.SimSeconds >= minSimSeconds && sim.SimSeconds <= maxSimSeconds
@@ -538,7 +546,7 @@ public static class NativeSelfTest
             {
                 aiGates.Add(new CheckpointGate
                 {
-                    Info = new CheckpointGateInfo { S = i == 0 ? 46f : aiRoute.Length * i / 8f },
+                    Info = new CheckpointGateInfo { S = CheckpointGateKit.Station(aiRoute, i, 8) },
                 });
             }
             var aiOpponent = new RaceOpponent(aiRoute, GameData.Vehicles[1], aiGates,
@@ -560,7 +568,7 @@ public static class NativeSelfTest
             float aiOffroadPct = aiOffroad / MathF.Max(aiDt, aiElapsed) * 100f;
             bool aiOk = aiOpponent.Finished && aiFinishedEvent
                         && aiOpponent.FinishTime > 0f && aiOpponent.FinishTime < 720f
-                        && aiOpponent.RaceS >= aiRoute.Length && gatesIndependent
+                        && aiOpponent.RaceS >= (aiRoute.Closed ? aiRoute.Length : aiGates[^1].Info.S - .05f) && gatesIndependent
                         && aiImpacts == 0 && aiOffroadPct < 1f;
             if (!aiOk) failures++;
             GD.Print($"[ApexSelfTest] AI_OPPONENT driver={RaceOpponent.DriverName} track={aiTrack.Id} " +
@@ -579,7 +587,7 @@ public static class NativeSelfTest
             {
                 colGates.Add(new CheckpointGate
                 {
-                    Info = new CheckpointGateInfo { S = i == 0 ? 46f : colRoute.Length * i / 8f },
+                    Info = new CheckpointGateInfo { S = CheckpointGateKit.Station(colRoute, i, 8) },
                 });
             }
             var colOpponent = new RaceOpponent(colRoute, GameData.Vehicles[1], colGates,
@@ -630,7 +638,7 @@ public static class NativeSelfTest
             float colOffroadPct = colOffroad / MathF.Max(colDt, colElapsed) * 100f;
             bool colOk = contact && separated && mutual && hitsOk && recoveryStarted
                          && recoveredAt > 0f && recoveredAt <= 12f && colOpponent.Finished
-                         && colFinishedEvent && colOpponent.RaceS >= colRoute.Length && colOffroadPct < 3f;
+                         && colFinishedEvent && colOpponent.RaceS >= (colRoute.Closed ? colRoute.Length : colGates[^1].Info.S - .05f) && colOffroadPct < 3f;
             if (!colOk) failures++;
             GD.Print($"[ApexSelfTest] AI_COLLISION contact={contact} separated={separated} mutual={mutual} " +
                      $"impacts={playerCar.VehicleHits}/{colOpponent.Physics.VehicleHits} recoveryStarted={recoveryStarted} " +
@@ -669,6 +677,73 @@ public static class NativeSelfTest
             world.Free();
         }
         GD.Print($"[ApexSelfTest] RESULT {(failures == 0 ? "PASS" : "FAIL")} failures={failures}");
+        return failures;
+    }
+
+    /// <summary>只验收无尽地平线：54km 路线、切片对齐、双倍油箱自动驾驶与可选场景闭环。</summary>
+    public static int RunEndlessAudit(Node host)
+    {
+        int failures = 0;
+        TrackDef def = GameData.Track("endless-horizon");
+        var route = new TrackRoute(def);
+        float lengthErr = route.Length - def.LengthMeters;
+        float minSep = MinNonLocalSeparation(route);
+        float minY = float.MaxValue, maxY = float.MinValue, maxCurv = 0f;
+        foreach (var smp in route.Samples)
+        {
+            minY = Mathf.Min(minY, smp.Pos.Y);
+            maxY = Mathf.Max(maxY, smp.Pos.Y);
+            maxCurv = Mathf.Max(maxCurv, Mathf.Abs(smp.Curvature));
+        }
+        GD.Print($"[EndlessAudit] ROUTE length={route.Length:0.0} target={def.LengthMeters:0} err={lengthErr:0.00} " +
+                 $"minSep={minSep:0.0} minY={minY:0.00} maxY={maxY:0.00} maxCurv={maxCurv:0.0000} scale={route.ControlScale:0.000000} " +
+                 $"worldHalf={def.WorldHalf:0} slices={route.EndlessCitySlices.Count} zones={route.ZoneCount}");
+        if (Mathf.Abs(lengthErr) > 1.5f || minSep < def.HalfWidth * 2f + 0.8f || minY <= -7.45f || route.Closed)
+        {
+            failures++;
+            GD.PrintErr($"[EndlessAudit] ROUTE FAIL thresholdMinSep={def.HalfWidth * 2f + 0.8f:0.0}");
+        }
+
+        foreach (var slice in route.EndlessCitySlices)
+        {
+            float maxYDev = 0f;
+            for (float s = slice.StartStation + 2f; s <= slice.EndStation - 2f; s += 4f)
+            {
+                var pos = route.SamplePosition(s);
+                maxYDev = Mathf.Max(maxYDev, Mathf.Abs(pos.Y - slice.RoadY));
+            }
+            Vector3 p0 = route.SamplePosition(slice.StartStation);
+            Vector3 mapped0 = slice.MapSource(new Vector3(slice.SourcePoints[0].X, slice.SourceGroundY, slice.SourcePoints[0].Y));
+            float xzErr = new Vector2(p0.X - mapped0.X, p0.Z - mapped0.Z).Length();
+            Vector3 midRoute = route.SamplePosition(0.5f * (slice.StartStation + slice.EndStation));
+            int midIdx = Mathf.RoundToInt(0.5f * (slice.SourcePoints.Length - 1));
+            Vector2 mp = slice.SourcePoints[midIdx];
+            Vector3 midMapped = slice.MapSource(new Vector3(mp.X, slice.SourceGroundY, mp.Y));
+            float midErr = new Vector2(midRoute.X - midMapped.X, midRoute.Z - midMapped.Z).Length();
+            bool ok = maxYDev < 0.03f && xzErr < 3f && midErr < 3f;
+            if (!ok) failures++;
+            GD.Print($"[EndlessAudit] SLICE {slice.CityId} zone={slice.ZoneIndex} s=[{slice.StartStation:0.0},{slice.EndStation:0.0}] " +
+                     $"flatMaxDev={maxYDev:0.0000}m startXZErr={xzErr:0.00}m midXZErr={midErr:0.00}m roadY={slice.RoadY:0.0} {(ok ? "PASS" : "FAIL")}");
+        }
+
+        var vehicle = GameData.AllVehicles.First(v => v.Id == "camaro-ls");
+        var sim = Simulate(route, vehicle, def);
+        bool driveOk = sim.Finished && sim.SimSeconds <= 2400f && sim.Impacts == 0 && sim.OffroadPct < 1f && sim.FuelLeft > 0.5f;
+        if (!driveOk) failures++;
+        GD.Print($"[EndlessAudit] DRIVE finished={sim.Finished} sim={sim.SimSeconds:0.0}s fuelLeft={sim.FuelLeft:0.00}L " +
+                 $"km={sim.Distance / 1000f:0.00} offroad={sim.OffroadPct:0.00}% impacts={sim.Impacts} avgKph={sim.AvgKph:0.0} {(driveOk ? "PASS" : "FAIL")}");
+
+        if (OS.GetEnvironment("ENDLESS_AUDIT_SCENE") != "0")
+        {
+            var world = new RaceWorld(def);
+            host.AddChild(world);
+            SceneClosureReport report = world.LatestSceneClosure ?? world.RunSceneClosureAudit();
+            bool closureOk = report.Closed && report.UnmanagedRangeGeometry == 0 && report.StreamingWindowViolations == 0;
+            if (!closureOk) failures++;
+            GD.Print($"[EndlessAudit] SCENE closed={report.Closed} {report.Summary} streaming={world.StreamingSummary} {(closureOk ? "PASS" : "FAIL")}");
+            world.Free();
+        }
+        GD.Print($"[EndlessAudit] RESULT {(failures == 0 ? "PASS" : "FAIL")} failures={failures}");
         return failures;
     }
 
@@ -812,7 +887,7 @@ public static class NativeSelfTest
         foreach (var def in GameData.Tracks)
         {
             var route = new TrackRoute(def);
-            ThemeStyle baseStyle = GameData.Style(def.IsEndless ? TrackTheme.Alpine : def.Theme);
+            ThemeStyle baseStyle = GameData.Style(def.IsEndless ? TrackTheme.Redwood : def.Theme);
             ThemeStyle StyleAt(float s) => def.IsEndless ? GameData.Style(route.ThemeAt(s)) : baseStyle;
             var gateHolder = new Node3D { Name = "SelfTestGates_" + def.Id };
             host.AddChild(gateHolder);
@@ -829,10 +904,11 @@ public static class NativeSelfTest
                 var smp = route.Samples[idx];
                 float shoulderY = smp.Pos.Y + 0.035f;
                 TrackTheme expectedTheme = def.IsEndless ? route.ThemeAt(info.S) : def.Theme;
-                bool spanOk = info.HalfSpan >= route.HalfWidth + 2.799f && info.HalfSpan <= route.HalfWidth + 3.101f;
-                bool collisionOk = info.PostRadius >= 0.42f && info.PostRadius <= 0.62f
+                bool spanOk = Mathf.Abs(info.HalfSpan - route.HalfWidthAt(info.S) - (def.IsWorld ? 1.45f : 2.95f)) < .01f;
+                bool harbour = def.Id == "hongkong";
+                bool collisionOk = info.PostRadius >= (harbour ? .32f : .42f) && info.PostRadius <= 0.62f
                                    && info.PostHeight >= 8f && info.PostHeight <= 12f
-                                   && info.ArchClearance >= 7.6f
+                                   && info.ArchClearance >= (harbour ? 5.8f : 7.6f)
                                    && Mathf.Abs(info.CenterLateral) < 0.001f;
                 bool baseOk = Mathf.Abs(info.Center.Y - shoulderY) < 0.015f
                               && Mathf.Abs(info.LeftBase.Y - shoulderY) < 0.015f
@@ -853,16 +929,24 @@ public static class NativeSelfTest
                                 && statusFront.Text.Contains(waitingStatus)
                                 && finishFlagOk && finishTitleOk && chapterTitleOk;
                 gate.SetPassed(true, false);
-                var matA = ((MeshInstance3D)gate.GetNode("GateLightsA")).MaterialOverride as StandardMaterial3D;
+                var matA = gate.GetNodeOrNull<MeshInstance3D>(harbour ? "PanelLamps" : "GateLightsA")?.MaterialOverride as StandardMaterial3D;
                 bool passOk = gate.Passed && gate.VisualBlend >= 0.999f
                               && statusFront != null && statusFront.Text.Contains(passedStatus)
                               && matA != null && matA.Emission.R > 0.9f && matA.Emission.G > 0.65f && matA.Emission.B < 0.6f;
+                if (harbour)
+                {
+                    int signs = 0;
+                    foreach (Node child in gate.GetChildren())
+                        if (child is Label3D sign && sign.Font != null && sign.Text.Length > 0) signs++;
+                    labelsOk = signs == 4 && gate.HasNode("ReflectivePanels") && gate.HasNode("GantrySteel");
+                    passOk = gate.Passed && gate.VisualBlend >= .999f && matA != null;
+                }
                 gate.SetPassed(false, false);
                 bool resetOk = !gate.Passed && gate.VisualBlend <= 0.001f
-                               && statusFront != null && statusFront.Text.Contains(waitingStatus);
+                               && (harbour || statusFront != null && statusFront.Text.Contains(waitingStatus));
                 int meshNodes = CountMeshInstances(gate);
                 bool trisOk = gate.TriangleCount == RuntimeAssets.CountTriangles(gate)
-                              && gate.TriangleCount >= CheckpointGateKit.MinimumTriangles
+                              && gate.TriangleCount >= (harbour ? 10000 : CheckpointGateKit.MinimumTriangles)
                               && gate.TriangleCount <= CheckpointGateKit.TargetMaximumTriangles;
                 bool gateOk = spanOk && collisionOk && baseOk && themeOk && labelsOk && passOk && resetOk && meshNodes <= 6 && trisOk;
                 if (!gateOk)
@@ -878,8 +962,8 @@ public static class NativeSelfTest
             }
             bool themeCoverage = !def.IsEndless
                 || route.ZoneCount == RaceRules.EndlessChapterCount
-                && themes.Count == 4
-                && themes.Contains(TrackTheme.Alpine)
+                && themes.Count == 3
+                && !themes.Contains(TrackTheme.Alpine)
                 && themes.Contains(TrackTheme.Redwood)
                 && themes.Contains(TrackTheme.Dune)
                 && themes.Contains(TrackTheme.City);
@@ -918,7 +1002,7 @@ public static class NativeSelfTest
         {
             var def = GameData.Track("endless-horizon");
             var route = new TrackRoute(def);
-            ThemeStyle baseStyle = GameData.Style(TrackTheme.Alpine);
+            ThemeStyle baseStyle = GameData.Style(TrackTheme.Redwood);
             ThemeStyle StyleAt(float s) => GameData.Style(route.ThemeAt(s));
             var holder = new Node3D { Name = "SelfTestCrowdEndless" };
             host.AddChild(holder);

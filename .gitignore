@@ -2,13 +2,18 @@
 release/
 /Horizons-source-lite.zip
 
-# Runtime binary assets (2.85 GB payload; canonical copy lives in release/godot/assets)
+# Runtime binary assets (6.08 GiB payload; canonical copy lives in release/godot/assets)
 # The engine checkout stays source-only; copy release/godot/assets to engine/assets only when rebuilding.
 engine/assets/
 native-engine/
 /assets/
 /tmp/
 /.tmp-*/
+/screenshots/
+/captures/
+/test-results/
+/test_output/
+/docs/evidence/
 
 # Build / editor / language caches
 .godot/
@@ -20,6 +25,8 @@ obj/
 node_modules/
 .package-staging/
 .playwright-cli/
+.pytest_cache/
+.ruff_cache/
 
 # Local scratch workspace
 /logs/hk-*/

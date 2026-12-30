@@ -95,14 +95,6 @@ public sealed class TrackDef
     public float[] CheckpointStations = Array.Empty<float>();
 
     public string LengthText => LengthMeters >= 1000f ? $"{LengthMeters / 1000f:0.0} km" : $"{LengthMeters:0} m";
-    public string DurationText
-    {
-        get
-        {
-            int min = Mathf.RoundToInt(TargetTimeSeconds / 60f);
-            return Mode == "endless" ? $"无尽 · 约 {min} 分钟" : Mode == "sprint" ? $"点对点 · 约 {min} 分钟" : $"约 {min} 分钟";
-        }
-    }
     public string ModeLabel => Mode switch
     {
         "endless" => "无尽挑战",
@@ -111,7 +103,7 @@ public sealed class TrackDef
     };
     public bool IsEndless => Mode == "endless";
     public int CityRouteNumber;
-    public bool IsWorld => Layout is "geneva" or "hongkong" or "zurich";
+    public bool IsWorld => Layout is "geneva" or "hongkong" or "zurich" or "lausanne";
     public bool Available = true;
 }
 
@@ -165,7 +157,7 @@ public static class GameData
             ClassName = "公路旗舰超跑",
             Badge = "原生高模 · 358,788 面",
             Tagline = "中置 V8 自吸 · 宽体四驱 · 为高速走线而生",
-            Description = "长轴距、低重心、最强极速与再加速。泥地容错一般，适合天脊环线、落日峡谷公路段与无尽模式都市高速。",
+            Description = "长轴距、低重心、最强极速与再加速。泥地容错一般，适合落日峡谷公路段与无尽模式都市高速。",
             EngineLabel = "4.5L V8 自然吸气",
             Drive = "AWD",
             LiveryName = "赛道红 TRACK RED",
@@ -212,7 +204,7 @@ public static class GameData
             ClassName = "Group B 血统拉力房车",
             Badge = "原生高模 · 199,748 面",
             Tagline = "直列五缸涡轮 · quattro 四驱 · 拉力传奇复刻",
-            Description = "199,748 三角面的开源 Audi 90 quattro GTO 高模，均衡的四驱抓地与宽扭矩平台，是赤杉拉力与天脊环线的全能答案。",
+            Description = "199,748 三角面的开源 Audi 90 quattro GTO 高模，均衡的四驱抓地与宽扭矩平台，是赤杉拉力与落日峡谷的全能答案。",
             EngineLabel = "2.1L 直列五缸涡轮",
             Drive = "AWD",
             LiveryName = "砂金拉力 SAND GOLD",
@@ -258,7 +250,7 @@ public static class GameData
             ClassName = "宽体赛道 GT",
             Badge = "原生高模 · 1,070,389 面",
             Tagline = "6.2L V8 自吸 · 宽体空气动力 · 弯道猎手",
-            Description = "1,070,389 三角面的 Chevrolet Corvette C7 Grand Sport 高模。前置后驱、抓地与制动均为原厂阵容顶级，适合云湾都会高速弯、天脊环线与落日峡谷公路段。",
+            Description = "1,070,389 三角面的 Chevrolet Corvette C7 Grand Sport 高模。前置后驱、抓地与制动均为原厂阵容顶级，适合云湾都会高速弯与落日峡谷公路段。",
             EngineLabel = "6.2L V8 自然吸气",
             Drive = "RWD",
             LiveryName = "赛道黄 CORVETTE YELLOW",
@@ -1119,9 +1111,9 @@ public static class GameData
         ShortName = "McLaren P1",
         En = "MCLAREN P1",
         ClassName = "终极混动旗舰超跑",
-        Badge = "隐藏车辆 · 900 HP · 231,449 面",
+        Badge = "混动旗舰 · 900 HP · 231,449 面",
         Tagline = "3.8L 双涡轮 V8 混动 · 900 HP · 云湾性能天花板",
-        Description = "解锁隐藏车辆后登场的 McLaren P1 高模旗舰：中置双涡轮 V8 与电机协同输出 900 HP，全时四驱、主动空气动力与顶级制动让它在云湾都会高速弯和长直道上都拥有超模级表现。",
+        Description = "McLaren P1 高模旗舰：中置双涡轮 V8 与电机协同输出 900 HP，全时四驱、主动空气动力与顶级制动让它在云湾都会高速弯和长直道上都拥有超模级表现。",
         EngineLabel = "3.8L V8 双涡轮混动",
         Drive = "AWD",
         LiveryName = "火山红 VOLCANO RED",
@@ -1224,44 +1216,21 @@ public static class GameData
     [
         new TrackDef
         {
-            Id = "apex-grand",
-            Name = "天脊大奖赛环线",
-            ShortName = "天脊环线",
-            En = "APEX GRAND CIRCUIT",
-            Tagline = "雪峰长程 · 24.0km 冰川高原大奖赛",
-            Region = "雪峰高原",
-            Description = "冰川高原上的高速大奖赛环线：长直道、连续高速 S 弯、发卡弯与雪峰峡谷交织，极速与走线缺一不可。",
-            Mode = "lap",
-            Layout = "alpine",
-            Theme = TrackTheme.Alpine,
-            LengthMeters = 24000f,
-            WorldHalf = 5000f,
-            TargetTimeSeconds = 750f,
-            Laps = 1,
-            HalfWidth = 11f,
-            ElevationAmp = 30f,
-            Seed = 1107,
-            Difficulty = 3,
-            Tags = new[] { "雪峰", "环线", "高速 S 弯", "冰川雾" },
-            CheckpointNames = new[] { "发车直道", "雪线一号弯", "冰川 S 弯", "鹰嘴发卡弯", "云顶高架", "北坡隧道", "冰湖回旋", "终点冲刺" },
-        },
-        new TrackDef
-        {
             Id = "redwood-rally",
             Name = "赤杉拉力赛段",
             ShortName = "赤杉拉力",
             En = "REDWOOD RALLY",
-            Tagline = "大 S 远征 · 26.0km 雨林点对点拉力",
+            Tagline = "山谷穿越 · 26.0km 雨林点对点拉力",
             Region = "红木雨林",
-            Description = "巨杉遮天的开放式雨林拉力赛段：从林场一路连续大 S 反向弯与双发卡穿越林区，湿滑路面考验四驱抓地、刹车点与耐力，冲过终点线即完赛。",
+            Description = "巨杉遮天的开放式雨林拉力赛段：从林场沿河谷上行，绕过山嘴后切入林间急弯，湿滑路面考验四驱抓地、刹车点与耐力，冲过终点线即完赛。",
             Mode = "sprint",
             Layout = "redwood",
             Theme = TrackTheme.Redwood,
             LengthMeters = 26000f,
-            WorldHalf = 4200f,
+            WorldHalf = 10500f,
             TargetTimeSeconds = 600f,
             Laps = 1,
-            HalfWidth = 10.5f,
+            HalfWidth = 8.4f,
             ElevationAmp = 24f,
             Seed = 2211,
             Difficulty = 3,
@@ -1276,15 +1245,15 @@ public static class GameData
             En = "DUNE CANYON SPRINT",
             Tagline = "赤漠长程 · 23.5km 落日红岩峡谷",
             Region = "赤漠峡谷",
-            Description = "落日把红岩台地染成金红：高速大弧弯、盲弯 S 段与风蚀砂岩拱门，地平线被晚霞点燃。",
-            Mode = "lap",
+            Description = "点对点冲刺，从峡谷入口切过高速弧弯，绕开岩台，在落日直道冲线。",
+            Mode = "sprint",
             Layout = "dune",
             Theme = TrackTheme.Dune,
             LengthMeters = 23500f,
-            WorldHalf = 4100f,
+            WorldHalf = 11000f,
             TargetTimeSeconds = 870f,
             Laps = 1,
-            HalfWidth = 11.5f,
+            HalfWidth = 9.2f,
             ElevationAmp = 26f,
             Seed = 3313,
             Difficulty = 4,
@@ -1299,7 +1268,7 @@ public static class GameData
             En = "CLOUD BAY METROPOLIS",
             Tagline = "日光都会 · 18.6km 林荫大道、滨水港湾与立体天际线",
             Region = "云湾都会",
-            Description = "按手绘线网重建的日光写实都会环线：梧桐里老城、云脊商务带、云湾港、中城回廊、峡谷大道、南站枢纽与西岸回环连续展开，双排浓密高模行道树串起精品街墙与塔楼天际线。",
+            Description = "港湾街道赛：梧桐里老城、云脊商务带、云湾港、中城回廊、峡谷大道、南站枢纽与西岸回环连续展开，双排浓密高模行道树串起精品街墙与塔楼天际线。",
             Mode = "lap",
             Layout = "city-vision",
             Theme = TrackTheme.City,
@@ -1320,22 +1289,22 @@ public static class GameData
             Name = "无尽地平线",
             ShortName = "无尽地平线",
             En = "ENDLESS HORIZON",
-            Tagline = "四象九章 · 雪峰/红杉/赤漠/云湾全地形 · 双倍油箱远征",
-            Region = "四象全域",
-            Description = "一条横贯云湾全域的四象九章远征：从晨曦雪线、赤杉林场与红岩峡谷出发，穿越云湾老城、深谷巨杉与鹰嘴冰川，再驶过赤漠落日、滨河港城和云脊终章。九段概念不重样并完整接入雪峰、红木、赤漠与云湾都会四套地形；无尽油箱提升至两倍，跑至终点或燃油耗尽后按里程、速度与漂移结算。",
+            Tagline = "四城九境 · 实景切片与杉漠连弯 · 双倍油箱远征",
+            Region = "多城远征",
+            Description = "截取日内瓦、香港、苏黎世与洛桑四城最具代表性的 5.4 公里街景路段，以冷杉林与赤漠弯道平滑衔接。全程 54 公里、双倍油箱，弯道密集且更具挑战。",
             Mode = "endless",
             Layout = "endless",
             Theme = TrackTheme.Endless,
-            LengthMeters = 42000f,
-            WorldHalf = 3200f,
-            TargetTimeSeconds = 900f,
+            LengthMeters = 54000f,
+            WorldHalf = 5200f,
+            TargetTimeSeconds = 1150f,
             Laps = 1,
-            HalfWidth = 11f,
-            ElevationAmp = 22f,
+            HalfWidth = 7.2f,
+            ElevationAmp = 12f,
             Seed = 8811,
-            Difficulty = 4,
-            Tags = new[] { "无尽", "四象九章", "全地形", "双倍油箱" },
-            CheckpointNames = new[] { "晨曦雪线", "赤杉林场", "红岩峡谷", "云湾老城", "深谷巨杉", "鹰嘴冰川", "赤漠落日", "滨河港城", "云脊终章" },
+            Difficulty = 5,
+            Tags = new[] { "无尽", "四城切片", "杉林赤漠", "双倍油箱" },
+            CheckpointNames = new[] { "杉林迎宾", "日内瓦湖岸", "赤漠连弯", "维港走廊", "冷杉蛇形", "苏黎世老城", "风蚀赤漠", "洛桑乌希", "杉林终章" },
         },
         new TrackDef
         {
@@ -1343,10 +1312,10 @@ public static class GameData
             Name = "创意工坊",
             ShortName = "创意工坊",
             En = "CREATIVE WORKSHOP",
-            Tagline = "随机世界 · 重掷生成的夸张闭环狂想",
+            Tagline = "随机世界 · 环线与点对点赛段",
             Region = "随机世界",
-            Description = "重掷现场生成的狂想闭环：随机主题、夸张不对称线形、巨型发卡与连续 S 弯；返回大厅或按 R 重掷，重开与再来一次保持当前线路。",
-            Mode = "lap",
+            Description = "按种子生成环线或点对点赛段；返回大厅或按 R 重掷，重开与再来一次保持当前线路。",
+            Mode = WorkshopRoute.IsSprint(7701) ? "sprint" : "lap",
             Layout = "workshop",
             Theme = TrackTheme.Alpine,
             LengthMeters = 18000f,
@@ -1357,7 +1326,7 @@ public static class GameData
             ElevationAmp = 24f,
             Seed = 7701,
             Difficulty = 4,
-            Tags = new[] { "随机生成", "创意工坊", "狂想环线", "多样地貌" },
+            Tags = new[] { "随机生成", "创意工坊", "随机路线", "多样地貌" },
             CheckpointNames = new[] { "冰川发车台", "雪线一号弯", "冰湖回旋", "鹰嘴发卡弯", "云顶高架", "北坡隧道", "雪崩 S 弯", "终点冲刺" },
         },
         new TrackDef
@@ -1379,10 +1348,22 @@ public static class GameData
             Tagline = "瑞士 · 湖口大桥与利马特河", Region = "瑞士 · 苏黎世",
             Description = "从苏黎世湖畔发车，绕过西城街区，沿利马特河穿行。最后穿过老城东岸，经湖口大桥冲线。",
             LengthMeters = 21382.414f, WorldHalf = 3800f, TargetTimeSeconds = 795f,
-            HalfWidth = 5.6f, ElevationAmp = 0, Seed = 8044, Difficulty = 5,
+            HalfWidth = 5.95f, ElevationAmp = 0, Seed = 8044, Difficulty = 5,
             Available = ZurichCircuit.Installed,
             Tags = new[] { "苏黎世湖", "双河", "老城连弯" },
             CheckpointNames = new[] { "西南街区", "锡尔河岸", "西城高架", "北城弯道", "北岸林荫道", "东城街区", "东南回转" },
+        },
+        new TrackDef
+        {
+            Id = "lausanne", Layout = "lausanne", Theme = TrackTheme.City,
+            Name = "洛桑乌希湖岸环线", ShortName = "洛桑", En = "LAUSANNE · OUCHY",
+            Tagline = "瑞士 · 湖滨公园与城市街巷", Region = "瑞士 · 洛桑",
+            Description = "从乌希湖岸出发，穿行市区街巷与公园。入弯前留出制动距离，出弯后利用湖滨直道加速。",
+            LengthMeters = 15180.20f, WorldHalf = 3800f, TargetTimeSeconds = 570f,
+            HalfWidth = 6f, ElevationAmp = 0, Seed = 1006, Difficulty = 4,
+            Available = GenevaCircuit.LausanneInstalled,
+            Tags = new[] { "乌希湖岸", "城市街巷", "公园" },
+            CheckpointNames = new[] { "乌希起点", "湖畔公园", "林荫大道", "街区连弯", "市区折返", "湖滨冲刺" },
         },
     ];
 
@@ -1415,20 +1396,10 @@ public static class GameData
 
     public static TrackTheme[] EndlessZoneSequence(int seed)
     {
-        // 四象九章：雪峰 2 段、红木 2 段、赤漠 2 段、云湾都会 3 段，九段概念彼此独立。
         _ = seed;
-        return new[]
-        {
-            TrackTheme.Alpine,
-            TrackTheme.Redwood,
-            TrackTheme.Dune,
-            TrackTheme.City,
-            TrackTheme.Redwood,
-            TrackTheme.Alpine,
-            TrackTheme.Dune,
-            TrackTheme.City,
-            TrackTheme.City,
-        };
+        return [TrackTheme.Redwood, TrackTheme.City, TrackTheme.Dune,
+                TrackTheme.City, TrackTheme.Redwood, TrackTheme.City,
+                TrackTheme.Dune, TrackTheme.City, TrackTheme.Redwood];
     }
 
     public static VehicleDef Vehicle(string id) =>
@@ -1462,6 +1433,7 @@ public static class GameData
         TrackDef def = Track("workshop");
         WorkshopRunSpec spec = WorkshopRoute.RollRunSpec(forcedSeed, forcedTheme);
         def.Seed = spec.Seed;
+        def.Mode = WorkshopRoute.IsSprint(spec.Seed) ? "sprint" : "lap";
         def.Theme = spec.Theme;
         def.LengthMeters = spec.LengthMeters;
         def.WorldHalf = spec.WorldHalf;
@@ -1477,11 +1449,17 @@ public static class GameData
         string featureA = WorkshopFeatures[featureAIndex];
         string featureB = WorkshopFeatures[featureBIndex % WorkshopFeatures.Length];
         string themeName = ThemeLabel(spec.Theme);
-        int minutes = Mathf.RoundToInt(spec.TargetTimeSeconds / 60f);
 
+
+        if (def.Mode == "sprint")
+        {
+            pattern = "点对点穿越";
+            featureA = "山谷长弧";
+            featureB = "变向组合弯";
+        }
         def.Name = $"创意工坊 · {pattern}";
         def.Tagline = $"{themeName} · {spec.LengthMeters / 1000f:0.0}km {pattern} · 种子 {spec.Seed % 100000:0000}";
-        def.Description = $"由种子 {spec.Seed} 现场生成的{themeName}狂想闭环：{featureA}、{featureB} 与夸张的高低起伏交织，单圈 {spec.LengthMeters / 1000f:0.0}km，目标约 {minutes} 分钟；返回大厅或按 R 重掷，重开与再来一次保持当前线路。";
+        def.Description = $"由种子 {spec.Seed} 现场生成的{themeName}{def.ModeLabel}：{featureA}、{featureB} 与夸张的高低起伏交织，全程 {spec.LengthMeters / 1000f:0.0}km；返回大厅或按 R 重掷，重开与再来一次保持当前线路。";
         def.Tags = new[] { themeName, featureA, featureB, $"种子 {spec.Seed % 10000:0000}" };
         def.CheckpointNames = BuildWorkshopCheckpointNames(themeIndex, spec.Seed);
     }
@@ -1584,34 +1562,34 @@ public static class GameData
         TrackTheme.Dune => new ThemeStyle
         {
             Theme = theme,
-            SkyTop = new Color("#263b78"),
-            SkyHorizon = new Color("#f3b98b"),
+            SkyTop = new Color("#37567a"),
+            SkyHorizon = new Color("#f6be89"),
             SkyGround = new Color("#724c4b"),
-            FogColor = new Color("#c7a08f"),
+            FogColor = new Color("#986c59"),
             SunColor = new Color("#ffd1a0"),
-            AmbientColor = new Color("#9293b0"),
+            AmbientColor = new Color("#abb4c1"),
             SunEnergy = 2.00f,
             AmbientEnergy = 0.55f,
             Exposure = 0.94f,
             GlowIntensity = 0.40f,
-            FogDensity = 0.000085f,
+            FogDensity = 0.000061f,
             Roughness = 0.90f,
             TerrainDetail = 1.5f,
-            SunPitchDeg = -13f,
+            SunPitchDeg = -19f,
             SunYawDeg = -70f,
             GroundNear = new Color("#9d634b"),
             GroundFar = new Color("#b17b5c"),
-            RockColor = new Color("#844b3a"),
+            RockColor = new Color("#90573f"),
             FoliageColor = new Color("#5f5030"),
             FoliageAccent = new Color("#a47a3e"),
-            RoadColor = new Color("#2b2220"),
+            RoadColor = new Color("#302d2c"),
             RoadEdge = new Color("#f7dfbd"),
             AccentA = new Color("#ff9b5c"),
             AccentB = new Color("#ffd996"),
             BuildingBody = new Color("#5a3226"),
             WindowWarm = new Color("#ffcf88"),
             WindowCool = new Color("#ffb46e"),
-            MountainColor = new Color("#82503f"),
+            MountainColor = new Color("#925d44"),
             MountainSnow = new Color("#deb08a"),
         },
         TrackTheme.City => new ThemeStyle
@@ -1649,6 +1627,7 @@ public static class GameData
             MountainColor = new Color("#788a98"),
             MountainSnow = new Color("#dde4e8"),
         },
+        TrackTheme.Endless => Style(TrackTheme.Redwood),
         _ => Style(TrackTheme.Alpine),
     };
 }

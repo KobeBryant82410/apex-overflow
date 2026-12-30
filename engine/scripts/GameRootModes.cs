@@ -154,8 +154,10 @@ internal sealed partial class ModePicker : Control
     internal bool ChoosingWorkshop { get; private set; }
     internal Action<string> ChooseWorld = null!;
     internal bool ChoosingWorld {get;private set;}
-    private readonly Texture2D?[] _cityArt = new Texture2D?[3];
-    private static readonly Rect2[] CityAreas = {new(78,202,464,502),new(568,202,464,502),new(1058,202,464,502),new(78,750,190,66)};
+    private static readonly string[] Cities = { "geneva", "hongkong", "zurich", "lausanne" };
+    private readonly Texture2D?[] _cityArt = new Texture2D?[Cities.Length];
+    private static readonly Rect2[] CityAreas = { new(78,170,710,280), new(812,170,710,280),
+        new(78,470,710,280), new(812,470,710,280), new(78,778,190,66) };
     private Rect2[] CurrentAreas => ChoosingWorld ? CityAreas : ChoosingWorkshop ? WorkshopAreas : Areas;
     private readonly float[] _glow = new float[Areas.Length];
     private readonly TrackDef _geneva = GameData.Track("geneva");
@@ -194,11 +196,11 @@ internal sealed partial class ModePicker : Control
     {
         SetPage(false,0);
         ChoosingWorld=true;
-        _selection=-1;
+        _selection=0;
         Array.Clear(_glow);
-        for(int i=0;i<3;i++)
+        for(int i=0;i<Cities.Length;i++)
         {
-            string file="res://assets/ui/lobby/"+(i==0?"geneva":i==1?"hongkong":"zurich")+".jpg";
+            string file="res://assets/ui/lobby/"+Cities[i]+".jpg";
             if(_cityArt[i]!=null || !RuntimeAssets.Exists(file)) continue;
             using var img=new Image();
             if(img.LoadJpgFromBuffer(RuntimeAssets.GetBytes(file))!=Error.Ok)continue;
@@ -213,33 +215,36 @@ internal sealed partial class ModePicker : Control
         LobbyDraw.Text(this,LobbyFonts.CapsWide,"HORIZONS    /    WORLD MAP",78,51,17,LobbyPalette.CyanBright);
         LobbyDraw.Text(this,LobbyFonts.CjkHeavy,"选择目的地",76,92,49,Colors.White);
         LobbyDraw.Text(this,LobbyFonts.CjkMedium,"点击城市进入车库",1190,124,19,LobbyPalette.Muted,330,HorizontalAlignment.Right);
-        for(int i=0;i<3;i++)
+        for (int i=0; i<Cities.Length; i++)
         {
-            Rect2 r=CityAreas[i];float x=r.Position.X;bool hk=i==1, zh=i==2;
-            Color accent=zh?new("#a8e3bf"):hk?new("#ffc178"):LobbyPalette.CyanBright;
+            Rect2 r = CityAreas[i];
+            float x = r.Position.X, y = r.Position.Y;
+            var track = GameData.Track(Cities[i]);
+            bool installed = track.Id == Cities[i] && track.Available;
+            Color accent = i switch { 1 => new("#ffc178"), 2 => new("#a8e3bf"), 3 => new("#79ebdd"), _ => LobbyPalette.CyanBright };
             DrawRect(r,new Color("#132539"));
-            if(_cityArt[i] is Texture2D art)
+            if (_cityArt[i] is Texture2D art)
             {
-                float width=art.GetHeight()*r.Size.X/r.Size.Y;
-                DrawTextureRectRegion(art,r,new Rect2((art.GetWidth()-width)*.5f,0,width,art.GetHeight()),hk?new Color(.49f,.61f,.86f):Colors.White);
+                Vector2 size = art.GetSize();
+                Vector2 crop = r.Size / Mathf.Max(r.Size.X/size.X,r.Size.Y/size.Y);
+                DrawTextureRectRegion(art,r,new Rect2((size-crop)*.5f,crop),Colors.White);
             }
             Color dark=new("#061321fa"),transparent=new("#06132100");
-            DrawPolygon(new Vector2[]{new(x,332),new(x+464,332),r.End,new(x,704)},new[]{transparent,transparent,dark,dark});
-            DrawRect(new(x,624,464,80),dark);
-            DrawRect(new(x,202,464,4+4*_glow[i]),accent);
-            Band(new(x+30,230,188,39),dark,dark,8);
-            LobbyDraw.Text(this,LobbyFonts.CapsWide,zh?"03    /    ZRH":hk?"02    /    HKG":"01    /    GVA",x+53,239,16,accent);
-            LobbyDraw.Text(this,LobbyFonts.CapsWide,zh?"ZÜRICH":hk?"HONG KONG":"GENEVA",x+37,476,21,accent);
-            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,zh?"苏黎世":hk?"香港":"日内瓦",x+30,504,54,Colors.White);
-            LobbyDraw.Text(this,LobbyFonts.Numeric,zh?"21.38 KM":hk?"10.00 KM":"21.83 KM",x+230,530,30,Colors.White,202,HorizontalAlignment.Right);
-            LobbyDraw.Text(this,LobbyFonts.CjkMedium,zh?"双河环线   /   瑞士":hk?"维多利亚港环线   /   夜晚":"日内瓦湖岸环线   /   瑞士",x+37,647,20,Colors.White);
-            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,(zh&&!GameData.Track("zurich").Available)||(hk&&!_hasHongKongWorld)?"未安装":"进入车库  →",x+282,645,19,accent,148,HorizontalAlignment.Right);
-            if(_glow[i]>0)DrawRect(r,LobbyPalette.A(accent,_glow[i]),false,3);
+            DrawPolygon(new Vector2[]{new(x,y+68),new(r.End.X,y+68),r.End,new(x,r.End.Y)},new[]{transparent,transparent,dark,dark});
+            DrawRect(new(x,y,710,3+3*_glow[i]),accent);
+            Band(new(x+22,y+19,242,36),dark,dark,8);
+            LobbyDraw.Text(this,LobbyFonts.CapsWide,$"0{i+1}    /    {Cities[i].ToUpperInvariant()}",x+36,y+28,15,accent);
+            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,installed ? track.Name : "地图未安装",x+26,y+176,34,Colors.White);
+            LobbyDraw.Text(this,LobbyFonts.Numeric,installed ? track.LengthText.ToUpperInvariant() : "",x+468,y+184,28,Colors.White,212,HorizontalAlignment.Right);
+            LobbyDraw.Text(this,LobbyFonts.CjkMedium,installed ? track.Tagline : "",x+28,y+232,16,Colors.White);
+            LobbyDraw.Text(this,LobbyFonts.CjkHeavy,installed ? "进入车库  →" : "",x+490,y+230,18,accent,190,HorizontalAlignment.Right);
+            if(_glow[i]>0) DrawRect(r,LobbyPalette.A(accent,_glow[i]),false,3);
         }
-        Rect2 back = CityAreas[3];
-        Color fill = new Color("#192d40").Lerp(new("#31516a"), _glow[3]);
+        Rect2 back = CityAreas[4];
+        Color fill = new Color("#192d40").Lerp(new("#31516a"), _glow[4]);
         Band(back, fill, fill, 10);
-        LobbyDraw.Text(this, LobbyFonts.CjkHeavy, "←  返回", back.Position.X, 767, 21, Colors.White, back.Size.X, HorizontalAlignment.Center);
+        LobbyDraw.Text(this,LobbyFonts.CjkHeavy,"←  返回",78,795,21,Colors.White,190,HorizontalAlignment.Center);
+        LobbyDraw.Text(this,LobbyFonts.CjkMedium,"滚轮或方向键选择    /    Enter 确认    /    1–4 直达",770,798,16,LobbyPalette.Muted,750,HorizontalAlignment.Right);
     }
 
     internal void OpenWorkshop(string source)
@@ -266,8 +271,9 @@ internal sealed partial class ModePicker : Control
         if (!Enabled(index)) return;
         if(ChoosingWorld)
         {
-            if(index==3) SetPage(false,0);
-            else if(index==0 || (index==1 && _hasHongKongWorld) || (index==2 && GameData.Track("zurich").Available)) { SetPage(false,0); ChooseWorld(index==0?"geneva":index==1?"hongkong":"zurich"); }
+            if(index==4) SetPage(false,0);
+            else if (index >= 0 && index < Cities.Length && GameData.Track(Cities[index]).Id == Cities[index] && GameData.Track(Cities[index]).Available)
+            { SetPage(false,0); ChooseWorld(Cities[index]); }
             return;
         }
         _selection = index;
@@ -290,6 +296,7 @@ internal sealed partial class ModePicker : Control
 
     private void StepSelection(int direction)
     {
+        if (ChoosingWorld) { Select(Mathf.PosMod(_selection + direction, Cities.Length)); return; }
         if (!ChoosingWorkshop)
         {
             int position = Array.IndexOf(ModeOrder, _selection);
@@ -311,8 +318,12 @@ internal sealed partial class ModePicker : Control
         }
         if(ChoosingWorld)
         {
-            if(key==Key.Escape) Activate(3);
-            else if(key is Key.Key1 or Key.Key2 or Key.Key3) Activate((int)key - (int)Key.Key1);
+            if(key==Key.Escape) Activate(4);
+            else if(key is Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4) Activate((int)key - (int)Key.Key1);
+            else if(key is Key.Enter or Key.KpEnter or Key.Space) Activate(_selection);
+            else if(key is Key.Up or Key.Down or Key.W or Key.S) Select((_selection % 4) ^ 2);
+            else if(key is Key.Left or Key.Right or Key.A or Key.D) Select((_selection % 4) ^ 1);
+            else if(key == Key.Tab) StepSelection(1);
             return;
         }
         switch (key)
@@ -334,6 +345,12 @@ internal sealed partial class ModePicker : Control
         if (_time < Opening)
         {
             if (click) _time = Opening;
+            return;
+        }
+        if (mouse is InputEventMouseButton { Pressed:true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            StepSelection(wheel.ButtonIndex == MouseButton.WheelUp ? -1 : 1);
+            AcceptEvent();
             return;
         }
         Rect2[] areas = CurrentAreas;
@@ -425,7 +442,7 @@ internal sealed partial class ModePicker : Control
         DrawLine(new(324, 205), new(592, 205), LobbyPalette.A(LobbyPalette.Text, 0.22f));
         if (ChoosingWorkshop)
         {
-            DrawChoice(0, "传统随机", "PROCEDURAL", "随机地貌、起伏与连续弯");
+            DrawChoice(0, "传统随机", "PROCEDURAL", "随机地貌  ·  环线或点对点");
             DrawChoice(1, "日内瓦路网", "GENEVA", Enabled(1) ? "瑞士  ·  湖岸与跨河街区" : "尚未安装日内瓦路网");
             DrawChoice(2, "香港路网", "HONG KONG", Enabled(2) ? "中国香港  ·  海港与城市街道" : "尚未安装香港路网");
             DrawChoice(3, "返回", "ESC", "");
@@ -433,11 +450,11 @@ internal sealed partial class ModePicker : Control
         }
         else
         {
-            DrawChoice(0, "世界地图", "WORLD MAP", _hasHongKongWorld ? "日内瓦  /  香港  /  苏黎世" : _geneva.Name + "   /   " + _geneva.LengthText);
+            DrawChoice(0, "世界地图", "WORLD MAP", _hasHongKongWorld ? "日内瓦  /  香港  /  苏黎世  /  洛桑" : _geneva.Name + "   /   " + _geneva.LengthText);
             DrawChoice(4, "创意工坊", "WORKSHOP", "随机生成赛道  ·  自选路网");
             DrawChoice(1, "经典地图", "CLASSIC", "官方赛道  ·  创意工坊");
             DrawChoice(2, "联机竞速", "ONLINE", "创建或加入房间");
-            LobbyDraw.Text(this, LobbyFonts.CjkMedium, "方向键   切换模式     /     Enter   进入     /     R   工坊     /     G   图鉴", 78, 796, 16, LobbyPalette.Muted);
+            LobbyDraw.Text(this, LobbyFonts.CjkMedium, "滚轮 / 方向键   切换模式     /     Enter   进入     /     R   工坊     /     G   图鉴", 78, 796, 16, LobbyPalette.Muted);
         }
         DrawSetTransform(new Vector2(820f * (1f - enter), 0), 0f, Vector2.One);
         LobbyDraw.Text(this, LobbyFonts.TitleMixed, _vehicle, 848, 669, 37, Colors.White, 674f, HorizontalAlignment.Right);

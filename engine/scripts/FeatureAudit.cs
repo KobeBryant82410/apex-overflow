@@ -162,14 +162,16 @@ public static class FeatureAudit
             Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.10f) - 1.10f) < 1e-5f, "ai-max-1.10");
             Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(-0.05f) - 1.00f) < 1e-5f, "ai-clamp-min");
             Check(Mathf.Abs(RaceOpponent.AiTopSpeedMultiplierFor(0.20f) - 1.10f) < 1e-5f, "ai-clamp-max");
-            float configuredBonus = PlayerProfile.AiSpeedBoost;
+            float configuredBonus = RaceOpponent.ConfiguredAiTopSpeedMultiplier - 1f;
             Check(configuredBonus >= PlayerProfile.AiSpeedBoostMin - 1e-5f
                   && configuredBonus <= PlayerProfile.AiSpeedBoostMax + 1e-5f, "ai-configured-range");
             float configuredMultiplier = RaceOpponent.ConfiguredAiTopSpeedMultiplier;
             float baseSpeed = AutoPilotTopSpeedProbe(route, vehicle, straightS, 1f);
             float aiSpeed = AutoPilotTopSpeedProbe(route, vehicle, straightS, configuredMultiplier);
             float speedRatio = aiSpeed / Mathf.Max(1f, baseSpeed);
-            Check(speedRatio > 1.01f && speedRatio < 1.14f, "ai-autopilot-top-speed-boost");
+            Check(configuredMultiplier == 1f ? Mathf.Abs(speedRatio - 1f) < 0.001f : speedRatio >= 1f && speedRatio < 1.14f, "ai-autopilot-top-speed-boost");
+            Check(!RaceOpponent.FairRace || configuredMultiplier == 1f, "rival-zero-boost");
+            Check(AiOvertakeTrainer.RewardProbe(), "personal-reward-order");
             var attack = AiStrategies.Get(AiStrategies.Attack);
             Check(attack.CornerAggression >= 1.42f, "attack-corner-aggression");
             Check(attack.NitroAggression >= 0.95f, "attack-nitro-aggression");
@@ -231,7 +233,7 @@ public static class FeatureAudit
                   && workshopTune.LaneWeaveScale < cityTune.LaneWeaveScale
                   && workshopTune.RubberBandScale > cityTune.RubberBandScale,
                 "workshop-dynamic-adaptation");
-            AiStrategy adaptedAttack = attack.AdaptTo(AiTrackTuning.ForTrack("apex-grand"));
+            AiStrategy adaptedAttack = attack.AdaptTo(AiTrackTuning.ForTrack("dune-canyon"));
             Check(adaptedAttack.Id == attack.Id && adaptedAttack.CornerAggression > attack.CornerAggression
                   && adaptedAttack.NitroAggression >= attack.NitroAggression
                   && adaptedAttack.RubberBandStrength > attack.RubberBandStrength,

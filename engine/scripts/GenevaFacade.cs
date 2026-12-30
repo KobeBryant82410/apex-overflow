@@ -10,6 +10,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 """ + ExteriorWallMaterial.ShaderLibrary + """
 
+uniform int city_kind = 0;
 varying vec3 plaster;
 varying vec3 opening;
 varying float period;
@@ -17,7 +18,7 @@ varying float house;
 varying float window_share;
 varying float texture_strength;
 varying float retail;
-varying vec3 world_pos;
+varying vec3 wall_uv;
 varying vec3 world_normal;
 varying float wall_hint;
 
@@ -29,8 +30,8 @@ float random_cell(vec2 p) {
 
 void vertex() {
     // The surveyed palette stores sRGB. Vertex colours in a custom shader are raw.
-    plaster = pow(max(COLOR.rgb, vec3(0.001)), vec3(2.2));
-    house = random_cell(COLOR.rg * 259.0 + COLOR.b * 11.0);
+    plaster = eh_srgb_to_linear(COLOR.rgb);
+    house = CUSTOM1.a;
     period = floor(COLOR.a * 8.0);
     opening = CUSTOM0.rgb;
     window_share = CUSTOM0.a;
@@ -38,8 +39,9 @@ void vertex() {
     texture_strength = smoothstep(0.06, 0.29, CUSTOM1.r);
     retail = CUSTOM1.g;
     wall_hint = CUSTOM1.b;
-    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
+    // The normal map tangent (up x outward) points against the footprint traversal.
+    wall_uv = vec3(-CUSTOM2.x - UV.x * 3.2, -VERTEX.y, max(CUSTOM2.y, 0.001));
 }
 
 float band(float d, float radius, float pixel) {
@@ -60,7 +62,7 @@ void fragment() {
     float variation = mix(0.52, random_cell(cell + house * 93.0), resolved.x * resolved.y);
     bool ground = cell.y < 0.5;
     bool historic = period < 1.5 || period > 4.5;
-    bool office = period == 2.0 || period == 4.0;
+    bool office = abs(period - 2.0) < 0.5 || abs(period - 4.0) < 0.5;
     vec3 bay = ground ? vec3(mix(0.65, 0.79, retail), 0.105, 0.83) : opening;
     float side = abs(p.x - 0.5);
     float edge = side - 0.5 * bay.x;
@@ -71,7 +73,7 @@ void fragment() {
     }
     float dy = max(bay.y - p.y, p.y - top);
     float recess = max(edge, dy);
-    float complete = step(cell.x + 0.99, UV2.x) * step(cell.y + bay.z + 0.035, UV2.y);
+    float complete = step(0.0, cell.x) * step(cell.x + 0.99, UV2.x) * step(cell.y + bay.z + 0.035, UV2.y);
     // Oblique street views can leave a storey legible after its individual panes have merged.
     float pane_x = mix(bay.x, band(side, bay.x * 0.5, span.x), resolved.x);
     float pane_y = mix(bay.z - bay.y, band(p.y - 0.5 * (bay.y + top), (top - bay.y) * 0.5, span.y), resolved.y);
@@ -79,20 +81,26 @@ void fragment() {
 
     // Material chosen on CPU from the Swiss neighbourhood/period; ground floors use
     // heavier dressed stone where lime render or ashlar sits above the plinth.
-    int base_layer = wall_hint > 0.05 ? int(floor(wall_hint * 8.0 + 0.5)) - 1 : (office ? 5 : 0);
-    base_layer = clamp(base_layer, 0, 7);
+    int base_layer = eh_decode_layer(wall_hint, office ? 5 : 0);
     int surface_layer = base_layer;
-    if (ground && base_layer != 4 && base_layer != 5 && base_layer != 6) {
-        surface_layer = house < 0.62 ? 3 : 2;
-    } else if (ground && base_layer == 4 && house < 0.22) {
-        surface_layer = 3;
+    vec3 tint = plaster;
+    if (ground) {
+        float podium = fract(house * 5.17);
+        bool brick = base_layer == 4 || base_layer == 9 || base_layer == 12;
+        if (base_layer <= 1 && historic && podium < 0.13) surface_layer = 3;
+        else if ((base_layer <= 1 && podium > 0.76) || (brick && podium < 0.15)) surface_layer = 2;
+        if (surface_layer == 3) tint = mix(plaster, vec3(0.46, 0.42, 0.36), 0.56);
+        else if (surface_layer == 2) tint = mix(plaster, vec3(0.64, 0.59, 0.50), 0.78);
+        else tint *= 0.92;
     }
-    vec2 wall_uv = eh_wall_planar_uv(world_pos, world_normal);
-    float tile_footprint = length(fwidth(wall_uv)) / eh_tile_size(surface_layer);
-    float normal_fade = 1.0 - smoothstep(0.06, 0.28, tile_footprint);
-    EhSurface ws = eh_sample_wall(surface_layer, wall_uv, plaster, house, normal_fade);
+    // Round to whole repeats so the final corner also meets the first.
+    float tile_width = eh_tile_size(surface_layer).x;
+    float repeats = max(1.0, floor(wall_uv.z / tile_width + 0.5));
+    vec2 metres = vec2(wall_uv.x * (repeats * tile_width / wall_uv.z), wall_uv.y);
+    EhSurface ws = eh_sample_wall(surface_layer, metres, tint, house);
     vec3 wall = ws.albedo;
-    vec3 trim = mix(vec3(0.56, 0.47, 0.33), wall * 1.28, 0.24);
+    vec3 trim = mix(vec3(0.79, 0.75, 0.66), plaster * 1.07, 0.38);
+    if (city_kind == 2 && historic && retail > 0.65) trim = mix(plaster, vec3(0.12, 0.12, 0.12), 0.66);
     float lintel = band(recess - 0.017, 0.024, px) * complete;
     wall = mix(wall, trim, lintel * resolved.x * resolved.y);
     wall *= 1.0 - 0.18 * detail * band(p.y - bay.y + 0.07, 0.022, px)
@@ -101,12 +109,14 @@ void fragment() {
     wall *= ground ? 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.18, p.y)) : 1.0;
 
     // Painted wood banks flank the deep windows of the older apartment blocks.
-    if (historic && !ground && house > 0.14 && complete > 0.5) {
+    if (historic && !ground && house < (city_kind == 1 ? 0.32 : 0.45) && complete > 0.5) {
         float shutter_width = min(0.43 - 0.5 * bay.x, 0.18);
         float shutter_edge = max(max(0.035 - edge, edge - shutter_width - 0.035), dy);
         float shutter = 1.0 - smoothstep(-px, px, shutter_edge);
-        vec3 paint = house < 0.48 ? vec3(0.042, 0.115, 0.083) :
-            (house < 0.80 ? vec3(0.063, 0.111, 0.148) : vec3(0.19, 0.064, 0.046));
+        vec3 paint = house < 0.22 ? vec3(0.036, 0.095, 0.068) :
+            (house < 0.36 ? vec3(0.058, 0.085, 0.105) : vec3(0.08, 0.072, 0.060));
+        if (city_kind == 1) paint = house < 0.16 ? vec3(0.045, 0.095, 0.075) : vec3(0.048, 0.088, 0.115);
+        if (city_kind == 2) paint = house < 0.27 ? vec3(0.035, 0.115, 0.075) : vec3(0.055, 0.056, 0.058);
         float louvre = fract(UV.y * 29.0);
         float slat = (smoothstep(0.12, 0.82, louvre) - 0.5) * (1.0 - smoothstep(0.005, 0.017, px));
         paint *= 1.0 + slat * 0.78 - 0.26 * band(shutter_edge + 0.014, 0.009, px);
@@ -142,6 +152,7 @@ void fragment() {
         glass = mix(glass, distant_shop, distance_mix * 0.34);
     }
     vec3 near_metal = historic && !ground ? trim : vec3(0.037, 0.041, 0.042);
+    if (city_kind == 2 && historic) near_metal = vec3(0.071, 0.076, 0.078);
     vec3 distant_metal = mix(vec3(0.18, 0.205, 0.225), trim, 0.46);
     vec3 metal_tint = mix(near_metal, distant_metal, distance_mix * 0.62);
     float metal = max(band(side, 0.008, span.x), band(y - 0.72, 0.012, span.y / bay.z));
@@ -166,11 +177,11 @@ void fragment() {
     surface = mix(surface, ledge, cornice * resolved.y);
     surface *= 1.0 - shadow * 0.22 * resolved.y;
     float wall_area = 1.0 - smoothstep(0.05, 0.75, pane);
-    vec3 perturbed_world = eh_perturb_normal(world_normal, ws.normal_ts, 1.05 * wall_area);
+    vec3 perturbed_world = eh_perturb_normal(world_normal, ws.normal_ts, mix(0.70, 1.05, texture_strength) * wall_area);
     ALBEDO = surface;
     ROUGHNESS = mix(ws.roughness, 0.13 + 0.08 * variation + 0.17 * (1.0 - detail), glazed);
     METALLIC = 0.08 * glazed;
-    SPECULAR = mix(0.32, 0.62, glazed);
+    SPECULAR = mix(ws.specular, 0.62, glazed);
     AO = mix(ws.ao, 1.0, glazed);
     NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed_world);
     EMISSION = vec3(0.18, 0.10, 0.035) * glazed * step(ground ? 0.58 : 0.94, variation) * resolved.x * resolved.y;

@@ -111,7 +111,7 @@ public static class JumpRampAudit
             staticFails += (gatesOk ? 0 : 1) + (geometryFieldsOk ? 0 : 1) + (laneAlternates ? 0 : 1);
             staticFails += tunnelClear ? 0 : 1;
 
-            ThemeStyle style = GameData.Style(def.IsEndless ? TrackTheme.Alpine : def.Theme);
+            ThemeStyle style = GameData.Style(def.IsEndless ? TrackTheme.Redwood : def.Theme);
             var holder = new Node3D { Name = "JumpAudit_" + def.Id };
             host.AddChild(holder);
             Node3D built = JumpRampKit.BuildAll(holder, route, def, style, playable);

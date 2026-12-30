@@ -7,7 +7,7 @@
 | `01_delivery/` | Windows ZIP64 打包、桌面快捷方式生成 | 发布时需要 |
 | `02_maps/hongkong/` | 香港主赛道、夜景数据、工坊与九龙实景模型的生成/校验 | 重建香港时需要 |
 | `02_maps/switzerland/` | 日内瓦与苏黎世城市数据、路网、草地、屋顶和水面的生成 | 重建瑞士地图时需要 |
-| `03_materials/` | 外墙 PBR 材质离线烘焙（瑞士程序化、香港扫描外墙） | 重做材质时才需要 |
+| `03_materials/` | 统一 PBR 材质库、外墙/屋面 PBR 烘焙与导出（ambientCG CC0、瑞士程序化、香港扫描外墙） | 重做材质时才需要 |
 | `04_shared/` | 跨地图共用的几何处理 | 重建岩石资源时需要 |
 
 `logs/` 是可丢弃的本地工作区：原始下载缓存、烘焙中间结果和探针输出都放那里，不进入 Git，也不在交付包内；删除后需要时由脚本重建。`engine/` 保持纯代码目录，只有运行生成器或从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`；生成结果最终必须同步回唯一运行时资源库 `release/godot/assets/`。
@@ -99,8 +99,15 @@ python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zi
 
 | 文件 | 作用 |
 | --- | --- |
-| `exterior_wall/build_exterior_wall_materials.py` | 用 Blender 程序化生成瑞士 8 套 PBR 材质（albedo/normal/ORM）到 `engine/assets/materials/exterior_wall/`，之后同步到 `release/godot/assets/materials/exterior_wall/`；按需生成预览图 |
+| `exterior_wall/build_exterior_wall_materials.py` | 用 Blender 程序化生成瑞士 8 套 PBR 材质（albedo/normal/ORM）到唯一运行时库 `release/godot/assets/materials/exterior_wall/`；源 `.blend` 存至 `art_sources/exterior_wall/exterior_wall_library.blend`，预览在 `art_sources/exterior_wall/previews/` |
 | `hongkong_facades/bake_hongkong_facades.py` | 从香港扫描外墙照片裁切并烘焙 9 套、27 张 1024 贴图到 `art_sources/hongkong_facades/`；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/` |
+| `library/ambientcg_catalog.py` | 17 套精选 ambientCG CC0 资产目录（key、asset ID、分类、物理尺寸米、法线/涂层/位移参数，4 个新立面与 3 个屋面映射） |
+| `library/fetch_ambientcg_materials.py` | 下载/缓存 1K-JPG ZIP 并提取 albedo/normal/roughness/AO/height/metallic 到 `art_sources/material_library/textures/`，写 SHA-256 台账 `sources.json`；复用缓存时也会同步物理尺寸参数 |
+| `library/export_godot_materials.py` | 导出运行时 `pbr_library/`（17 套 albedo/normal/ORM JPG + `catalog.json`）、12 层外墙 `exterior_wall/`（version 4，含 4 套 CC0 新立面）与 3 层屋面 `roof/` |
+| `library/build_material_library.py` | 汇总 38 个材质（17 CC0 + 8 瑞士程序化 + 4 自建玻璃/车漆/发光 + 9 香港立面）生成 Asset Browser 总库 `HorizonsMaterialLibrary.blend`、`blender_assets.cats.txt`、`library_manifest.json`、5 张分类预览板与总览图；运行需 `PYTHONPATH` 指向 `.tools/bpy` |
+| `library/apply_horizons_material.py` | Blender 接入辅助：按 `hx_key`/`HX_` 名称/标题从总库追加材质，可一键生成按物理尺寸归一的世界空间盒式 UV 并赋给指定/选中物体（`--list` 查看全部 key） |
+
+统一材质库复现顺序与 Blender Asset Browser 接入步骤详见 [`art_sources/material_library/README.md`](../art_sources/material_library/README.md)。
 
 ## 04_shared
 

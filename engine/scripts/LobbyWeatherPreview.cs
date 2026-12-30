@@ -9,12 +9,14 @@ internal sealed partial class LobbyWeatherPreview : Control
     internal int Variant { get; init; }
     private bool _selected;
     private bool _harbour;
+    private bool _night;
     private bool _hover;
 
-    public void Refresh(bool selected, bool harbour)
+    public void Refresh(bool selected, bool harbour, bool night = false)
     {
         _selected = selected;
         _harbour = harbour;
+        _night = night;
         QueueRedraw();
     }
 
@@ -46,6 +48,12 @@ internal sealed partial class LobbyWeatherPreview : Control
         Color horizon = new(clear ? "#B7EAFB" : rain ? "#FFBE6B" : "#D6DAE1");
         Color ridge = new(clear ? "#304C76" : rain ? "#643E3F" : "#445669");
         Color light = new(rain ? "#FFF0B7" : "#FFFADA");
+        if (_harbour && _night)
+        {
+            DrawVictoriaHarbourNight(rain);
+            FinishCard(clear, rain);
+            return;
+        }
         if (_harbour)
         {
             DrawVictoriaHarbour(clear, rain, zenith, horizon, ridge, light);
@@ -292,6 +300,117 @@ internal sealed partial class LobbyWeatherPreview : Control
                 float y = shore + 5 + i * 6.5f;
                 DrawLine(new Vector2(12 + i * 3, y), new Vector2(76 + i * 5, y),
                     LobbyPalette.A(new Color("#B4F0F5"), 0.16f), 0.8f, true);
+            }
+    }
+
+    private void DrawVictoriaHarbourNight(bool rain)
+    {
+        const float shore = 80f;
+        Color skyTop = rain ? new Color("#0B1220") : new Color("#050D1E");
+        Color skyLow = rain ? new Color("#3A2E33") : new Color("#34476B");
+        Gradient(0, shore, skyTop, skyLow);
+        Vector2 moon = rain ? new(168, 27) : new(176, 24);
+        Color moonLight = new("#CFE2FF");
+        for (int radius = 22; radius > 7; radius -= 3)
+            DrawCircle(moon, radius, LobbyPalette.A(moonLight, rain ? 0.018f : 0.035f));
+        DrawCircle(moon, 6f, LobbyPalette.A(new Color("#FFF3D0"), rain ? 0.35f : 0.88f));
+        for (int i = 0; i < 16 && !rain; i++)
+        {
+            float sx = 8 + i * 41 % 224;
+            float sy = 7 + i * 13 % 34;
+            DrawCircle(new Vector2(sx, sy), 0.7f + (i % 3) * 0.25f,
+                LobbyPalette.A(Colors.White, 0.35f + (i % 3) * 0.15f));
+        }
+        if (rain)
+        {
+            HarbourCloud(50, 22, 22, new Color("#2A3349"));
+            HarbourCloud(98, 17, 19, new Color("#323C55"));
+            HarbourCloud(148, 24, 21, new Color("#2B344A"));
+            HarbourCloud(196, 20, 18, new Color("#303950"));
+        }
+        DrawColoredPolygon(new[]
+        {
+            new Vector2(0, 67), new Vector2(35, 57), new Vector2(68, 49), new Vector2(101, 46),
+            new Vector2(118, 37), new Vector2(149, 48), new Vector2(183, 51), new Vector2(218, 58),
+            new Vector2(232, 62), new Vector2(232, shore), new Vector2(0, shore),
+        }, rain ? new Color("#121A2B") : new Color("#101B33"));
+        Color tower = rain ? new Color("#141D30") : new Color("#0D1930");
+        Color edge = new Color("#31476A");
+        Color lamp = new Color("#FFD58A");
+        Color coolLamp = new Color("#9AD8FF");
+        DrawColoredPolygon(new[]
+        {
+            new Vector2(2, 72), new Vector2(10, 69), new Vector2(22, 67), new Vector2(34, 68),
+            new Vector2(43, 71), new Vector2(48, 75), new Vector2(48, shore), new Vector2(2, shore),
+        }, new Color("#121E34"));
+        DrawPolyline(new[]
+        {
+            new Vector2(4, 72), new Vector2(12, 69.5f), new Vector2(22, 68), new Vector2(34, 69),
+            new Vector2(42, 71.5f), new Vector2(46, 74),
+        }, LobbyPalette.A(coolLamp, 0.60f), 1.1f, true);
+        HarbourTower(55, 10, 49, tower, edge, lamp, 0.80f, 2, 6);
+        DrawColoredPolygon(new[] { new Vector2(55, 49), new Vector2(65, 49), new Vector2(60, 39) }, new Color("#1A2A46"));
+        DrawLine(new Vector2(60, 39), new Vector2(60, 34), LobbyPalette.A(lamp, 0.85f), 0.9f, true);
+        DrawRect(new Rect2(93, 50, 20, shore - 50), new Color("#12203A"));
+        DrawRect(new Rect2(96, 38, 14, shore - 38), new Color("#162844"));
+        DrawColoredPolygon(new[]
+        {
+            new Vector2(98, 38), new Vector2(108, 38), new Vector2(106, 30), new Vector2(100, 30),
+        }, new Color("#1D3354"));
+        DrawLine(new Vector2(103, 30), new Vector2(103, 18), LobbyPalette.A(coolLamp, 0.82f), 1f, true);
+        for (int i = 0; i < 7; i++)
+            DrawLine(new Vector2(96 + i * 2.1f, 40), new Vector2(96 + i * 2.1f, 78),
+                LobbyPalette.A(coolLamp, 0.48f), 0.75f);
+        for (int i = 0; i < 6; i++)
+            DrawLine(new Vector2(94, 54 + i * 4.2f), new Vector2(112, 54 + i * 4.2f),
+                LobbyPalette.A(lamp, 0.38f), 0.65f);
+        HarbourTower(121, 9, 53, tower, edge, lamp, 0.78f, 2, 5);
+        HarbourTower(140, 8, 34, new Color("#10203A"), new Color("#3A5A82"), coolLamp, 0.72f, 2, 8);
+        for (int i = 0; i < 3; i++)
+        {
+            float top = 44 + i * 10;
+            Color brace = LobbyPalette.A(coolLamp, 0.66f);
+            DrawLine(new Vector2(140, top), new Vector2(148, top + 10), brace, 0.85f, true);
+            DrawLine(new Vector2(148, top), new Vector2(140, top + 10), brace, 0.85f, true);
+        }
+        HarbourTower(164, 8, 60, tower, edge, lamp, 0.76f, 2, 5);
+        DrawRect(new Rect2(162, 49, 12, shore - 49), new Color("#162844"));
+        HarbourTower(179, 9, 65, tower, edge, lamp, 0.74f, 2, 5);
+        HarbourTower(190, 12, 56, tower, edge, coolLamp, 0.70f, 3, 6);
+        HarbourTower(204, 10, 63, new Color("#101A2E"), edge, lamp, 0.72f, 2, 5);
+        HarbourTower(215, 8, 68, new Color("#0E172A"), edge, coolLamp, 0.68f, 1, 4);
+        HarbourTower(224, 8, 64, new Color("#101A2E"), edge, lamp, 0.70f, 2, 4);
+        DrawRect(new Rect2(0, 77, 232, 3), new Color("#080F1C"));
+        DrawLine(new Vector2(0, 79), new Vector2(232, 79), LobbyPalette.A(new Color("#FFD28A"), 0.36f), 0.8f);
+        Gradient(shore, Size.Y, new Color("#0D1B33"), new Color("#050B16"));
+        HarbourReflection(23, 22, 24, new Color("#FFB86B"), 0.42f);
+        HarbourReflection(60, 8, 22, new Color("#FFD889"), 0.48f);
+        HarbourReflection(103, 14, 38, new Color("#7FD5FF"), 0.50f);
+        HarbourReflection(144, 12, 32, new Color("#8FE3FF"), 0.44f);
+        HarbourReflection(168, 11, 30, new Color("#FFB86B"), 0.46f);
+        HarbourReflection(194, 10, 24, new Color("#FFD889"), 0.38f);
+        for (int i = 0; i < 9; i++)
+        {
+            float width = 3f + i * 1.6f + (i % 3);
+            float y = shore + 3 + i * 4.6f;
+            DrawLine(new Vector2(moon.X - width, y), new Vector2(moon.X + width, y),
+                LobbyPalette.A(new Color("#DCEBFF"), (rain ? 0.26f : 0.22f) * (1f - i * 0.07f)), 1.05f, true);
+        }
+        Vector2 ferry = new(48, 96);
+        DrawColoredPolygon(new[]
+        {
+            ferry + new Vector2(-20, 0), ferry + new Vector2(18, 0), ferry + new Vector2(13, 4), ferry + new Vector2(-16, 4),
+        }, new Color("#0E2A28"));
+        DrawRect(new Rect2(ferry + new Vector2(-15, -6), new Vector2(28, 6)), new Color("#263A4C"));
+        DrawRect(new Rect2(ferry + new Vector2(-11, -10), new Vector2(21, 4)), new Color("#2D455A"));
+        for (int i = 0; i < 6; i++)
+            DrawRect(new Rect2(ferry + new Vector2(-12 + i * 4.1f, -4.6f), new Vector2(1.8f, 1.5f)), new Color("#FFE39A"));
+        DrawLine(ferry + new Vector2(-18, 5), ferry + new Vector2(16, 5), LobbyPalette.A(new Color("#FFD889"), 0.44f), 0.9f);
+        if (rain)
+            for (int i = 0; i < 63; i++)
+            {
+                Vector2 start = new(6 + i * 53 % 225, i * 47 % 78);
+                DrawLine(start, start + new Vector2(-4, 11), new Color(1, 0.94f, 0.77f, 0.26f), 1.05f, true);
             }
     }
 

@@ -11,10 +11,10 @@ internal static class HongKongRailings
     {
         bool street=kind==Kind.Street, bridge=kind==Kind.Viaduct;
         var b=new MeshBatch();
-        Color metal=street?new("#aab3af"):bridge?new("#8b9ca5"):new("#20545a");
-        Color cap=bridge?new("#ced4d5"):street?new("#c6cacc"):new("#c9b88c");
+        Color metal=street?new("#858d8b"):bridge?new("#8b9ca5"):new("#20545a");
+        Color cap=bridge?new("#ced4d5"):street?new("#a6aaa7"):new("#c9b88c");
         Color dark=metal.Darkened(.43f);
-        float bottom=bridge?.34f:.06f, top=street?1.05f:1.12f;
+        float bottom=bridge?.34f:.06f, top=street?1.0f:1.12f;
         void Tube(float y,float start,float end,float r,Color c,int sides=14)
         {
             Vector3 P(float z,int i)=>new(r*Mathf.Cos(i*Mathf.Tau/sides),y+r*Mathf.Sin(i*Mathf.Tau/sides),z);
@@ -30,7 +30,7 @@ internal static class HongKongRailings
         b.Box(new(0,bottom+.019f,0),new(.221f,.038f,.246f),dark);
         b.Cylinder(new(0,bottom+.032f,0),.091f,.071f,.084f,16,metal);
         b.Cylinder(new(0,bottom+.09f,0),.056f,.048f,top-bottom-.055f,16,metal);
-        b.Cylinder(new(0,top+.026f,0),.061f,.038f,.042f,16,cap);
+        b.Cylinder(new(0,top+.006f,0),.061f,.038f,.042f,16,cap);
         foreach(int x in new[]{-1,1})foreach(int z in new[]{-1,1})
         {
             Vector3 p=new(.077f*x,bottom+.039f,.085f*z);
@@ -48,8 +48,8 @@ internal static class HongKongRailings
         }
         if(street)
         {
-            Tube(.89f,0,2,.021f,metal);
-            for(int j=1;j<15;j++)b.Cylinder(new(0,lower,j/7f),.012f,.012f,.89f-lower,8,metal);
+            Tube(.85f,0,2,.021f,metal);
+            for(int j=1;j<17;j++)b.Cylinder(new(0,lower,j/8.5f),.008f,.008f,.85f-lower,8,metal);
         }
         else if(bridge)
         {
@@ -69,7 +69,23 @@ internal static class HongKongRailings
     internal static void Build(RaceWorld world)
     {
         var route=world.Route;var samples=route.Samples;
-        var mat=MeshBatch.VertexColorMaterial(.41f,.42f);
+        var junctions=new List<float>();
+        using var file=FileAccess.Open(RuntimeAssets.Resolve(HongKongCircuit.Root+"routes/junctions.csv"),FileAccess.ModeFlags.Read);
+        while(file.GetPosition()<file.GetLength()) if(int.TryParse(file.GetLine(),out int s)) junctions.Add(s);
+        var badges=new MeshBatch();
+        foreach(var (station,area) in new[]{(925,"中環 CENTRAL"),(1565,"中環 CENTRAL"),(1640,"中環 CENTRAL"),(1700,"中環 CENTRAL"),(2030,"中環 CENTRAL"),(2260,"金鐘 ADMIRALTY"),(2910,"灣仔 WAN CHAI"),(3920,"灣仔 WAN CHAI"),(7700,"紅磡 HUNG HOM"),(9170,"尖沙咀 TST"),(10570,"尖沙咀 TST"),(11840,"西九龍 WEST KOWLOON"),(13710,"旺角 MONG KOK"),(14600,"西九龍 WEST KOWLOON")})
+        {
+            if(junctions.Exists(j=>Mathf.Abs(station-j)<15))continue;
+            var v=route.SampleTangent(station).Normalized();var n=Vector3.Up.Cross(v).Normalized();
+            float yaw=Mathf.Atan2(n.X,n.Z);
+            var p=route.SamplePosition(station)-n*(route.HalfWidthAt(station)+.50f)+Vector3.Up*.57f;
+            badges.Box(p,new(2.68f,.5f,.06f),new("#c7d1ce"),yaw);
+            badges.Box(p+n*.04f,new(2.62f,.44f,.035f),new("#14534e"),yaw);
+            world.AddChild(new Label3D{Text="香港  HK  ·  "+area,Font=AppFonts.SansBold,FontSize=68,PixelSize=.00192f,Position=p+n*.07f,
+                Rotation=new(0,yaw,0),OutlineSize=0,VisibilityRangeEnd=85,DoubleSided=false,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+        }
+        badges.Commit(world,"DistrictRailPlates",MeshBatch.VertexColorMaterial(),false);
+        var mat=MeshBatch.VertexColorMaterial(.54f,.32f);
         var panels=new[]{Panel(Kind.Street,mat),Panel(Kind.Promenade,mat),Panel(Kind.Viaduct,mat)};
         var totals=new int[3];float maxGap=0;
         int chunk=0;
@@ -80,7 +96,9 @@ internal static class HongKongRailings
             for(int i=first;i<Mathf.Min(first+48,samples.Length);i++)
             {
                 var a=samples[i];var c=samples[(i+1)%samples.Length];
-                int kind=a.Pos.Y>5.1f ? 2 : a.S is <1950 or >4839 and <6162 or >18312 ? 1 : 0;
+                float mid=a.S+route.Ds*.5f;
+                if(mid is >14947 and <16150 || HongKongCircuit.OnTunnelApproachOrInside(mid) || junctions.Exists(j=>Mathf.Abs(Mathf.Wrap(mid-j,-route.Length*.5f,route.Length*.5f))<12))continue;
+                int kind=a.Pos.Y>5.1f ? 2 : a.S is >3950 and <4290 or >9440 and <10368 or >14912 and <15655 ? 1 : 0;
                 foreach(int side in new[]{-1,1})
                 {
                     Vector3 Edge(RouteSample p)=>p.Pos+Vector3.Up*.035f+p.Right*side*(route.HalfWidthAt(p.S)+.65f);

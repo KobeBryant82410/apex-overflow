@@ -112,10 +112,10 @@ public static class MidgroundKit
         float zoneS1;
         if (route.Def.IsEndless)
         {
-            int zone = Mathf.Clamp((int)(rawS / Mathf.Max(1f, route.BlockLength)), 0, route.ZoneThemes.Length - 1);
+            int zone = route.ZoneAt(rawS);
             if (route.ZoneThemes[zone] != TrackTheme.Dune) return 0f;
-            zoneS0 = zone * route.BlockLength;
-            zoneS1 = zoneS0 + route.BlockLength;
+            zoneS0 = route.ZoneStart(zone);
+            zoneS1 = route.ZoneEnd(zone);
         }
         else
         {
@@ -155,7 +155,7 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_sand_rocks_near",
-            AssetPath = Roots + "rocks/sand_rocks_small_01/sand_rocks_small_01_solid_2k.gltf",
+            AssetPath = Roots + "rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf",
             TargetSize = new Vector3(5.8f, 1.8f, 5.2f),
             FixedHeight = false,
             LatMin = 17f, LatMax = 70f, Spacing = 110f, Density = 0.62f, Visibility = 310f,
@@ -201,9 +201,9 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_rock_face_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+            AssetPath = Roots + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             TargetSize = new Vector3(8.8f, 6.4f, 8.8f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 24f, LatMax = 120f, Spacing = 62f, Density = 0.66f, Visibility = 720f,
             ScaleMin = 0.85f, ScaleMax = 1.55f, LateralPower = 1.30f,
             AlignYaw = true, YawJitter = 0.55f,
@@ -211,9 +211,9 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_cliff_01_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+            AssetPath = Roots + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             TargetSize = new Vector3(19f, 11.5f, 15f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 34f, LatMax = 150f, Spacing = 95f, Density = 0.76f, Visibility = 800f,
             ScaleMin = 0.86f, ScaleMax = 1.60f, LateralPower = 1.18f,
             AlignYaw = true, YawJitter = 0.35f,
@@ -221,9 +221,9 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_cliff_02_mesa",
-            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
+            AssetPath = Roots + "scans/boulder_01/boulder_01_1k.gltf",
             TargetSize = new Vector3(28f, 17f, 20f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 42f, LatMax = 172f, Spacing = 200f, Density = 0.72f, Visibility = 950f,
             ScaleMin = 0.78f, ScaleMax = 1.32f, LateralPower = 1.10f,
             AlignYaw = true, YawJitter = 0.26f,
@@ -245,6 +245,20 @@ public static class MidgroundKit
             FixedHeight = true,
             LatMin = 60f, LatMax = 215f, Spacing = 58f, Density = 0.74f, Visibility = 720f,
             ScaleMin = 0.82f, ScaleMax = 1.25f, LateralPower = 1.20f,
+        },
+        new()
+        {
+            Id = "dune_rock_boulder_dry", AssetPath = Roots + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
+            TargetSize = new(8f, 5f, 7f), FixedHeight = false,
+            LatMin = 13f, LatMax = 99f, Spacing = 50f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
+        },
+        new()
+        {
+            Id = "dune_dead_quiver_trunk", AssetPath = Roots + "scans/dead_quiver_trunk/dead_quiver_trunk_1k.gltf",
+            TargetSize = new(3f, 3.5f, 3f), FixedHeight = false,
+            LatMin = 10f, LatMax = 42f, Spacing = 67f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
         },
     };
 
@@ -273,9 +287,9 @@ public static class MidgroundKit
         new()
         {
             Id = "dune_mesa_cluster",
-            AssetPath = Roots + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
+            AssetPath = Roots + "scans/boulder_01/boulder_01_1k.gltf",
             TargetSize = new Vector3(26f, 15f, 19f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 56f, LatMax = 168f, ClusterSpacing = 500f, ClusterDensity = 0.72f,
             Radius = 16f, ItemsMin = 2, ItemsMax = 3, Visibility = 950f,
             ScaleMin = 0.80f, ScaleMax = 1.25f, LateralPower = 1.12f,
@@ -288,7 +302,7 @@ public static class MidgroundKit
         new()
         {
             Id = "alpine_grass_near",
-            AssetPath = Roots + "plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
+            AssetPath = Roots + "plants/grass_medium_01/grass_medium_01_1k.gltf",
             TargetSize = new Vector3(1.7f, 0.78f, 1.7f),
             FixedHeight = false,
             LatMin = 10.5f, LatMax = 46f, Spacing = 6.5f, Density = 0.86f, Visibility = 360f,
@@ -336,7 +350,7 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/pine_sapling_small/pine_sapling_small_1k.gltf",
             TargetSize = new Vector3(16f, 34f, 16f),
             FixedHeight = true,
-            LatMin = 84f, LatMax = 300f, Spacing = 23f, Density = 0.88f, Visibility = 1080f,
+            LatMin = 84f, LatMax = 300f, Spacing = 23f, Density = 0.88f, Visibility = 905f,
             ScaleMin = 0.86f, ScaleMax = 1.38f, LateralPower = 1.08f,
         },
         new()
@@ -345,18 +359,25 @@ public static class MidgroundKit
             AssetPath = Roots + "plants/fir_sapling/fir_sapling_1k.gltf",
             TargetSize = new Vector3(18f, 36f, 18f),
             FixedHeight = true,
-            LatMin = 120f, LatMax = 330f, Spacing = 30f, Density = 0.84f, Visibility = 1150f,
+            LatMin = 120f, LatMax = 330f, Spacing = 30f, Density = 0.84f, Visibility = 950f,
             ScaleMin = 0.88f, ScaleMax = 1.42f, LateralPower = 1.06f,
         },
         new()
         {
             Id = "alpine_rock_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+            AssetPath = Roots + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             TargetSize = new Vector3(9.5f, 6.6f, 9.5f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 24f, LatMax = 122f, Spacing = 56f, Density = 0.66f, Visibility = 700f,
             ScaleMin = 0.85f, ScaleMax = 1.55f, LateralPower = 1.25f,
             AlignYaw = true, YawJitter = 0.55f,
+        },
+        new()
+        {
+            Id = "alpine_boulder_01", AssetPath = Roots + "scans/boulder_01/boulder_01_1k.gltf",
+            TargetSize = new(6f, 4f, 5f), FixedHeight = false,
+            LatMin = 14f, LatMax = 85f, Spacing = 47f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
         },
     };
 
@@ -437,12 +458,26 @@ public static class MidgroundKit
         new()
         {
             Id = "redwood_rock_mid",
-            AssetPath = Roots + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+            AssetPath = Roots + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             TargetSize = new Vector3(10f, 7f, 10f),
-            FixedHeight = true,
+            FixedHeight = false,
             LatMin = 22f, LatMax = 122f, Spacing = 58f, Density = 0.66f, Visibility = 680f,
             ScaleMin = 0.85f, ScaleMax = 1.60f, LateralPower = 1.25f,
             AlignYaw = true, YawJitter = 0.55f,
+        },
+        new()
+        {
+            Id = "redwood_tree_stump_01", AssetPath = Roots + "scans/tree_stump_01/tree_stump_01_1k.gltf",
+            TargetSize = new(2.1f, 1.45f, 2.1f), FixedHeight = false,
+            LatMin = 7f, LatMax = 32f, Spacing = 31f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
+        },
+        new()
+        {
+            Id = "redwood_dead_tree_trunk", AssetPath = Roots + "scans/dead_tree_trunk/dead_tree_trunk_1k.gltf",
+            TargetSize = new(6f, 1.5f, 3f), FixedHeight = false,
+            LatMin = 13f, LatMax = 58f, Spacing = 70f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
         },
     };
 
@@ -465,6 +500,13 @@ public static class MidgroundKit
             FixedHeight = false,
             LatMin = 8.8f, LatMax = 16.0f, Spacing = 18f, Density = 0.68f, Visibility = 420f,
             ScaleMin = 0.82f, ScaleMax = 1.24f, LateralPower = 1.22f,
+        },
+        new()
+        {
+            Id = "city_boulder_01", AssetPath = Roots + "scans/boulder_01/boulder_01_1k.gltf",
+            TargetSize = new(1.8f, 1.15f, 1.8f), FixedHeight = false,
+            LatMin = 9f, LatMax = 14f, Spacing = 79f, Density = .82f, Visibility = 430f,
+            ScaleMin = .74f, ScaleMax = 1.3f, LateralPower = 1.35f,
         },
     };
 
@@ -808,11 +850,10 @@ public static class MidgroundKit
         {
             if (_def.IsEndless)
             {
-                float block = _route.BlockLength;
                 for (int z = 0; z < _route.ZoneThemes.Length; z++)
                 {
-                    float z0 = z * block;
-                    float z1 = (z + 1) * block;
+                    float z0 = _route.ZoneStart(z);
+                    float z1 = _route.ZoneEnd(z);
                     BuildTheme(_route.ZoneThemes[z], z0 + 8f, z1 - 8f, z, z0, z1);
                 }
             }
@@ -826,12 +867,11 @@ public static class MidgroundKit
         {
             if (_def.IsEndless)
             {
-                float block = _route.BlockLength;
                 for (int z = 0; z < _route.ZoneThemes.Length; z++)
                 {
                     if (_route.ZoneThemes[z] != TrackTheme.Dune) continue;
-                    float z0 = z * block;
-                    float z1 = (z + 1) * block;
+                    float z0 = _route.ZoneStart(z);
+                    float z1 = _route.ZoneEnd(z);
                     BuildTheme(TrackTheme.Dune, z0 + 8f, z1 - 8f, z, z0, z1, additive);
                 }
             }
@@ -1017,7 +1057,7 @@ public static class MidgroundKit
             bool flat = st.Theme == TrackTheme.City;
 
             float baseY;
-            if (flat || lat <= 96f)
+            if (flat || lat <= 96f || (_def.Theme is TrackTheme.Alpine or TrackTheme.Redwood && lat < 460f))
             {
                 float rise = _terrainRise != null
                     ? _terrainRise(idx, pos, lat, flat, st)
@@ -1046,10 +1086,7 @@ public static class MidgroundKit
             return SurfaceYCore(theme, rawS, side, lat, terrainS0, terrainS1, st, out _, out _);
         }
 
-        private static readonly float[] DuneOuterLats =
-        {
-            96f, 108f, 122f, 140f, 162f, 188f, 218f, 252f, 292f, 338f, 390f, 450f, 520f,
-        };
+        private static readonly float[] DuneOuterLats = NaturalTerrain.CanyonRows;
 
         /// <summary>
         /// 与 RaceWorld.BuildDuneHills 的周向环距、横向列距与首尾强制归零逐项一致，
@@ -1062,7 +1099,7 @@ public static class MidgroundKit
             float s0 = 20f;
             float s1 = _route.Length - 20f;
             if (s < s0 || s > s1 || s1 - s0 < 20f) return 0f;
-            const int step = 4;
+            const int step = NaturalTerrain.CanyonStep;
             int rings = Mathf.Max(2, Mathf.CeilToInt((s1 - s0) / (_route.Ds * step)) + 1);
             float ringStep = (s1 - s0) / (rings - 1);
             float ringFloat = (s - s0) / ringStep;
@@ -1099,14 +1136,7 @@ public static class MidgroundKit
             int idx = Mathf.Clamp(Mathf.RoundToInt(alongS / _route.Ds), 0, _route.Samples.Length - 1);
             RouteSample smp = _route.Samples[idx];
             Vector3 p = smp.Pos + smp.Right * side * (_route.HalfWidth + latBeyond);
-            float u = (latBeyond - DuneOuterLats[0]) / (DuneOuterLats[^1] - DuneOuterLats[0]);
-            float env = Mathf.Sin(Mathf.Pow(u, 0.82f) * Mathf.Pi);
-            env = Mathf.Pow(Mathf.Clamp(env, 0f, 1f), 1.12f);
-            float phase = alongS * 0.0115f + side * 0.55f + u * 2.1f;
-            float ridgeA = 0.5f + 0.5f * Mathf.Sin(phase + Mathf.Sin(p.X * 0.0045f + p.Z * 0.0039f) * 1.8f);
-            float ridgeB = 0.5f + 0.5f * Mathf.Sin(phase * 2.35f + 1.3f + side * 0.9f + u * 1.7f);
-            float ridgeC = 0.5f + 0.5f * Mathf.Sin(phase * 5.3f + 0.4f + p.X * 0.012f - p.Z * 0.009f);
-            return env * (Mathf.Pow(ridgeA, 1.65f) * 27f + ridgeB * ridgeB * 8.5f + ridgeC * 2.2f + 2.8f);
+            return NaturalTerrain.CanyonHeight(p, latBeyond);
         }
 
         private static float FallbackTerrainRise(
@@ -1149,6 +1179,7 @@ public static class MidgroundKit
             TrackTheme theme, float s0, float s1, float terrainS0, float terrainS1, int zone,
             MidgroundLayerSpec spec, int layerIndex, Dictionary<string, PlacementBatch> batches)
         {
+            // Smaller solitary scans complement the grouped talus and mature conifer canopy.
             if (spec.Spacing <= 0.1f || s1 - s0 < 10f) return;
             float latMin = spec.LatMin;
             float latMax = spec.LatMax;
@@ -1159,7 +1190,7 @@ public static class MidgroundKit
             if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
             {
                 if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) lodBudget = 10_000;
-                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("pine", StringComparison.Ordinal)
+                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("_pine", StringComparison.Ordinal)
                          || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
                     lodBudget = spec.Id.Contains("hero", StringComparison.Ordinal) || spec.Id.Contains("giant", StringComparison.Ordinal)
                         ? 32_000
@@ -1185,12 +1216,15 @@ public static class MidgroundKit
             {
                 // 山林主题结构性补密：山脊林带用原始间距铺满轮廓，近中景杉/松与灌木适度加密，
                 // 避免旧版全局 2.4 倍间距把第一张图与赤杉的中景抽空。
-                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) spacingScale = Mathf.Min(spacingScale, 1.0f * densityRelief);
-                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("pine", StringComparison.Ordinal)
+                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) spacingScale = Mathf.Min(spacingScale, 0.87f * densityRelief);
+                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("_pine", StringComparison.Ordinal)
                          || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
-                    spacingScale = Mathf.Min(spacingScale, 1.15f * densityRelief);
+                    spacingScale = Mathf.Min(spacingScale, 0.97f * densityRelief);
                 else spacingScale = Mathf.Min(spacingScale, 1.85f * densityRelief);
             }
+            if (theme is TrackTheme.Alpine or TrackTheme.Redwood && IsStreetTreeAsset(spec.AssetPath)) spacingScale *= 2.55f;
+            if (theme == TrackTheme.Dune && spec.LatMin > 20f)
+                spacingScale = Mathf.Min(spacingScale, 1.62f * densityRelief);
             for (int side = -1; side <= 1; side += 2)
             {
                 float s = s0 + spec.Spacing * spacingScale * (0.12f + 0.68f * (float)rng.NextDouble());
@@ -1327,7 +1361,12 @@ public static class MidgroundKit
             float scale = Mathf.Lerp(scaleMin, scaleMax, (float)rng.NextDouble());
             float scaledHeight = asset.TargetSize.Y * scale;
             float y = centerY;
-            if (scaledHeight > 3.5f || Mathf.Min(asset.TargetSize.X, asset.TargetSize.Z) * scale > 5.5f)
+            if (IsStreetTreeAsset(asset.Path))
+            {
+                // Anchor the trunk, not the downslope edge of the crown.
+                y = centerY - Mathf.Clamp(scaledHeight * .012f, .045f, .18f);
+            }
+            else if (scaledHeight > 3.5f || Mathf.Min(asset.TargetSize.X, asset.TargetSize.Z) * scale > 5.5f)
             {
                 float radius = Mathf.Clamp(
                     Mathf.Min(asset.TargetSize.X, asset.TargetSize.Z) * scale * 0.40f, 1.3f, 9.5f);
@@ -1347,9 +1386,10 @@ public static class MidgroundKit
             }
             else
             {
-                y = centerY - Mathf.Min(0.34f, Mathf.Max(0.06f, scaledHeight * 0.055f));
+                y = centerY - Mathf.Clamp(scaledHeight * .045f, .012f, .22f);
             }
 
+            if (IsRock(asset.Path)) y = Mathf.Min(y, centerY - scaledHeight * .32f);
             float roadYaw = Mathf.Atan2(smp.Tan.X, smp.Tan.Z);
             float yaw = alignYaw
                 ? roadYaw + ((float)rng.NextDouble() * 2f - 1f) * yawJitter
@@ -1410,7 +1450,9 @@ public static class MidgroundKit
             }
 
             var rawVariants = new List<Node3D>();
-            foreach (Node child in instance.GetChildren())
+            // The grass scan is one tuft split across many material submeshes.
+            if (path.Contains("/grass_medium_01/")) rawVariants.Add(instance);
+            else foreach (Node child in instance.GetChildren())
                 if (child is Node3D n3 && ContainsMesh(n3)) rawVariants.Add(n3);
             if (rawVariants.Count == 0 && ContainsMesh(instance)) rawVariants.Add(instance);
 
@@ -1432,7 +1474,7 @@ public static class MidgroundKit
                     foreach (KitMeshPart part in variant.Parts) rawVariantTris += part.Triangles;
                     if (rawVariantTris > minLodTriangles)
                     {
-                        bool requireClosed = path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase);
+                        bool requireClosed = IsRock(path);
                         int reducedTotal = 0;
                         foreach (KitMeshPart part in variant.Parts)
                         {
@@ -1603,6 +1645,8 @@ public static class MidgroundKit
                     Position = center,
                 };
                 float appliedVisibility = SceneLayerPolicy.MidgroundVisibility(bucket.Visibility);
+                if (!RenderQuality.IsShowcase && bucket.Asset.TargetSize.Y < 8f)
+                    appliedVisibility = Mathf.Min(appliedVisibility, bucket.Asset.TargetSize.Y < 2f ? 134f : 270f);
                 node.SetMeta("apex_stream_chunk", true);
                 node.SetMeta("apex_stream_center", center);
                 node.SetMeta("apex_layer", "mid");
@@ -1631,7 +1675,7 @@ public static class MidgroundKit
                         Basis.Identity.Scaled(Vector3.One * uniform),
                         new Vector3(-bc.X * uniform, -bounds.Position.Y * uniform, -bc.Z * uniform));
                     bool roadsideTree = IsStreetTreeAsset(bucket.Asset.Path);
-                    bool rockShell = bucket.Asset.Path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase);
+                    bool rockShell = IsRock(bucket.Asset.Path);
                     bool firstPart = true;
 
                     foreach (KitMeshPart part in variant.Parts)
@@ -1643,13 +1687,17 @@ public static class MidgroundKit
                             Mesh = part.Mesh,
                             InstanceCount = vp.Count,
                         };
+                        // Dummy rendering server returns identity when reading MultiMesh transforms.
+                        var auditTransforms = DisplayServer.GetName() == "headless" ? new Godot.Collections.Array<Transform3D>() : null;
                         Aabb worldBounds = default;
                         for (int i = 0; i < vp.Count; i++)
                         {
                             KitPlacement p = vp[i];
                             var worldBasis = new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale);
                             Transform3D world = new Transform3D(worldBasis, p.Position) * fit * part.Local;
-                            mm.SetInstanceTransform(i, new Transform3D(world.Basis, world.Origin - center));
+                            var local = new Transform3D(world.Basis, world.Origin - center);
+                            mm.SetInstanceTransform(i, local);
+                            auditTransforms?.Add(local);
                             Aabb instanceBounds = world * part.Mesh.GetAabb();
                             worldBounds = i == 0 ? instanceBounds : worldBounds.Merge(instanceBounds);
                         }
@@ -1657,15 +1705,16 @@ public static class MidgroundKit
                         {
                             Name = $"v{vi}_{part.Triangles}",
                             Multimesh = mm,
-                            MaterialOverride = part.Override,
+                            MaterialOverride = rockShell ? RockSurface(theme) : part.Override,
                             CastShadow = bucket.Shadow
                                 ? GeometryInstance3D.ShadowCastingSetting.On
                                 : GeometryInstance3D.ShadowCastingSetting.Off,
                             VisibilityRangeEnd = appliedVisibility,
-                            VisibilityRangeEndMargin = 0f,
-                            VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
+                            VisibilityRangeEndMargin = RenderQuality.IsShowcase ? SceneLayerPolicy.MidgroundFade(appliedVisibility) : 18f,
+                            VisibilityRangeFadeMode = RenderQuality.IsShowcase ? GeometryInstance3D.VisibilityRangeFadeModeEnum.Self : GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                             ExtraCullMargin = RenderQuality.IsMultiplayerLite ? 8f : 72f,
                         };
+                        if (auditTransforms != null) mm.SetMeta("audit_transforms", auditTransforms);
                         partNode.SetMeta("apex_world_aabb", worldBounds);
                         if (roadsideTree && firstPart)
                             partNode.SetMeta("apex_street_tree", true);
@@ -1716,6 +1765,19 @@ public static class MidgroundKit
                          $"fastDist={_proximity.Distance(p.Position):0.00}");
             return false;
         }
+
+        private readonly Dictionary<TrackTheme,ShaderMaterial> _stone = new();
+        private ShaderMaterial RockSurface(TrackTheme theme)
+        {
+            if (_stone.TryGetValue(theme,out var mat)) return mat;
+            mat = SurfaceMaterials.CreateMountainMaterial(GameData.Style(theme));
+            mat.SetShaderParameter("detail_scale",.27f);
+            mat.SetShaderParameter("snow_amount",theme == TrackTheme.Alpine ? .22f : 0f);
+            return _stone[theme] = mat;
+        }
+
+        private static bool IsRock(string path) => path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("/scans/boulder_") || path.Contains("/scans/rock_boulder_");
 
         private static bool IsStreetTreeAsset(string path)
         {

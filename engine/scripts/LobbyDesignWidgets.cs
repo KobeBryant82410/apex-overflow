@@ -4,6 +4,50 @@ using System.Collections.Generic;
 
 namespace ApexOverflowNative;
 
+internal static class TrackArtwork
+{
+    internal static Color Accent(string? id) => id switch
+    {
+        "redwood-rally" => new("#61f1b4"), "dune-canyon" => new("#ffad60"),
+        "neon-metropolis" => new("#e59aff"), "endless-horizon" => new("#71caff"),
+        "workshop" => new("#889eff"), _ => LobbyPalette.Cyan
+    };
+
+    // Small cached relief prints. The track polyline and elevation remain real route data.
+    private static readonly Dictionary<string,ImageTexture> Prints = new();
+    internal static ImageTexture Print(string id)
+    {
+        if (Prints.TryGetValue(id,out var cached)) return cached;
+        const int width=384, height=192;
+        using var noise=new FastNoiseLite { Seed=177, Frequency=.012f, FractalOctaves=4,
+            FractalType=FastNoiseLite.FractalTypeEnum.Fbm };
+        Color ink=Accent(id);
+        var pixels=new byte[width*height*4];
+        var grain=new System.Random(287);
+        for(int y=0;y<height;y++)
+        for(int x=0;x<width;x++)
+        {
+            float z=noise.GetNoise2D(x,y);
+            float t=id switch
+            {
+                "neon-metropolis" => Mathf.Min((x+y/2)%31,(y+width-x/2)%21),
+                "workshop" => Mathf.Min(x%20,y%20),
+                "dune-canyon" => y*.058f+z*2.9f+x*.011f,
+                "endless-horizon" => y*.043f+z*1.8f-x*.017f,
+                _ => z*6.6f
+            };
+            float line=id is "workshop" or "neon-metropolis" ? (t==0?1:0) :
+                1-Mathf.SmoothStep(.02f,.135f,Mathf.Abs(t-Mathf.Round(t)));
+            float strength=.18f + .12f*z + .21f*line + grain.NextSingle()*.055f;
+            int offset=(y*width+x)*4;
+            pixels[offset]= (byte)ink.R8; pixels[offset+1]= (byte)ink.G8; pixels[offset+2]= (byte)ink.B8;
+            pixels[offset+3]=(byte)(255*strength);
+        }
+        using var image=Image.CreateFromData(width,height,false,Image.Format.Rgba8,pixels);
+        return Prints[id]=ImageTexture.CreateFromImage(image);
+    }
+}
+
 /// <summary>
 /// 赛事转播级大厅的唯一色彩体系：深空墨蓝底、极光青主强调、熔岩橙仅用于难度与警示。
 /// 其余均为中性文字/分隔线，不允许再混入旧版霓虹粉紫或赛道主题色。
@@ -427,12 +471,12 @@ public sealed partial class LobbyRouteProfile : Control
         QueueRedraw();
     }
 
-    private static Color ElevationColor(float t)
+    private Color ElevationColor(float t)
     {
         t = Mathf.Clamp(t, 0f, 1f);
         Color low = new("#6F86A6");
         Color mid = LobbyPalette.Text;
-        Color high = LobbyPalette.Cyan;
+        Color high = TrackArtwork.Accent(_def?.Id);
         return t <= 0.5f ? low.Lerp(mid, t * 2f) : mid.Lerp(high, (t - 0.5f) * 2f);
     }
 
@@ -441,6 +485,8 @@ public sealed partial class LobbyRouteProfile : Control
         if (_shape == null || _shape.XZ.Length < 2 || Size.X < 40f || Size.Y < 40f) return;
         Shape shape = _shape;
 
+        if (_def != null && !_def.IsWorld)
+            DrawTextureRect(TrackArtwork.Print(_def.Id),new Rect2(0,0,Size.X,Size.Y-20),false,new Color(1,1,1,.52f));
         // 极淡的测绘网格（不是嵌套面板，不形成第二层描边）。
         const int gx = 5, gy = 3;
         Color grid = LobbyPalette.A(LobbyPalette.Text, 0.045f);
@@ -488,6 +534,9 @@ public sealed partial class LobbyRouteProfile : Control
             DrawPolyline(mapped, LobbyPalette.A(LobbyPalette.Cyan, 0.055f), 14f, true);
         }
 
+        DrawSetTransform(new(0,3),0,Vector2.One);
+        DrawPolyline(mapped,new Color("#010711bb"),11f,true);
+        DrawSetTransform(Vector2.Zero,0,Vector2.One);
         // 深色衬底让高程彩线在亮背景上依然干净，再叠加 4.6px 高程着色线。
         DrawPolyline(mapped, new Color(0.016f, 0.030f, 0.055f, 0.90f), 9.4f, true);
         var colors = new Color[mapped.Length];
@@ -590,6 +639,83 @@ public sealed partial class LobbyTrackCardPaint : Control
         };
     }
 
+    // Draw in poster coordinates. CanvasItem retains the commands until the card changes.
+    private void DrawLandscape(string id)
+    {
+        DrawSetTransform(new Vector2(2, 5), 0, new Vector2((Size.X-4)/220f,1));
+        (string top, string horizon) = id switch
+        {
+            "redwood-rally" => ("#13525f", "#ffdc8c"),
+            "dune-canyon" => ("#873448", "#ffac51"),
+            "neon-metropolis" => ("#232765", "#ee8acb"),
+            "endless-horizon" => ("#125598", "#ffe48f"),
+            _ => ("#243569", "#4776bf")
+        };
+        void Quad(float y, float h, Color a, Color b) => DrawPolygon(
+            [new(0,y),new(220,y),new(220,y+h),new(0,y+h)], [a,a,b,b]);
+        void Shape(string color, params Vector2[] vertices) => DrawColoredPolygon(vertices,new Color(color));
+        Quad(3,69,new Color(top),new Color(horizon));
+        var random = new System.Random(902);
+        if (id != "workshop") DrawCircle(new(163,34),id=="dune-canyon"?18:12,new Color("#fff2bf"),true,-1,true);
+        if (id == "redwood-rally")
+        {
+            Shape("#54877c", new(0,42),new(118,29),new(164,53),new(220,24),new(220,72),new(0,72));
+            for (int row=0;row<3;row++)
+            for (int x=6;x<214;x+=4+row*4)
+            {
+                float y=53+row*9, h=6+random.NextSingle()*(15+row*13);
+                Color pine = new(row==0?"#376764":row==1?"#174d48":"#062830");
+                for (int j=0;j<4;j++)
+                {
+                    float b=y-h*(.48f-j*.16f), r=h*(.064f+j*.032f);
+                    DrawColoredPolygon([new(x,b-h*.50f),new(x-r,b),new(x+r,b)],pine);
+                }
+            }
+        }
+        else if (id == "dune-canyon")
+        {
+            Shape("#b35435",new(0,46),new(110,34),new(133,36),new(148,53),new(220,45),new(220,72),new(0,72));
+            Shape("#783239",new(82,72),new(120,53),new(131,50),new(135,27),new(146,26),new(149,48),new(176,61),new(220,65),new(220,72));
+            Shape("#421e31",new(142,72),new(181,50),new(186,29),new(193,28),new(195,19),new(207,18),new(212,38),new(220,41),new(220,72));
+            Shape("#e48148",new(181,50),new(186,29),new(193,28),new(190,45));
+        }
+        else if (id == "neon-metropolis")
+        {
+            Quad(56,16,new Color("#ec91cc"),new Color("#24507e"));
+            for(int x=2;x<214;x+=8)
+            {
+                int h=x==186?42:random.Next(7,32);
+                DrawRect(new Rect2(x,56-h,8,h),new Color("#101e43"));
+                for(int y=59-h;y<55;y+=4)
+                    if(random.Next(3)!=0) DrawRect(new Rect2(x+2,y,4,1),new Color("#81deff"));
+                DrawLine(new(x,58),new(x,58+h*.28f),new Color("#ffd5ee88"),2);
+            }
+            DrawLine(new(190,9),new(190,54),new Color("#74e4fc"),1);
+        }
+        else if(id=="endless-horizon")
+        {
+            Shape("#487796",new(0,58),new(98,20),new(129,43),new(146,35),new(166,48),new(207,22),new(220,31),new(220,72),new(0,72));
+            Shape("#154958",new(0,35),new(166,51),new(220,30),new(220,72),new(0,72));
+            Shape("#f9c27e",new(101,72),new(165,49),new(168,49),new(197,72));
+            Shape("#1a273d",new(111,72),new(166,49),new(167,49),new(189,72));
+            DrawLine(new(166,50),new(150,72),new Color("#ffdf93"),2,true);
+        }
+        else
+        {
+            for(int x=0;x<220;x+=12) DrawLine(new(x,3),new(x,72),new Color("#81e4ff55"));
+            for(int y=9;y<72;y+=12) DrawLine(new(0,y),new(220,y),new Color("#81e4ff55"));
+            Vector2[] path=[new(88,70),new(131,30),new(159,30),new(151,48),new(173,54),new(198,26),new(210,26)];
+            DrawPolyline(path,new Color("#0b1940"),8,true);
+            DrawPolyline(path,new Color("#72ffdf"),3,true);
+            foreach(int i in new[]{1,4,6}) DrawCircle(path[i],4,Colors.White);
+        }
+        DrawPolygon([new(0,3),new(220,3),new(220,72),new(0,72)],
+            [new("#04101bfa"),new("#04101b05"),new("#04101b05"),new("#04101bfa")]);
+        Quad(3,23,new Color("#04101bc8"),new Color("#04101b00"));
+        Quad(46,27,new Color("#08132300"),new Color("#081323ee"));
+        DrawSetTransform(Vector2.Zero,0,Vector2.One);
+    }
+
     public override void _Draw()
     {
         if (_def == null || Size.X < 60f || Size.Y < 80f) return;
@@ -599,6 +725,13 @@ public sealed partial class LobbyTrackCardPaint : Control
         Color cyan = LobbyPalette.Cyan;
         Color text = LobbyPalette.Text;
         Color muted = LobbyPalette.Muted;
+
+        cyan = TrackArtwork.Accent(def.Id);
+        DrawLandscape(def.Id);
+        var print=TrackArtwork.Print(def.Id);
+        DrawTextureRect(print,new Rect2(3,8,w-6,68),false,new Color(1,1,1,.28f));
+        DrawTextureRect(print,new Rect2(2,76,w-4,h-85),false,new Color(1,1,1,_selected?.68f:.45f));
+        DrawLine(new(15,76),new(w-15,76),LobbyPalette.A(cyan,.62f),1.5f);
 
         if (_selected)
         {
@@ -613,39 +746,32 @@ public sealed partial class LobbyTrackCardPaint : Control
         LobbyDraw.Text(this, LobbyFonts.Numeric, $"{_index + 1:00}", 16f, 13f, 15,
             _selected ? cyan : LobbyPalette.Muted);
         LobbyDraw.Text(this, LobbyFonts.Caps, CategoryTag(def), 16f, 15f, 10,
-            _selected ? LobbyPalette.A(text, 0.78f) : LobbyPalette.MutedDim, w - 32f, HorizontalAlignment.Right);
+            LobbyPalette.A(text, .94f), w - 32f, HorizontalAlignment.Right);
 
         // 中文赛道名 + 英文副名（过长自动缩一号，保持单行）。
         string name = def.ShortName;
-        int nameSize = 18;
+        int nameSize = 20;
         while (nameSize > 14 && LobbyDraw.Measure(LobbyFonts.CjkHeavy, name, nameSize) > w - 28f) nameSize--;
         LobbyDraw.Text(this, LobbyFonts.CjkHeavy, name, 16f, 33f, nameSize, text);
         string en = LobbyDraw.Fit(LobbyFonts.BarlowSemi, def.En.ToUpperInvariant(), 10, w - 28f);
-        LobbyDraw.Text(this, LobbyFonts.Caps, en, 16f, 57f, 10, LobbyPalette.A(muted, 0.86f));
+        LobbyDraw.Text(this, LobbyFonts.Caps, en, 16f, 57f, 10, cyan);
 
         DrawLine(new Vector2(16f, 76f), new Vector2(w - 16f, 76f), LobbyPalette.A(text, 0.085f), 1f);
 
         // 里程。
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "里程", 16f, 84f, 10, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "DIST", 46f, 85f, 10, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.Numeric, def.LengthText.ToUpperInvariant(), 16f, 82f, 13, text,
-            w - 32f, HorizontalAlignment.Right);
-
-        // 预计用时。
-        int minutes = Mathf.Max(1, Mathf.RoundToInt(def.TargetTimeSeconds / 60f));
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "用时", 16f, 104f, 10, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "TIME", 46f, 105f, 10, LobbyPalette.MutedDim);
-        LobbyDraw.Text(this, LobbyFonts.CjkMedium, $"约 {minutes} 分钟", 16f, 102f, 12, text,
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "里程", 16f, 87f, 11, text);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "DIST", 46f, 88f, 10, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.Numeric, def.LengthText.ToUpperInvariant(), 16f, 84f, 16, text,
             w - 32f, HorizontalAlignment.Right);
 
         // 难度点（熔岩橙只用于难度等级与警示）。
-        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "难度", 16f, 124f, 10, muted);
-        LobbyDraw.Text(this, LobbyFonts.Caps, "LEVEL", 46f, 125f, 10, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.CjkRegular, "难度", 16f, 117f, 11, text);
+        LobbyDraw.Text(this, LobbyFonts.Caps, "LEVEL", 46f, 118f, 10, LobbyPalette.MutedDim);
         const float dot = 6f;
         const float gap = 4f;
         float dotsW = 5f * dot + 4f * gap;
         float dx = w - 16f - dotsW;
-        float dy = 127f;
+        float dy = 120f;
         for (int i = 0; i < 5; i++)
         {
             Vector2 c = new(dx + i * (dot + gap) + dot * 0.5f, dy + dot * 0.5f);

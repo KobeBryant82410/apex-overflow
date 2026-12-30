@@ -30,7 +30,7 @@ public struct RouteProjection
 }
 
 /// <summary>
-/// 程序化长程路线：闭合环线（经典四图）或开放长距离随机四象路线（无尽）。
+/// 程序化长程路线：闭合环线（经典赛道）或开放长距离三境路线（无尽）。
 /// 路线按 2m 弧长采样，提供路面高度、切线、法线、曲率与快速最近点投影。
 /// </summary>
 public sealed class TrackRoute
@@ -46,6 +46,52 @@ public sealed class TrackRoute
     public TrackTheme[] ZoneThemes { get; }
     public float BlockLength { get; private set; }
     public int ZoneCount => ZoneThemes.Length;
+    private float[] _zoneStartS = Array.Empty<float>();
+    private float[] _rawZoneCum = Array.Empty<float>();
+
+    public sealed class EndlessCitySlice
+    {
+        public string CityId = "";
+        public int ZoneIndex;
+        public float SourceS0;
+        public float SourceLength = 5400f;
+        public Vector2 SourceOrigin;
+        public Vector2 RawAnchor;
+        public float Scale = 1f;
+        public float YawRad;
+        public float RoadY;
+        public float SourceGroundY;
+        public float StartStation;
+        public float EndStation;
+        public Vector2[] SourcePoints = Array.Empty<Vector2>();
+
+        public Vector3 MapSource(Vector3 srcLocal)
+        {
+            float c = MathF.Cos(YawRad), s = MathF.Sin(YawRad);
+            float dx = srcLocal.X - SourceOrigin.X, dz = srcLocal.Z - SourceOrigin.Y;
+            return new Vector3(
+                Scale * (RawAnchor.X + c * dx - s * dz),
+                RoadY + (srcLocal.Y - SourceGroundY),
+                Scale * (RawAnchor.Y + s * dx + c * dz));
+        }
+    }
+
+    public List<EndlessCitySlice> EndlessCitySlices { get; } = new();
+
+    public float ZoneStart(int zone)
+    {
+        if (!Def.IsEndless || _zoneStartS.Length != ZoneThemes.Length + 1) return 0f;
+        zone = Mathf.Clamp(zone, 0, ZoneThemes.Length - 1);
+        return _zoneStartS[zone];
+    }
+
+    public float ZoneEnd(int zone)
+    {
+        if (!Def.IsEndless || _zoneStartS.Length != ZoneThemes.Length + 1) return Length;
+        zone = Mathf.Clamp(zone, 0, ZoneThemes.Length - 1);
+        return _zoneStartS[zone + 1];
+    }
+
     private sealed class ElevationKey
     {
         public float S;
@@ -58,15 +104,15 @@ public sealed class TrackRoute
     public TrackRoute(TrackDef def)
     {
         Def = def;
-        Closed = def.Mode != "endless" && def.Layout != "redwood";
+        Closed = def.Mode is not ("endless" or "sprint");
         if (def.IsEndless)
         {
-            // 无尽地平线由 GameData 统一编排四象九章的地形序列；路线几何、地形、中远景
+            // 无尽地平线由 GameData 统一编排三境九章的地形序列；路线几何、地形、中远景
             // 与门架都以这一份 ZoneThemes 为唯一真源，不能在别处再假定全图都是城市。
             TrackTheme[] sequence = GameData.EndlessZoneSequence(def.Seed);
             ZoneThemes = new TrackTheme[Mathf.Max(1, Mathf.Min(RaceRules.EndlessChapterCount, sequence.Length))];
             for (int i = 0; i < ZoneThemes.Length; i++)
-                ZoneThemes[i] = sequence[i] == TrackTheme.Endless ? TrackTheme.Alpine : sequence[i];
+                ZoneThemes[i] = sequence[i];
         }
         else
         {
@@ -88,6 +134,7 @@ public sealed class TrackRoute
         {
             ctrl = CityWorkshop.Read(def.Layout, def.CityRouteNumber);
         }
+        else if (def.Layout == "lausanne") ctrl = GenevaCircuit.BuildPath(GenevaCircuit.LausanneRoot);
         else if (def.Layout == "zurich") ctrl = GenevaCircuit.BuildPath(ZurichCircuit.Root);
         else if (def.Layout == "geneva")
         {
@@ -111,29 +158,48 @@ public sealed class TrackRoute
         }
         else if (def.Layout == "dune")
         {
-            ctrl = BuildHarmonic(1400, theta =>
-            {
-                float r = 0.68f + 0.19f * Mathf.Cos(4f * theta + 0.30f) + 0.075f * Mathf.Cos(9f * theta + 0.85f)
-                          + 0.045f * Mathf.Cos(17f * theta + 1.90f) + 0.038f * Mathf.Cos(23f * theta + 2.40f)
-                          + 0.020f * Mathf.Cos(29f * theta + 0.40f) + 0.010f * Mathf.Cos(41f * theta + 1.10f);
-                return new Vector2(r * Mathf.Cos(theta) * 1.08f, r * Mathf.Sin(theta) * 0.92f);
-            });
+            ctrl = RacingLine(false, [new(0,0), new(660,0), new(1110,265), new(1700,140), new(2160,560), new(2680,530),
+                new(3350,-160), new(3650,-1020), new(4100,-1450), new(4710,-1270), new(5560,-1520), new(5910,-1190),
+                new(5740,-940), new(4920,-690), new(4800,-380), new(5420,-120),
+                new(6520,-120), new(7240,-630), new(7320,-1540), new(6780,-2260), new(6940,-2680),
+                new(7940,-3140), new(8430,-3460), new(8170,-3770), new(7490,-3800),
+                new(7280,-4150), new(7850,-4420), new(8740,-4140), new(9390,-4220), new(9780,-5110), new(9560,-5760),
+                new(9890,-6310), new(10510,-6580), new(11110,-6350), new(11600,-7210), new(12300,-7580)], 203);
         }
         else if (def.Layout == "redwood")
         {
-            ctrl = BuildRedwoodPointToPoint();
-        }
-        else // alpine
-        {
-            ctrl = BuildHarmonic(1400, theta =>
+            ctrl = RacingLine(false, [new(0,0), new(790,0), new(1170,-250), new(1510,-140),
+                new(1860,-460), new(2030,-1190), new(2510,-1540), new(3050,-1560), new(3480,-2020),
+                new(3290,-2400), new(2310,-2690), new(2050,-3020), new(2270,-3480), new(3030,-3800),
+                new(3610,-3690), new(3960,-3960), new(4180,-4630), new(4930,-4930), new(5520,-4810),
+                new(5800,-5120), new(5470,-5320), new(4740,-5350), new(4520,-5670), new(5030,-5940), new(5760,-5630),
+                new(6150,-5790), new(6060,-6320), new(6520,-6620), new(7140,-6540), new(7320,-6840),
+                new(6990,-7100), new(6410,-7120), new(6230,-7440), new(6840,-7660), new(7560,-7040), new(8150,-6780),
+                new(8510,-7700), new(9120,-8020), new(9850,-7890), new(10370,-8250), new(10630,-9030),
+                new(10540,-9430), new(10950,-9900), new(11950,-10200)], 163);
+            // Shape only the two long straights. Keep the existing arc radii and tangent points.
+            for (int i = ctrl.Count - 1; i > 1; i--)
             {
-                float r = 0.69f + 0.160f * Mathf.Cos(2f * theta + 0.35f) + 0.090f * Mathf.Cos(3f * theta + 1.20f)
-                          + 0.060f * Mathf.Cos(5f * theta + 2.10f) + 0.042f * Mathf.Cos(8f * theta + 0.70f)
-                          + 0.036f * Mathf.Cos(13f * theta + 1.90f) + 0.042f * Mathf.Cos(19f * theta + 0.55f)
-                          + 0.024f * Mathf.Cos(29f * theta + 2.35f) + 0.012f * Mathf.Cos(41f * theta + 1.05f)
-                          + 0.006f * Mathf.Sin(57f * theta + 0.40f);
-                return new Vector2(r * Mathf.Cos(theta) * 1.12f, r * Mathf.Sin(theta) * 0.90f + 0.06f * Mathf.Sin(3f * theta));
-            });
+                Vector2 a = ctrl[i - 1], delta = ctrl[i] - a;
+                float length = delta.Length();
+                if (length < 790f || i == ctrl.Count - 1) continue;
+                Vector2 lateral = delta.Orthogonal().Normalized();
+                float offset = delta.X < 0f ? 41f : -32f;
+                int steps = Mathf.CeilToInt(length / 2f);
+                var bend = new List<Vector2>(steps - 1);
+                for (int j = 1; j < steps; j++)
+                {
+                    float u = (float)j / steps;
+                    // sin^4 joins the straight with zero slope and zero curvature at both ends.
+                    float wave = Mathf.Sin(Mathf.Pi * u);
+                    bend.Add(a + delta * u + lateral * (offset * wave * wave * wave * wave));
+                }
+                ctrl.InsertRange(i, bend);
+            }
+        }
+        else
+        {
+            ctrl = BuildCityCircuit();
         }
 
         // 先按目标里程整体缩放 XZ，再等弧长重采样。
@@ -143,6 +209,7 @@ public sealed class TrackRoute
         ControlScale = scale;
         for (int i = 0; i < ctrl.Count; i++) ctrl[i] *= scale;
         rawLen = PolylineLength(ctrl, closed);
+        if (def.IsEndless) FinalizeEndlessZoneStations(scale);
 
         int segs = Math.Max(16, Mathf.RoundToInt(rawLen / 2f));
         var resampled = new List<Vector2>(segs + 1);
@@ -179,7 +246,41 @@ public sealed class TrackRoute
             }
         }
 
+        if(def.Id=="hongkong")
+        {
+            // Use one surveyed station grid for physics, road mesh, furniture and rail panels.
+            var aligned=new List<Vector2>();
+            foreach(var row in HongKongWorkshop.Rows("routes/road-centres.csv"))aligned.Add(new(row[0].ToFloat(),row[1].ToFloat()));
+            if(aligned.Count!=segs)throw new System.IO.InvalidDataException("Central B station count");
+            resampled=aligned;
+        }
+        if (def.IsEndless)
+        {
+            FinalizeEndlessZoneStations(scale);
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            foreach (Vector2 p in resampled)
+            {
+                minX = Mathf.Min(minX, p.X); maxX = Mathf.Max(maxX, p.X);
+                minZ = Mathf.Min(minZ, p.Y); maxZ = Mathf.Max(maxZ, p.Y);
+            }
+            float extent = Mathf.Max(Mathf.Max(Mathf.Abs(minX), Mathf.Abs(maxX)), Mathf.Max(Mathf.Abs(minZ), Mathf.Abs(maxZ)));
+            def.WorldHalf = Mathf.Max(def.WorldHalf, extent + 900f);
+        }
         BuildSamples(resampled);
+    }
+
+    private void FinalizeEndlessZoneStations(float scale)
+    {
+        if (_rawZoneCum.Length != ZoneThemes.Length + 1) return;
+        _zoneStartS = new float[ZoneThemes.Length + 1];
+        for (int i = 0; i < _zoneStartS.Length; i++) _zoneStartS[i] = _rawZoneCum[i] * scale;
+        _zoneStartS[^1] = Length;
+        foreach (var slice in EndlessCitySlices)
+        {
+            slice.Scale = scale;
+            slice.StartStation = _zoneStartS[slice.ZoneIndex];
+            slice.EndStation = _zoneStartS[slice.ZoneIndex + 1];
+        }
     }
 
     private void BuildSamples(IReadOnlyList<Vector2> resampled, Vector3[]? surveyed = null)
@@ -198,7 +299,7 @@ public sealed class TrackRoute
             Vector2 d = next - prev;
             if (d.LengthSquared() < 1e-10f) d = new Vector2(1f, 0f);
             d = d.Normalized();
-            int zIdx = Mathf.Clamp((int)(s / BlockLength), 0, ZoneThemes.Length - 1);
+            int zIdx = ZoneAt(s);
             samples[i] = new RouteSample
             {
                 Pos = surveyed?[i] ?? new Vector3(p.X, ElevationAt(t, s), p.Y),
@@ -240,8 +341,7 @@ public sealed class TrackRoute
             // 轻微纵向起伏只用于避免长直道过于机械；振幅和坡度都不影响车辆通过性。
             if (Def.Layout == "city")
                 y += 0.16f * Mathf.Sin(Tau * t * 8f + 0.35f);
-            else if (Def.Layout == "endless")
-                y += 0.45f * Mathf.Sin(Tau * t * 47f + 0.70f);
+            // Endless city slices use exact flat elevation plateaus; connectors carry all slopes.
             return y;
         }
         float seedPhase = (Def.Seed % 97) * 0.071f;
@@ -276,15 +376,28 @@ public sealed class TrackRoute
 
     private const float Tau = MathF.PI * 2f;
 
-    private static List<Vector2> BuildHarmonic(int count, Func<float, Vector2> shape)
+    // Each corner is tangent to its approach and exit. Retain straight braking zones.
+    private static List<Vector2> RacingLine(bool loop, Vector2[] nodes, float radius)
     {
-        var pts = new List<Vector2>(count);
-        for (int i = 0; i < count; i++)
+        var points = new List<Vector2>();
+        for (int i = 0; i < nodes.Length; i++)
         {
-            float theta = Tau * i / count;
-            pts.Add(shape(theta));
+            Vector2 p = nodes[i];
+            if (!loop && (i == 0 || i == nodes.Length - 1)) { points.Add(p); continue; }
+            Vector2 incoming = p - nodes[(i + nodes.Length - 1) % nodes.Length];
+            Vector2 outgoing = nodes[(i + 1) % nodes.Length] - p;
+            float angle = incoming.AngleTo(outgoing);
+            if (Mathf.Abs(angle) < .01f) { points.Add(p); continue; }
+            float tan = Mathf.Tan(Mathf.Abs(angle) * .5f);
+            float r = Mathf.Min(radius * (i % 5 == 1 ? .68f : i % 3 == 0 ? 1.32f : 1f), .46f * Mathf.Min(incoming.Length(), outgoing.Length()) / tan);
+            Vector2 start = p - incoming.Normalized() * (r * tan);
+            Vector2 center = start + incoming.Normalized().Rotated(Mathf.Sign(angle) * Mathf.Pi * .5f) * r;
+            int steps = Mathf.Max(4, Mathf.CeilToInt(r * Mathf.Abs(angle) / 2f));
+            for (int k = 0; k <= steps; k++)
+                points.Add(center + (start - center).Rotated(angle * k / steps));
         }
-        return pts;
+        Recenter(points);
+        return points;
     }
 
     /// <summary>
@@ -397,7 +510,14 @@ public sealed class TrackRoute
         sk.Turn(pinchRadius, -90f * direction);
         sk.Line(back);
         sk.Turn(returnRadius, 180f * direction);
-        sk.Line(exit);
+        // Break the long opening acceleration zone with a tangent-continuous S.
+        const float arc = 165f, angle = 47f;
+        float lead = (exit - 4 * arc * Mathf.DegToRad(angle)) * .5f;
+        sk.Line(lead);
+        sk.Turn(arc, direction * angle);
+        sk.Turn(arc, -direction * 2 * angle);
+        sk.Turn(arc, direction * angle);
+        sk.Line(lead);
     }
 
     private static void SketchStairBox(RouteSketch sk, float entry, float leg1, float bridge, float leg2,
@@ -482,57 +602,13 @@ public sealed class TrackRoute
     /// </summary>
     private List<Vector2> BuildCityVisionCircuit()
     {
-        var control = new[]
-        {
-            new Vector2(255f, 300f), new Vector2(310f, 292f), new Vector2(350f, 286f), new Vector2(395f, 306f),
-            new Vector2(445f, 312f), new Vector2(500f, 298f), new Vector2(560f, 294f), new Vector2(600f, 300f),
-            new Vector2(635f, 307f), new Vector2(662f, 333f), new Vector2(680f, 360f), new Vector2(704f, 386f),
-            new Vector2(744f, 389f), new Vector2(782f, 368f), new Vector2(818f, 392f), new Vector2(856f, 378f),
-            new Vector2(900f, 352f), new Vector2(948f, 372f), new Vector2(986f, 390f), new Vector2(1028f, 366f),
-            new Vector2(1054f, 330f), new Vector2(1080f, 322f), new Vector2(1102f, 314f), new Vector2(1116f, 296f),
-            new Vector2(1128f, 270f), new Vector2(1137f, 245f), new Vector2(1160f, 212f), new Vector2(1195f, 200f),
-            new Vector2(1235f, 212f), new Vector2(1285f, 248f), new Vector2(1320f, 222f), new Vector2(1365f, 235f),
-            new Vector2(1405f, 272f), new Vector2(1450f, 297f), new Vector2(1500f, 284f), new Vector2(1540f, 320f),
-            new Vector2(1570f, 348f), new Vector2(1620f, 352f), new Vector2(1660f, 390f), new Vector2(1700f, 382f),
-            new Vector2(1740f, 430f), new Vector2(1780f, 450f), new Vector2(1820f, 480f), new Vector2(1850f, 525f),
-            new Vector2(1860f, 580f), new Vector2(1856f, 640f), new Vector2(1835f, 695f), new Vector2(1800f, 735f),
-            new Vector2(1755f, 756f), new Vector2(1690f, 762f), new Vector2(1600f, 763f), new Vector2(1530f, 765f),
-            new Vector2(1490f, 755f), new Vector2(1455f, 720f), new Vector2(1435f, 670f), new Vector2(1420f, 632f),
-            new Vector2(1380f, 608f), new Vector2(1320f, 606f), new Vector2(1260f, 598f), new Vector2(1230f, 565f),
-            new Vector2(1195f, 560f), new Vector2(1170f, 535f), new Vector2(1165f, 500f), new Vector2(1190f, 460f),
-            new Vector2(1240f, 450f), new Vector2(1250f, 410f), new Vector2(1215f, 375f), new Vector2(1170f, 360f),
-            new Vector2(1125f, 355f), new Vector2(1067f, 382f), new Vector2(1032f, 468f), new Vector2(944f, 495f),
-            new Vector2(909f, 581f), new Vector2(822f, 610f), new Vector2(784f, 693f), new Vector2(698f, 723f),
-            new Vector2(661f, 806f), new Vector2(595f, 848f), new Vector2(565f, 870f), new Vector2(520f, 880f),
-            new Vector2(480f, 872f), new Vector2(430f, 900f), new Vector2(385f, 878f), new Vector2(335f, 902f),
-            new Vector2(285f, 880f), new Vector2(235f, 890f), new Vector2(198f, 876f), new Vector2(185f, 846f),
-            new Vector2(192f, 806f), new Vector2(212f, 748f), new Vector2(230f, 693f), new Vector2(255f, 657f),
-            new Vector2(285f, 636f), new Vector2(318f, 628f), new Vector2(352f, 613f), new Vector2(395f, 634f),
-            new Vector2(445f, 615f), new Vector2(490f, 636f), new Vector2(520f, 630f), new Vector2(552f, 612f),
-            new Vector2(570f, 580f), new Vector2(560f, 548f), new Vector2(530f, 522f), new Vector2(495f, 505f),
-            new Vector2(430f, 500f), new Vector2(340f, 500f), new Vector2(295f, 490f), new Vector2(262f, 462f),
-            new Vector2(238f, 422f), new Vector2(218f, 389f), new Vector2(207f, 357f), new Vector2(207f, 332f),
-            new Vector2(220f, 310f),
-        };
-
-        const int stepsPerSpan = 8;
-        var pts = new List<Vector2>(control.Length * stepsPerSpan + 1);
-        for (int i = 0; i < control.Length; i++)
-        {
-            Vector2 p0 = control[(i - 1 + control.Length) % control.Length];
-            Vector2 p1 = control[i];
-            Vector2 p2 = control[(i + 1) % control.Length];
-            Vector2 p3 = control[(i + 2) % control.Length];
-            for (int step = 0; step < stepsPerSpan; step++)
-            {
-                float t = step / (float)stepsPerSpan;
-                float t2 = t * t;
-                float t3 = t2 * t;
-                pts.Add(0.5f * ((2f * p1) + (-p0 + p2) * t
-                    + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2
-                    + (-p0 + 3f * p1 - 3f * p2 + p3) * t3));
-            }
-        }
+        // Keep the waterfront and district anchors in map coordinates.
+        var pts = RacingLine(true, [new(350,300), new(631,300), new(701,384), new(989,384),
+            new(1090,310), new(1150,202), new(1350,222), new(1550,334), new(1700,380),
+            new(1856,553), new(1840,712), new(1730,765), new(1490,765), new(1410,610),
+            new(1180,576), new(1160,501), new(1250,430), new(1200,365), new(1100,365),
+            new(921,515), new(721,706), new(568,870), new(195,897), new(239,683),
+            new(320,625), new(541,625), new(577,531), new(282,490), new(202,300)], 52);
 
         // 都会核心保持贴地街道标高：云脊商务带仅做 0.27m 的缓坡起伏，
         // 保证建筑首层、人行道、树池与车道始终对齐，不出现悬空或长挡墙。
@@ -552,232 +628,567 @@ public sealed class TrackRoute
             while (cursor + 1 < cumulative.Count - 1 && cumulative[cursor + 1] < target) cursor++;
             _elevationKeys.Add(new ElevationKey { S = target, Y = y });
         }
-        // 将手绘图坐标原点平移到路线包围盒中心，MapToWorld 使用同一中心后
-        // 城市街区、湖泊、地标与玩家驾驶的赛道坐标完全对齐。
-        var mapCenter = new Vector2(1022.6f, 545.6f);
-        for (int i = 0; i < pts.Count; i++) pts[i] -= mapCenter;
+        // Align the simplified route with the same district origin as MapToWorld.
+        for (int i = 0; i < pts.Count; i++) pts[i] += new Vector2(2.9f,3.9f);
         return pts;
     }
 
-    /// <summary>
-    /// 赤杉拉力：开放式点对点大 S 赛段。三排林区长廊各含三段 55° 反向急弯，
-    /// 排间由双 90° 发卡折返衔接，末段再向高地甩出一记高速回旋；起终点相距约 7km，
-    /// 不回环、无自交，26km 纵贯整片红杉林区。
-    /// </summary>
-    private List<Vector2> BuildRedwoodPointToPoint()
+    private sealed class RoutePointGrid
     {
-        var sk = new RouteSketch(new Vector2(-2200f, -1400f), 0f);
+        private const float Cell = 32f;
+        private readonly List<Vector2> _pts = new();
+        private readonly List<float> _arc = new();
+        private readonly Dictionary<long, List<int>> _map = new();
+        private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        void SMeander(float sign)
+        public void Add(Vector2 p, float arc)
         {
-            const float radius = 95f;
-            const float angle = 55f;
-            const float leg = 620f;
-            sk.Turn(radius, angle * sign);
-            sk.Line(leg);
-            sk.Turn(radius, -2f * angle * sign);
-            sk.Line(leg);
-            sk.Turn(radius, angle * sign);
+            int idx = _pts.Count;
+            _pts.Add(p);
+            _arc.Add(arc);
+            long k = Key(Mathf.FloorToInt(p.X / Cell), Mathf.FloorToInt(p.Y / Cell));
+            if (!_map.TryGetValue(k, out var list)) _map[k] = list = new List<int>();
+            list.Add(idx);
         }
 
-        void Row(float sign)
+        public bool HasConflict(Vector2 p, float radius, float arc, float arcExclusion)
         {
-            sk.Line(450f);
-            SMeander(sign);
-            sk.Line(450f);
-            SMeander(sign);
-            sk.Line(450f);
-            SMeander(sign);
-            sk.Line(450f);
+            int cx = Mathf.FloorToInt(p.X / Cell), cz = Mathf.FloorToInt(p.Y / Cell);
+            float r2 = radius * radius;
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (!_map.TryGetValue(Key(cx + dx, cz + dz), out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int idx = list[i];
+                    if (arcExclusion > 0f && Mathf.Abs(_arc[idx] - arc) <= arcExclusion) continue;
+                    float ddx = _pts[idx].X - p.X, ddz = _pts[idx].Y - p.Y;
+                    if (ddx * ddx + ddz * ddz < r2) return true;
+                }
+            }
+            return false;
         }
 
-        Row(1f);
-        sk.Turn(100f, 90f);
-        sk.Line(420f);
-        sk.Turn(100f, 90f);
-        Row(-1f);
-        sk.Turn(100f, -90f);
-        sk.Line(420f);
-        sk.Turn(100f, -90f);
-        Row(1f);
-        sk.Turn(100f, 90f);
-        sk.Line(800f);
-        sk.Turn(100f, -90f);
-        sk.Line(900f);
-
-        Recenter(sk.Points);
-        return sk.Points;
+        public float MinDistance(Vector2 p, float arc, float arcExclusion)
+        {
+            int cx = Mathf.FloorToInt(p.X / Cell), cz = Mathf.FloorToInt(p.Y / Cell);
+            float bestSq = float.MaxValue;
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (!_map.TryGetValue(Key(cx + dx, cz + dz), out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int idx = list[i];
+                    if (arcExclusion > 0f && Mathf.Abs(_arc[idx] - arc) <= arcExclusion) continue;
+                    float ddx = _pts[idx].X - p.X, ddz = _pts[idx].Y - p.Y;
+                    float d2 = ddx * ddx + ddz * ddz;
+                    if (d2 < bestSq) bestSq = d2;
+                }
+            }
+            return bestSq < float.MaxValue ? MathF.Sqrt(bestSq) : 999f;
+        }
     }
 
-    /// <summary>
-    /// 四象九章：九个约 4.7km 的连续地形分区沿一条舒展的弧线向前展开。每章按 ZoneThemes
-    /// 使用雪峰、红木、赤漠或云湾的不同平面母题（滨水回环、大道 S 弯、阶梯滨廊、双回头等），
-    /// 保持连续坡度且避免相邻章节自交。
-    /// </summary>
+    private readonly struct BendBump
+    {
+        public readonly float Uc, W, Amp;
+        public BendBump(float uc, float w, float amp) { Uc = uc; W = w; Amp = amp; }
+    }
+
+    private sealed class ConnectorProfile
+    {
+        public int N = 1;
+        public float Step = 5f, Length = 1f;
+        public float[] Kw0 = Array.Empty<float>(), Kw1 = Array.Empty<float>(), Env = Array.Empty<float>();
+        public float[] Flav = Array.Empty<float>();
+        public float[,] B = new float[1, 6];
+
+        public void Init(float length, BendBump[] bumps)
+        {
+            Length = length;
+            N = Math.Max(8, Mathf.RoundToInt(length / 5f));
+            Step = length / N;
+            Kw0 = new float[N]; Kw1 = new float[N]; Env = new float[N];
+            Flav = new float[N]; B = new float[N, 6];
+            for (int i = 0; i < N; i++)
+            {
+                float u = (i + 0.5f) / N;
+                float ue = 90f / length;
+                Kw0[i] = u < ue ? (1f - u / ue) * (1f - u / ue) : 0f;
+                Kw1[i] = u > 1f - ue ? (1f - (1f - u) / ue) * (1f - (1f - u) / ue) : 0f;
+                float sp = MathF.Sin(MathF.PI * u);
+                Env[i] = sp * sp;
+                float fl = 0f;
+                for (int b = 0; b < bumps.Length; b++)
+                {
+                    float t = (u - bumps[b].Uc) / bumps[b].W;
+                    if (t > -1f && t < 1f) { float q = 1f - t * t; fl += bumps[b].Amp * q * q; }
+                }
+                Flav[i] = fl;
+                for (int m = 0; m < 6; m++) B[i, m] = MathF.Sin((m + 1) * MathF.PI * u);
+            }
+        }
+
+        public Vector2 Integrate(float h0, Vector2 p0, float k0, float k1, float[] c, Vector2[]? pts, out float hend, out float maxAbsK)
+        {
+            Vector2 pos = p0;
+            float h = h0;
+            if (pts != null) pts[0] = p0;
+            float mk = 0f;
+            for (int i = 0; i < N; i++)
+            {
+                float cb = c[0] * B[i, 0] + c[1] * B[i, 1] + c[2] * B[i, 2]
+                           + c[3] * B[i, 3] + c[4] * B[i, 4] + c[5] * B[i, 5];
+                float k = k0 * Kw0[i] + k1 * Kw1[i] + Env[i] * (cb + Flav[i]);
+                float ak = MathF.Abs(k);
+                if (ak > mk) mk = ak;
+                float hm = h + 0.5f * k * Step;
+                pos = new Vector2(pos.X + Step * MathF.Cos(hm), pos.Y + Step * MathF.Sin(hm));
+                h += k * Step;
+                if (pts != null) pts[i + 1] = pos;
+            }
+            hend = h;
+            maxAbsK = mk;
+            return pos;
+        }
+    }
+
+    private static float WrapAngleDiff(float a, float b)
+        => MathF.Atan2(MathF.Sin(a - b), MathF.Cos(a - b));
+
+    private static BendBump[] MakeBendBumps(Random rng, float ampScale)
+    {
+        int nb = 10 + rng.Next(5);
+        var bumps = new BendBump[nb];
+        for (int j = 0; j < nb; j++)
+        {
+            float uc = (j + 0.5f + (float)rng.NextDouble() * 0.5f - 0.25f) / nb;
+            float w = (float)(0.04 + rng.NextDouble() * 0.045);
+            float amp = (float)(0.003 + rng.NextDouble() * 0.0055) * ((j & 1) == 0 ? 1f : -1f) * ampScale;
+            bumps[j] = new BendBump(uc, w, amp);
+        }
+        return bumps;
+    }
+
+    private static Vector2[] SolveEndlessConnector(float length, Vector2 p0, float h0, float k0,
+        Vector2 p1, float h1, float k1, Random rng, out float maxK, out float endErr)
+    {
+        var prof = new ConnectorProfile();
+        prof.Init(length, MakeBendBumps(rng, 1f));
+        var c = new float[6];
+        Vector2 end = p0;
+        float hend = h0, mk = 0f;
+        var res = new double[3];
+        var J = new double[3, 6];
+        const double eps = 2e-5;
+        for (int it = 0; it < 32; it++)
+        {
+            end = prof.Integrate(h0, p0, k0, k1, c, null, out hend, out mk);
+            float dh = h1 - hend;
+            res[0] = p1.X - end.X; res[1] = p1.Y - end.Y; res[2] = dh * length * 0.1f;
+            double norm = Math.Sqrt(res[0] * res[0] + res[1] * res[1]) + Math.Abs(dh) * length * 0.1;
+            endErr = (float)Math.Sqrt(res[0] * res[0] + res[1] * res[1]);
+            if (endErr < 0.05f && MathF.Abs(dh) < 3e-4f) break;
+            for (int j = 0; j < 6; j++)
+            {
+                c[j] += (float)eps;
+                Vector2 q = prof.Integrate(h0, p0, k0, k1, c, null, out float hq, out _);
+                c[j] -= (float)eps;
+                J[0, j] = (q.X - end.X) / eps;
+                J[1, j] = (q.Y - end.Y) / eps;
+                J[2, j] = ((hq - hend) / (float)eps) * (double)(length * 0.1f);
+            }
+            double[,] a = new double[3, 3];
+            double maxDiag = 1e-9;
+            for (int r = 0; r < 3; r++)
+            for (int c2 = 0; c2 < 3; c2++)
+            {
+                double s = 0;
+                for (int j = 0; j < 6; j++) s += J[r, j] * J[c2, j];
+                a[r, c2] = s;
+                if (r == c2 && s > maxDiag) maxDiag = s;
+            }
+            double lam = 1e-3 * maxDiag;
+            for (int r = 0; r < 3; r++) a[r, r] += lam;
+            if (!TrySolve3(a, res, out double y0, out double y1, out double y2)) break;
+            var dc = new double[6];
+            double mx = 0;
+            for (int j = 0; j < 6; j++)
+            {
+                dc[j] = J[0, j] * y0 + J[1, j] * y1 + J[2, j] * y2;
+                if (Math.Abs(dc[j]) > mx) mx = Math.Abs(dc[j]);
+            }
+            if (mx > 0.001) for (int j = 0; j < 6; j++) dc[j] *= 0.001 / mx;
+            bool improved = false;
+            foreach (double alpha in new[] { 1.0, 0.5, 0.25, 0.1, 0.03 })
+            {
+                var cn = new float[6];
+                for (int j = 0; j < 6; j++) cn[j] = (float)(c[j] + alpha * dc[j]);
+                Vector2 qn = prof.Integrate(h0, p0, k0, k1, cn, null, out float hn, out _);
+                double rn = qn.DistanceTo(p1) + Math.Abs(h1 - hn) * length * 0.1;
+                if (rn < norm) { c = cn; improved = true; break; }
+            }
+            if (!improved)
+            {
+                for (int j = 0; j < 6; j++)
+                {
+                    double u1 = Math.Max(1e-9, rng.NextDouble()), u2 = rng.NextDouble();
+                    double gauss = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+                    c[j] += (float)(gauss * 0.0004);
+                }
+            }
+        }
+        var pts = new Vector2[prof.N + 1];
+        end = prof.Integrate(h0, p0, k0, k1, c, pts, out hend, out mk);
+        maxK = mk;
+        endErr = end.DistanceTo(p1);
+        return pts;
+    }
+
+    private static bool TrySolve3(double[,] a, double[] b, out double x0, out double x1, out double x2)
+    {
+        double Det(double[,] m) =>
+            m[0, 0] * (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1])
+            - m[0, 1] * (m[1, 0] * m[2, 2] - m[1, 2] * m[2, 0])
+            + m[0, 2] * (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0]);
+        double d = Det(a);
+        if (Math.Abs(d) < 1e-12) { x0 = x1 = x2 = 0; return false; }
+        var m0 = (double[,])a.Clone();
+        var m1 = (double[,])a.Clone();
+        var m2 = (double[,])a.Clone();
+        for (int r = 0; r < 3; r++) { m0[r, 0] = b[r]; m1[r, 1] = b[r]; m2[r, 2] = b[r]; }
+        x0 = Det(m0) / d; x1 = Det(m1) / d; x2 = Det(m2) / d;
+        return true;
+    }
+
+    private static Vector2 Rotate2D(Vector2 v, float yaw)
+    {
+        float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+        return new Vector2(c * v.X - s * v.Y, s * v.X + c * v.Y);
+    }
+
+    private static Vector2[] SampleClosedSlice(List<Vector2> loop, float s0, float length, float step = 3f)
+    {
+        var closed = new List<Vector2>(loop.Count + 1);
+        closed.AddRange(loop);
+        closed.Add(loop[0]);
+        var cum = BuildCumulative(closed, false);
+        float total = cum[^1];
+        int n = Mathf.RoundToInt(length / step);
+        var pts = new Vector2[n + 1];
+        int seg = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            float s = (s0 + i * (length / n)) % total;
+            if (s < 0f) s += total;
+            while (seg < cum.Count - 2 && cum[seg + 1] < s) seg++;
+            while (seg > 0 && cum[seg] > s) seg--;
+            float span = MathF.Max(1e-6f, cum[seg + 1] - cum[seg]);
+            pts[i] = closed[seg].Lerp(closed[seg + 1], Mathf.Clamp((s - cum[seg]) / span, 0f, 1f));
+        }
+        return pts;
+    }
+
+    private static float SliceSelfMinSep(Vector2[] pts)
+    {
+        var grid = new RoutePointGrid();
+        float arc = 0f;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            if (i > 0) arc += pts[i].DistanceTo(pts[i - 1]);
+            grid.Add(pts[i], arc);
+        }
+        var cum = BuildCumulative(pts, false);
+        float best = 999f;
+        for (int i = 0; i < pts.Length; i += 2)
+        {
+            float d = grid.MinDistance(pts[i], cum[i], 150f);
+            if (d < best) best = d;
+        }
+        return best;
+    }
+
     private List<Vector2> BuildEndlessHorizon(int seed)
     {
-        int zoneCount = ZoneThemes.Length;
-        const float zoneTarget = 3000f;
-        const float turnRadius = 300f;
-        const float startHeading = -90f;
-        const float endHeading = 90f;
-        float headingStep = zoneCount > 1 ? (endHeading - startHeading) / (zoneCount - 1) : 0f;
-        float arcLen = headingStep * MathF.PI / 180f * turnRadius;
+        EndlessCitySlices.Clear();
+        _elevationKeys.Clear();
+        var rng = new Random(unchecked(seed * 397 ^ 0x4C1D77B9));
 
-        var rng = new Random(unchecked(seed * 397 ^ 0x51ED270B));
-        float phase = (float)rng.NextDouble() * Tau;
-        float[] baseHeight = new float[zoneCount + 1];
-        for (int i = 0; i <= zoneCount; i++)
+        string[] cityIds = { "geneva", "hongkong", "zurich", "lausanne" };
+        float[] preferredS0 = { 15400f, 12600f, 18200f, 13200f };
+        float[] roadYs = { 20f, 22f, 18f, 24f };
+        List<Vector2>[] loops =
         {
-            baseHeight[i] = 15.5f + 2.1f * MathF.Sin((i + 0.5f) * 0.91f + phase)
-                            + 0.65f * MathF.Sin(i * 0.47f + phase * 0.7f);
+            GenevaCircuit.BuildPath(),
+            HongKongCircuit.BuildPath(),
+            GenevaCircuit.BuildPath(ZurichCircuit.Root),
+            GenevaCircuit.BuildPath(GenevaCircuit.LausanneRoot),
+        };
+
+        var srcSlices = new Vector2[4][];
+        var srcA0 = new float[4];
+        var srcK0 = new float[4];
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2[] chosen = SampleClosedSlice(loops[i], preferredS0[i], 5400f, 3f);
+            if (SliceSelfMinSep(chosen) < 23f)
+            {
+                for (float delta = 150f; delta <= 1800f; delta += 150f)
+                {
+                    foreach (float sign in new[] { 1f, -1f })
+                    {
+                        var cand = SampleClosedSlice(loops[i], preferredS0[i] + sign * delta, 5400f, 3f);
+                        if (SliceSelfMinSep(cand) >= 23.5f) { chosen = cand; preferredS0[i] += sign * delta; delta = 9999f; break; }
+                    }
+                }
+            }
+            srcSlices[i] = chosen;
+            Vector2 t0 = chosen[5] - chosen[0];
+            Vector2 t1 = chosen[10] - chosen[5];
+            float hA = MathF.Atan2(t0.Y, t0.X), hB = MathF.Atan2(t1.Y, t1.X);
+            srcA0[i] = MathF.Atan2(t0.Y, t0.X);
+            srcK0[i] = Mathf.Clamp(WrapAngleDiff(hB, hA) / MathF.Max(1f, t1.Length()), -0.01f, 0.01f);
         }
 
-        var sk = new RouteSketch(Vector2.Zero, startHeading);
-        int[] occurrences = new int[4];
-        float corridorZ = 0f;
-        for (int i = 0; i < zoneCount; i++)
+        float[] connLens = { 5800f, 6800f, 6400f, 6900f, 6500f };
+        var ctrl = new List<Vector2> { Vector2.Zero };
+        var zoneCum = new List<float> { 0f };
+        float rawCum = 0f;
+        var globalGrid = new RoutePointGrid();
+        globalGrid.Add(Vector2.Zero, 0f);
+        Vector2 curPos = Vector2.Zero;
+        float curH = Mathf.DegToRad(18f), curK = 0f;
+        float curGlobalArc = 0f;
+
+        static Vector2[] MapSlicePoints(Vector2[] src, Vector2 origin, Vector2 anchor, float yaw)
         {
-            sk.Key(baseHeight[i]);
-            TrackTheme theme = ZoneThemes[i];
-            int occ = occurrences[(int)theme]++;
-            string kind;
-            if (i == 0)
-                kind = "loop";
-            else if (theme == TrackTheme.Dune)
-                kind = occ is 0 or 2 ? "sweep" : (occ == 4 ? "stair" : "switch");
-            else if (theme == TrackTheme.Redwood)
-                kind = "switch";
-            else if (theme == TrackTheme.Alpine)
-                kind = occ is 1 or 2 ? "sweep" : "switch";
-            else
-                kind = "stair";
-            float baseDirection = corridorZ > 110f ? -1f : (corridorZ < -110f ? 1f : ((i & 1) == 0 ? 1f : -1f));
-            float direction = baseDirection;
-            float blockStart = sk.Raw;
-            float localDz = 0f;
-
-            if (kind == "switch")
-            {
-                float entry, back, exit, radius;
-                if (theme == TrackTheme.Alpine)
-                {
-                    radius = 170f + rng.Next(-4, 4);
-                    entry = 610f; back = 430f; exit = 610f;
-                }
-                else if (theme == TrackTheme.Dune)
-                {
-                    radius = 165f + rng.Next(-2, 2);
-                    entry = 590f; back = 420f; exit = 590f;
-                }
-                else
-                {
-                    int tier = Math.Min(occ, 3);
-                    radius = 150f + tier * 8f + rng.Next(-3, 3);
-                    entry = 520f + tier * 25f;
-                    back = 360f + tier * 15f;
-                    exit = 530f + tier * 30f;
-                }
-                SketchSwitchback(sk, entry, back, exit, radius, direction);
-                localDz = 4f * radius * direction;
-            }
-            else if (kind == "loop")
-            {
-                float entry = 170f + rng.Next(-8, 9);
-                float back = 380f + rng.Next(-8, 9);
-                float exit = 1500f + rng.Next(-8, 9);
-                float loopRadius, pinchRadius, returnRadius;
-                if (theme == TrackTheme.Redwood)
-                {
-                    loopRadius = 98f + rng.Next(-2, 3);
-                    pinchRadius = 48f + rng.Next(-2, 3);
-                    returnRadius = 92f + rng.Next(-2, 3);
-                }
-                else if (theme == TrackTheme.City)
-                {
-                    loopRadius = 90f + rng.Next(-2, 3);
-                    pinchRadius = 46f + rng.Next(-2, 3);
-                    returnRadius = 86f + rng.Next(-2, 3);
-                }
-                else if (theme == TrackTheme.Alpine)
-                {
-                    loopRadius = 96f + rng.Next(-2, 3);
-                    pinchRadius = 50f + rng.Next(-2, 3);
-                    returnRadius = 91f + rng.Next(-2, 3);
-                }
-                else
-                {
-                    loopRadius = 95f + rng.Next(-2, 3);
-                    pinchRadius = 50f + rng.Next(-2, 3);
-                    returnRadius = 90f + rng.Next(-2, 3);
-                }
-                SketchCloverPetal(sk, entry, back, exit, loopRadius, pinchRadius, returnRadius, direction);
-                localDz = (loopRadius - pinchRadius - 2f * returnRadius) * direction;
-            }
-            else if (kind == "sweep")
-            {
-                float entry, leg1, leg2, exit, radius, angle;
-                if (theme == TrackTheme.Alpine)
-                {
-                    entry = 125f; leg1 = 760f; leg2 = 750f; exit = 245f; radius = 145f; angle = 88f;
-                }
-                else if (occ == 0)
-                {
-                    entry = 170f; leg1 = 730f; leg2 = 740f; exit = 230f; radius = 155f; angle = 87f;
-                }
-                else
-                {
-                    entry = 135f; leg1 = 760f; leg2 = 750f; exit = 225f; radius = 160f; angle = 88f;
-                }
-                leg1 += rng.Next(-12, 13);
-                leg2 += rng.Next(-12, 13);
-                exit += rng.Next(-8, 9);
-                SketchRidgeS(sk, entry, leg1, leg2, exit, radius, angle, direction);
-            }
-            else
-            {
-                float entry, leg1, bridge, leg2, exit, radius;
-                if (theme == TrackTheme.City && occ == 0)
-                {
-                    entry = 85f; leg1 = 920f; bridge = 150f; leg2 = 760f; exit = 95f; radius = 130f;
-                }
-                else if (theme == TrackTheme.City)
-                {
-                    entry = 75f; leg1 = 930f; bridge = 230f; leg2 = 760f; exit = 90f; radius = 120f;
-                }
-                else
-                {
-                    entry = 70f; leg1 = 1000f; bridge = 180f; leg2 = 800f; exit = 75f; radius = 120f;
-                }
-                leg1 += rng.Next(-12, 13);
-                leg2 += rng.Next(-12, 13);
-                bridge += rng.Next(-8, 9);
-                SketchStairBox(sk, entry, leg1, bridge, leg2, exit, radius, direction);
-                localDz = (leg1 - leg2) * direction;
-            }
-
-            float moduleSpan = sk.Raw - blockStart;
-            float bump = theme switch
-            {
-                TrackTheme.Alpine => 12f,
-                TrackTheme.Dune => 8f,
-                TrackTheme.Redwood => 6f,
-                TrackTheme.City => 3f,
-                _ => 3.0f,
-            };
-            sk.InsertKey(blockStart + moduleSpan * 0.5f,
-                0.5f * (baseHeight[i] + baseHeight[i + 1]) + bump);
-            corridorZ += localDz;
-
-            float pad = zoneTarget - moduleSpan - (i < zoneCount - 1 ? arcLen : 0f);
-            if (pad > 0f) sk.Line(pad);
-            if (i < zoneCount - 1) sk.Turn(turnRadius, headingStep);
+            var res = new Vector2[src.Length];
+            for (int i = 0; i < src.Length; i++) res[i] = anchor + Rotate2D(src[i] - origin, yaw);
+            return res;
         }
-        sk.Key(baseHeight[zoneCount]);
 
-        Recenter(sk.Points);
-        _elevationKeys.AddRange(sk.Keys);
-        return sk.Points;
+        static float AppendPiece(List<Vector2> ctrlList, RoutePointGrid grid, Vector2[] piece, float startArc, out float pieceLen)
+        {
+            float len = 0f;
+            for (int i = 1; i < piece.Length; i++)
+            {
+                float segLen = piece[i - 1].DistanceTo(piece[i]);
+                len += segLen;
+                ctrlList.Add(piece[i]);
+                grid.Add(piece[i], startArc + len);
+            }
+            pieceLen = len;
+            return startArc + len;
+        }
+
+        for (int ci = 0; ci < 4; ci++)
+        {
+            float L = connLens[ci];
+            Vector2[] src = srcSlices[ci];
+            Vector2 origin = src[0];
+            Vector2[]? chosenConn = null, chosenWorld = null;
+            float chosenYaw = 0f;
+            Vector2 chosenAnchor = Vector2.Zero;
+
+            int rejSlice = 0, rejCurve = 0, rejSelf = 0, rejGlobal = 0, rejSliceNear = 0;
+            float lastMaxK = 0f, lastEndErr = 0f;
+            for (int attempt = 0; attempt < 240 && chosenConn == null; attempt++)
+            {
+                float rangeDeg = attempt < 70 ? 45f : 63f;
+                float macroDeg = 18f + (float)(rng.NextDouble() * 2.0 - 1.0) * rangeDeg;
+                float macro = Mathf.DegToRad(macroDeg);
+                float distMin = attempt < 90 ? 0.72f : 0.68f;
+                float dist = L * (float)(distMin + rng.NextDouble() * (0.94 - distMin));
+                Vector2 posB = curPos + new Vector2(MathF.Cos(macro), MathF.Sin(macro)) * dist;
+                float yaw = macro + Mathf.DegToRad((float)(rng.NextDouble() * 2.0 - 1.0) * (attempt < 90 ? 26f : 40f)) - srcA0[ci];
+                Vector2[] world = MapSlicePoints(src, origin, posB, yaw);
+
+                bool sliceOk = true;
+                for (int j = 0; j < world.Length; j += 3)
+                {
+                    if (globalGrid.HasConflict(world[j], 25f, curGlobalArc + L + j * 3f, 150f)) { sliceOk = false; break; }
+                }
+                if (!sliceOk) { rejSlice++; continue; }
+
+                var sliceGrid = new RoutePointGrid();
+                float sArc = L;
+                for (int j = 0; j < world.Length; j++)
+                {
+                    if (j > 0) sArc += world[j - 1].DistanceTo(world[j]);
+                    sliceGrid.Add(world[j], sArc);
+                }
+
+                for (int ca = 0; ca < 2; ca++)
+                {
+                    Vector2 v0 = world[5] - world[0];
+                    float hB = MathF.Atan2(v0.Y, v0.X);
+                    Vector2[] conn = SolveEndlessConnector(L, curPos, curH, curK, posB, hB, srcK0[ci], rng, out float maxK, out float endErr);
+                    lastMaxK = maxK; lastEndErr = endErr;
+                    if (endErr > 0.25f || maxK > 1f / 55f) { rejCurve++; continue; }
+
+                    var connCum = BuildCumulative(conn, false);
+                    float plen = connCum[^1];
+                    var selfGrid = new RoutePointGrid();
+                    for (int i = 0; i < conn.Length; i++) selfGrid.Add(conn[i], connCum[i]);
+                    bool bad = false;
+                    for (int i = 0; i < conn.Length; i += 4)
+                        if (selfGrid.HasConflict(conn[i], 25f, connCum[i], 150f)) { bad = true; break; }
+                    if (bad) { rejSelf++; continue; }
+
+                    for (int i = 0; i < conn.Length; i += 2)
+                        if (globalGrid.HasConflict(conn[i], 26f, curGlobalArc + connCum[i], 150f)) { bad = true; break; }
+                    if (bad) { rejGlobal++; continue; }
+
+                    for (int i = 0; i < conn.Length; i += 2)
+                        if (sliceGrid.HasConflict(conn[i], 25f, connCum[i], 170f)) { bad = true; break; }
+                    if (bad) { rejSliceNear++; continue; }
+
+                    chosenConn = conn;
+                    chosenAnchor = conn[^1];
+                    chosenYaw = yaw;
+                    chosenWorld = MapSlicePoints(src, origin, chosenAnchor, chosenYaw);
+                    break;
+                }
+            }
+
+            if (chosenConn == null || chosenWorld == null)
+            {
+                GD.PushWarning($"[TrackRoute] endless slice {cityIds[ci]} fallback sliceConf={rejSlice} curve={rejCurve} self={rejSelf} glob={rejGlobal} near={rejSliceNear} lastMaxK={lastMaxK:0.0000} lastErr={lastEndErr:0.00}");
+                // Last-resort straight-ish forward placement (never throws in gameplay).
+                Vector2 dir = new(MathF.Cos(curH), MathF.Sin(curH));
+                Vector2 posB = curPos + dir * (L * 0.78f);
+                chosenYaw = curH - srcA0[ci];
+                chosenAnchor = posB;
+                chosenWorld = MapSlicePoints(src, origin, chosenAnchor, chosenYaw);
+                chosenConn = new Vector2[131];
+                for (int k = 0; k <= 130; k++) chosenConn[k] = curPos.Lerp(posB, k / 130f);
+            }
+
+            rawCum = AppendPiece(ctrl, globalGrid, chosenConn, rawCum, out _);
+            curGlobalArc = rawCum;
+            zoneCum.Add(rawCum);
+
+            rawCum = AppendPiece(ctrl, globalGrid, chosenWorld, rawCum, out _);
+            curGlobalArc = rawCum;
+            zoneCum.Add(rawCum);
+
+            int zoneIdx = 2 * ci + 1;
+            EndlessCitySlices.Add(new EndlessCitySlice
+            {
+                CityId = cityIds[ci],
+                ZoneIndex = zoneIdx,
+                SourceS0 = preferredS0[ci],
+                SourceLength = 5400f,
+                SourceOrigin = origin,
+                RawAnchor = chosenAnchor,
+                YawRad = chosenYaw,
+                RoadY = roadYs[ci],
+                SourceGroundY = ci == 1 ? 4.78f : 4.7f,
+                SourcePoints = src,
+            });
+
+            Vector2 e1 = chosenWorld[^1] - chosenWorld[^6];
+            Vector2 e0 = chosenWorld[^6] - chosenWorld[^11];
+            curPos = chosenWorld[^1];
+            curH = MathF.Atan2(e1.Y, e1.X);
+            float hPrev = MathF.Atan2(e0.Y, e0.X);
+            curK = Mathf.Clamp(WrapAngleDiff(curH, hPrev) / MathF.Max(1f, e0.Length()), -0.01f, 0.01f);
+            GD.Print($"[TrackRoute] placed endless slice {cityIds[ci]} zone={zoneIdx} endRawS={rawCum:0.0} yaw={Mathf.RadToDeg(chosenYaw):0.0}");
+        }
+
+        // Final open natural connector (zone 8), free end pose, exact arc length via fixed step integration.
+        float targetFinalLen = Mathf.Max(4000f, Def.LengthMeters - rawCum);
+        float nominalLF = targetFinalLen;
+        float LF = nominalLF;
+        Vector2[]? finalPts = null;
+        for (int attempt = 0; attempt < 160 && finalPts == null; attempt++)
+        {
+            LF = nominalLF;
+            var bumps = MakeBendBumps(rng, attempt < 70 ? 1f : 0.6f);
+            var prof = new ConnectorProfile();
+            prof.Init(LF, bumps);
+            var pts = new Vector2[prof.N + 1];
+            prof.Integrate(curH, curPos, curK, 0f, new float[6], pts, out _, out float mk);
+            if (mk > 1f / 52f) continue;
+            var cum = BuildCumulative(pts, false);
+            var selfGrid = new RoutePointGrid();
+            for (int i = 0; i < pts.Length; i++) selfGrid.Add(pts[i], cum[i]);
+            bool bad = false;
+            for (int i = 0; i < pts.Length; i += 4)
+                if (selfGrid.HasConflict(pts[i], 25f, cum[i], 150f)) { bad = true; break; }
+            if (bad) continue;
+            for (int i = 0; i < pts.Length; i += 2)
+                if (globalGrid.HasConflict(pts[i], 26f, curGlobalArc + cum[i], 150f)) { bad = true; break; }
+            if (!bad)
+            {
+                // Fixed-point correction on integration length so polyline chord length lands on exact remaining meters.
+                for (int it = 0; it < 4; it++)
+                {
+                    cum = BuildCumulative(pts, false);
+                    float pl = cum[^1];
+                    float delta = targetFinalLen - pl;
+                    if (Mathf.Abs(delta) < 0.01f) break;
+                    LF += delta;
+                    prof.Init(LF, bumps);
+                    pts = new Vector2[prof.N + 1];
+                    prof.Integrate(curH, curPos, curK, 0f, new float[6], pts, out _, out _);
+                }
+                finalPts = pts;
+            }
+        }
+        if (finalPts == null)
+        {
+            finalPts = new Vector2[1301];
+            Vector2 d = new(MathF.Cos(curH), MathF.Sin(curH));
+            for (int i = 0; i <= 1300; i++) finalPts[i] = curPos + d * (LF * i / 1300f);
+        }
+        rawCum = AppendPiece(ctrl, globalGrid, finalPts, rawCum, out _);
+        zoneCum.Add(rawCum);
+        _rawZoneCum = zoneCum.ToArray();
+
+        // Recenter route and slice anchors together so rigid transforms stay exact.
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+        foreach (Vector2 p in ctrl)
+        {
+            minX = Mathf.Min(minX, p.X); maxX = Mathf.Max(maxX, p.X);
+            minZ = Mathf.Min(minZ, p.Y); maxZ = Mathf.Max(maxZ, p.Y);
+        }
+        Vector2 center = new((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
+        for (int i = 0; i < ctrl.Count; i++) ctrl[i] -= center;
+        foreach (var s in EndlessCitySlices) s.RawAnchor -= center;
+
+        float[] zc = _rawZoneCum;
+        float total = zc[^1];
+        var keys = new List<(float S, float Y)> { (0f, 22f), (0.25f * zc[1], 28.5f), (0.62f * zc[1], 17.5f) };
+        for (int ci = 0; ci < 4; ci++)
+        {
+            int z = 2 * ci + 1;
+            float H = roadYs[ci];
+            keys.Add((zc[z] - 60f, H));
+            keys.Add((zc[z + 1] + 60f, H));
+            int nz = z + 1;
+            if (nz < ZoneThemes.Length)
+            {
+                float zLen = zc[nz + 1] - zc[nz];
+                float baseH = (H + (ci + 1 < 4 ? roadYs[ci + 1] : 23f)) * 0.5f;
+                float hA = Mathf.Clamp(baseH + (ci % 2 == 0 ? 8.5f : -7.5f), 15f, 32f);
+                float hB = Mathf.Clamp(baseH + (ci % 2 == 0 ? -6.5f : 8f), 15f, 32f);
+                keys.Add((zc[nz] + 0.30f * zLen, hA));
+                keys.Add((zc[nz] + 0.66f * zLen, hB));
+            }
+        }
+        keys.Add((total - 5f, 23f));
+        foreach (var kv in keys)
+        {
+            if (_elevationKeys.Count > 0 && kv.S <= _elevationKeys[^1].S + 5f) continue;
+            _elevationKeys.Add(new ElevationKey { S = Mathf.Clamp(kv.S, 0f, total), Y = kv.Y });
+        }
+
+        GD.Print($"[TrackRoute] endless 4-slice route rawLen={total:0.00} target={Def.LengthMeters:0.0} points={ctrl.Count} " +
+                 $"s0=[{string.Join(",", preferredS0)}]");
+        return ctrl;
     }
 
     private void PrepareElevationProfile(float rawLen)
@@ -958,16 +1369,20 @@ public sealed class TrackRoute
     public TrackTheme ThemeAt(float s)
     {
         if (!Def.IsEndless) return Def.Theme;
-        s = Mathf.Clamp(s, 0f, Length - 0.001f);
-        int idx = Mathf.Clamp((int)(s / BlockLength), 0, ZoneThemes.Length - 1);
-        return ZoneThemes[idx];
+        return ZoneThemes[ZoneAt(s)];
     }
 
     public int ZoneAt(float s)
     {
         if (!Def.IsEndless) return 0;
         s = Mathf.Clamp(s, 0f, Length - 0.001f);
-        return Mathf.Clamp((int)(s / BlockLength), 0, ZoneThemes.Length - 1);
+        if (_zoneStartS.Length == ZoneThemes.Length + 1)
+        {
+            for (int i = 1; i < ZoneThemes.Length; i++)
+                if (s < _zoneStartS[i]) return i - 1;
+            return ZoneThemes.Length - 1;
+        }
+        return Mathf.Clamp((int)(s / Mathf.Max(1f, BlockLength)), 0, ZoneThemes.Length - 1);
     }
 
     /// <summary>最近路线采样点投影；hint 为上一帧索引时只搜索局部窗口，O(1) 开销。</summary>

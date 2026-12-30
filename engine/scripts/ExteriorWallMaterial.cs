@@ -8,7 +8,7 @@ namespace ApexOverflowNative;
 
 /// <summary>
 /// Blender 烘焙共享外墙 PBR 材质库。所有材质装进 3 张 Texture2DArray
-/// (albedo / normal / ORM)，所以不论 8 种材质如何混用，每个着色器都只绑定
+/// (albedo / normal / ORM)，所以不论材质如何混用，每个着色器都只绑定
 /// 3 个 sampler2DArray，不增加 Draw Call，也不会因材质数量撑爆纹理槽。
 /// </summary>
 internal static class ExteriorWallMaterial
@@ -21,17 +21,32 @@ internal static class ExteriorWallMaterial
     internal const int Concrete = 5;
     internal const int BoardConcrete = 6;
     internal const int Rubble = 7;
+    internal const int WhiteBrick = 8;
+    internal const int BuffBrick = 9;
+    internal const int PaleConcrete = 10;
+    internal const int CreamTile = 11;
+    internal const int GreyClinker = 12;
+    internal const int AgedCeramic = 13;
 
-    private const int LayerCount = 8;
+    private const int LayerCount = 14;
     private const string Root = "res://assets/materials/exterior_wall/";
     private static readonly string[] Keys =
-        { "plaster", "stucco", "limestone", "rusticated", "brick", "concrete", "board_concrete", "rubble" };
-    private static readonly float[] DefaultTileSizes = { 3.2f, 2.8f, 2.4f, 3.2f, 2.4f, 3.6f, 3.6f, 2.8f };
+        { "plaster", "stucco", "limestone", "rusticated", "brick", "concrete", "board_concrete", "rubble",
+          "white_brick", "buff_brick", "pale_concrete", "cream_tile", "grey_clinker", "aged_ceramic" };
+    private static readonly Vector2[] DefaultTileSizes =
+    {
+        new(3.2f, 3.2f), new(2.8f, 2.8f), new(2.4f, 2.4f), new(3.2f, 3.2f),
+        new(2.4f, 2.4f), new(3.6f, 3.6f), new(3.6f, 3.6f), new(2.8f, 2.8f),
+        new(1.05f, 1.05f), new(1.3f, 1.3f), new(1.1f, 0.55f), new(1.5f, 1.5f),
+        new(1.05f, 1.05f), new(2.0f, 2.0f),
+    };
     private static readonly Vector3[] DefaultMeans =
     {
-        new(0.66f, 0.63f, 0.57f), new(0.70f, 0.68f, 0.64f), new(0.59f, 0.52f, 0.41f),
-        new(0.49f, 0.45f, 0.37f), new(0.315f, 0.137f, 0.085f), new(0.40f, 0.39f, 0.37f),
-        new(0.30f, 0.28f, 0.25f), new(0.32f, 0.31f, 0.26f),
+        new(0.660f, 0.631f, 0.570f), new(0.706f, 0.686f, 0.649f), new(0.590f, 0.525f, 0.410f),
+        new(0.492f, 0.448f, 0.368f), new(0.315f, 0.143f, 0.092f), new(0.418f, 0.408f, 0.384f),
+        new(0.230f, 0.214f, 0.187f), new(0.193f, 0.182f, 0.155f), new(0.725f, 0.684f, 0.657f),
+        new(0.558f, 0.491f, 0.363f), new(0.482f, 0.482f, 0.482f), new(0.524f, 0.523f, 0.523f),
+        new(0.31944f, 0.3146f, 0.30456f), new(0.65415f, 0.59771f, 0.54681f),
     };
     private static bool _loaded;
     private static bool _ready;
@@ -39,7 +54,7 @@ internal static class ExteriorWallMaterial
     private static Texture2DArray? _normal;
     private static Texture2DArray? _orm;
     private static string? _shaderLibrary;
-    private sealed record LayerInfo(string Key, float TileSize, Vector3 MeanLinear);
+    private sealed record LayerInfo(string Key, Vector2 TileSize, Vector3 MeanLinear);
 
     public static string ShaderLibrary
     {
@@ -51,7 +66,7 @@ internal static class ExteriorWallMaterial
     }
 
     /// <summary>非零编码用于 CUSTOM1.b；0 保留给按风格自动挑选材质的建筑。</summary>
-    internal static float EncodeHint(int layer) => (Mathf.Clamp(layer, 0, LayerCount - 1) + 1) / 8f;
+    internal static float EncodeHint(int layer) => (Mathf.Clamp(layer, 0, LayerCount - 1) + 1) / (float)LayerCount;
 
     internal static void Bind(ShaderMaterial material)
     {
@@ -63,7 +78,7 @@ internal static class ExteriorWallMaterial
         material.SetShaderParameter("eh_detail_quality", RenderQuality.IsMultiplayerLite ? 0.4f : 1.0f);
     }
 
-    private static float Hash01(int index, Vector2 anchor, uint salt)
+    internal static float Hash01(int index, Vector2 anchor, uint salt)
     {
         unchecked
         {
@@ -76,41 +91,73 @@ internal static class ExteriorWallMaterial
         }
     }
 
-    private static int Pick(float r, params (float Limit, int Layer)[] bands)
+    private static readonly Color[] RedBrickTints = { new("#ac6b53"), new("#b4745c"), new("#a56553"), new("#bd8065") };
+    private static readonly Color[] ClinkerTints = { new("#a8a59f"), new("#b8b6b2"), new("#c3bfb7"), new("#b1ada7") };
+
+    internal static Color MatchTint(int layer, Color tint, int index) => layer switch
     {
-        foreach (var (limit, layer) in bands)
-            if (r < limit) return layer;
-        return bands.Length > 0 ? bands[^1].Layer : Plaster;
-    }
+        Brick => RedBrickTints[index % RedBrickTints.Length].Lerp(tint, .08f),
+        GreyClinker => ClinkerTints[index % ClinkerTints.Length].Lerp(tint, .12f),
+        WhiteBrick => tint.Lerp(new Color("#eae8e0"), .82f),
+        BuffBrick => tint.Lerp(new Color("#dbc395"), .64f),
+        Concrete or BoardConcrete => tint.Lerp(new Color("#bebfbd"), .62f),
+        PaleConcrete => tint.Lerp(new Color("#dbdcd9"), .70f),
+        _ => tint,
+    };
 
     internal static int SelectSwiss(bool zurich, Vector2 anchor, float height,
+        GenevaFrontage.FacadeStyle style, int index) =>
+        SelectSwiss(zurich ? "zurich" : "geneva", anchor, height, style, index);
+
+    internal static int SelectSwiss(string cityId, Vector2 anchor, float height,
         GenevaFrontage.FacadeStyle style, int index)
     {
-        float r = Hash01(index, anchor, 0x51F15EEDu);
-        int type = style.Type;
-        if (!zurich)
+        float choice = Hash01(index, anchor, 0x51F15EEDu);
+        bool modern = style.Type is 2 or 4 || height > 32f;
+        if (cityId == "zurich")
         {
-            if (type is 2 or 4)
-                return Pick(r, (0.58f, Concrete), (0.78f, BoardConcrete), (1.0f, Limestone));
-            if (type == 5)
-                return Pick(r, (0.52f, Limestone), (0.84f, Plaster), (1.0f, Stucco));
-            if (type == 1)
-                return Pick(r, (0.42f, Plaster), (0.78f, Stucco), (0.93f, Limestone), (1.0f, Brick));
-            return Pick(r, (0.50f, Plaster), (0.82f, Stucco), (0.93f, Limestone), (1.0f, Brick));
+            if (SwissDistrict.ZurichWest(anchor))
+                return choice switch
+                {
+                    < .40f => GreyClinker, < .60f => Brick, < .77f => PaleConcrete,
+                    < .90f => Concrete, _ => WhiteBrick,
+                };
+            if (SwissDistrict.Altstadt(anchor))
+                return choice switch { < .44f => Stucco, < .80f => Plaster, < .92f => Limestone, _ => BuffBrick };
+            if (!modern)
+                return choice switch
+                {
+                    < .40f => Plaster, < .76f => Stucco, < .86f => Limestone, < .92f => BuffBrick,
+                    < .97f => WhiteBrick, _ => anchor.X < 0 && anchor.Y < 0 ? Brick : Plaster,
+                };
         }
-        bool old = anchor.X > 40 && anchor.X < 720 && anchor.Y > -240 && anchor.Y < 760;
-        bool west = anchor.X < -820 && anchor.Y < -450;
-        if (old)
-            return Pick(r, (0.58f, Stucco), (0.80f, Plaster), (0.95f, Limestone), (1.0f, Rubble));
-        if (west)
+        else if (cityId == "lausanne")
         {
-            if (type is 2 or 4 || height > 32f)
-                return Pick(r, (0.54f, Concrete), (0.84f, Brick), (1.0f, BoardConcrete));
-            return Pick(r, (0.76f, Brick), (0.90f, Concrete), (1.0f, BoardConcrete));
+            if (SwissDistrict.Flon(anchor))
+                return choice switch
+                {
+                    < .32f => GreyClinker, < .60f => Brick, < .72f => BuffBrick,
+                    < .90f => PaleConcrete, < .95f => Stucco, _ => WhiteBrick,
+                };
+            if (SwissDistrict.Cite(anchor))
+                return choice switch { < .46f => Plaster, < .80f => Stucco, < .92f => Limestone, < .97f => BuffBrick, _ => AgedCeramic };
+            if (SwissDistrict.Ouchy(anchor))
+                return choice switch { < .51f => Plaster, < .78f => Stucco, < .96f => Limestone, _ => AgedCeramic };
         }
-        if (type is 2 or 4)
-            return Pick(r, (0.66f, Concrete), (0.84f, BoardConcrete), (1.0f, Plaster));
-        return Pick(r, (0.40f, Plaster), (0.74f, Stucco), (0.88f, Limestone), (1.0f, Rubble));
+        else if (SwissDistrict.GenevaOldTown(anchor) && style.Type is 0 or 1 or 5)
+            return choice switch { < .53f => Plaster, < .82f => Stucco, < .96f => Limestone, _ => BuffBrick };
+
+        if (modern || (cityId == "geneva" && SwissDistrict.Nations(anchor)))
+            return choice switch
+            {
+                < .38f => PaleConcrete, < .63f => Concrete, < .76f => Plaster, < .86f => Limestone,
+                < .91f => GreyClinker, < .97f => CreamTile, _ => BoardConcrete,
+            };
+        return choice switch
+        {
+            < .41f => Plaster, < .74f => Stucco, < .88f => Limestone,
+            < .93f => AgedCeramic, < .96f => BuffBrick, _ => WhiteBrick,
+        };
     }
 
     private static LayerInfo[] ReadLayerInfo()
@@ -128,10 +175,13 @@ internal static class ExteriorWallMaterial
                 int layer = item.GetProperty("layer").GetInt32();
                 if (layer < 0 || layer >= LayerCount) continue;
                 float tile = item.GetProperty("tile_size").GetSingle();
+                Vector2 tileSize = new(Mathf.Max(0.2f, tile), Mathf.Max(0.2f, tile));
+                if (item.TryGetProperty("tile_size_xy", out var tileXY) && tileXY.ValueKind == JsonValueKind.Array && tileXY.GetArrayLength() == 2)
+                    tileSize = new Vector2(Mathf.Max(0.2f, tileXY[0].GetSingle()), Mathf.Max(0.2f, tileXY[1].GetSingle()));
                 var mean = item.GetProperty("mean_linear");
                 result[layer] = new LayerInfo(
                     item.GetProperty("key").GetString() ?? Keys[layer],
-                    Mathf.Max(0.5f, tile),
+                    tileSize,
                     new Vector3(Mathf.Max(0.02f, mean[0].GetSingle()),
                         Mathf.Max(0.02f, mean[1].GetSingle()), Mathf.Max(0.02f, mean[2].GetSingle())));
             }
@@ -149,18 +199,27 @@ internal static class ExteriorWallMaterial
         _loaded = true;
         ulong start = Time.GetTicksMsec();
         LayerInfo[] info = ReadLayerInfo();
-        string[] keys = new string[LayerCount];
-        for (int i = 0; i < LayerCount; i++) keys[i] = info[i].Key;
         Image[] albedo = new Image[LayerCount];
         Image[] normal = new Image[LayerCount];
         Image[] orm = new Image[LayerCount];
         bool ok = true;
         for (int i = 0; i < LayerCount; i++)
         {
-            albedo[i] = LoadImage(keys[i] + "_albedo.jpg", true)!;
-            normal[i] = LoadImage(keys[i] + "_normal.png", false)!;
-            orm[i] = LoadImage(keys[i] + "_orm.jpg", false)!;
-            if (albedo[i] == null || normal[i] == null || orm[i] == null) ok = false;
+            string source = Root + info[i].Key;
+            string? library = i switch { GreyClinker => "grey_clinker_brick", AgedCeramic => "aged_square_ceramic", _ => null };
+            bool shared = library != null && !RuntimeAssets.Exists(source + "_normal.png");
+            if (shared) source = $"res://assets/materials/pbr_library/{library}/{library}";
+            albedo[i] = LoadImage(source + "_albedo.jpg")!;
+            normal[i] = LoadImage(source + (shared ? "_normal.jpg" : "_normal.png"))!;
+            orm[i] = LoadImage(source + "_orm.jpg")!;
+            if (albedo[i] != null && normal[i] != null && orm[i] != null) continue;
+            if (i == Plaster) { ok = false; break; }
+            // A missing optional finish must not disable every other surface.
+            int substitute = i == GreyClinker ? Brick : i == AgedCeramic ? CreamTile : Plaster;
+            GD.PushWarning($"[ExteriorWall] incomplete {source}, using {info[substitute].Key}");
+            albedo[i] = albedo[substitute];
+            normal[i] = normal[substitute];
+            orm[i] = orm[substitute];
         }
         if (!ok)
         {
@@ -179,13 +238,13 @@ internal static class ExteriorWallMaterial
             GD.PushError($"[ExteriorWall] Texture2DArray creation failed: {ea}, {en}, {eo}");
             return;
         }
-        GD.Print($"[ExteriorWall] loaded 8-layer PBR Texture2DArrays ({albedo[0].GetWidth()}px, 3 samplers) " +
+        GD.Print($"[ExteriorWall] loaded {LayerCount}-layer PBR Texture2DArrays ({albedo[0].GetWidth()}px, 3 samplers) " +
                  $"in {Time.GetTicksMsec() - start}ms");
     }
 
-    private static Image? LoadImage(string file, bool jpg)
+    private static Image? LoadImage(string path)
     {
-        string path = Root + file;
+        bool jpg = path.EndsWith(".jpg", StringComparison.Ordinal);
         try
         {
             if (!RuntimeAssets.Exists(path)) return null;
@@ -211,7 +270,10 @@ internal static class ExteriorWallMaterial
                 }
             }
             image.Convert(Image.Format.Rgba8);
-            image.GenerateMipmaps();
+            // All slices must match, even while the material library is being refreshed.
+            if (image.GetWidth() != 1024 || image.GetHeight() != 1024)
+                image.Resize(1024, 1024, Image.Interpolation.Lanczos);
+            image.GenerateMipmaps(path.Contains("_normal.", StringComparison.Ordinal));
             return image;
         }
         catch (Exception ex)
@@ -230,7 +292,7 @@ internal static class ExteriorWallMaterial
         var means = new StringBuilder();
         for (int i = 0; i < LayerCount; i++)
         {
-            tiles.Append(CultureInfo.InvariantCulture, $"    if (layer == {i}) return {info[i].TileSize:0.####};\n");
+            tiles.Append(CultureInfo.InvariantCulture, $"    if (layer == {i}) return vec2({info[i].TileSize.X:0.####},{info[i].TileSize.Y:0.####});\n");
             means.Append(CultureInfo.InvariantCulture, $"    if (layer == {i}) return {Vec3Literal(info[i].MeanLinear)};\n");
         }
         return $$"""
@@ -240,59 +302,79 @@ uniform sampler2DArray eh_orm_tex : filter_linear_mipmap_anisotropic, repeat_ena
 uniform float eh_tex_ready = 0.0;
 uniform float eh_detail_quality = 1.0;
 
+int eh_decode_layer(float hint, int fallback) {
+    int encoded = int(floor(hint * float({{LayerCount}}) + 0.5));
+    return encoded == 0 ? fallback : clamp(encoded - 1, 0, {{LayerCount - 1}});
+}
+
 struct EhSurface {
     vec3 albedo;
     vec3 normal_ts;
     float roughness;
     float ao;
+    float specular;
 };
 
 vec3 eh_srgb_to_linear(vec3 c) {
     return mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 
-float eh_tile_size(int layer) {
-{{tiles}}    return 3.2;
+vec2 eh_tile_size(int layer) {
+{{tiles}}    return vec2(3.2);
 }
 
 vec3 eh_mean_color(int layer) {
 {{means}}    return vec3(0.65);
 }
 
+float eh_hash21(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+float eh_value_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(eh_hash21(i), eh_hash21(i + vec2(1.0, 0.0)), u.x),
+        mix(eh_hash21(i + vec2(0.0, 1.0)), eh_hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
 vec2 eh_wall_planar_uv(vec3 world_pos, vec3 world_normal) {
     vec3 wn = normalize(world_normal);
     vec3 tangent = cross(vec3(0.0, 1.0, 0.0), wn);
     tangent = length(tangent) > 0.05 ? normalize(tangent) : vec3(1.0, 0.0, 0.0);
-    return vec2(dot(world_pos, tangent), world_pos.y);
+    return vec2(dot(world_pos, tangent), -world_pos.y);
 }
 
-EhSurface eh_sample_wall(int layer, vec2 uv_m, vec3 tint_linear, float seed, float normal_fade) {
+EhSurface eh_sample_wall(int layer, vec2 uv_m, vec3 tint_linear, float seed) {
     EhSurface result;
     vec3 mean_color = eh_mean_color(layer);
-    vec2 uv = (uv_m + vec2(fract(seed * 7.13) * 3.1, fract(seed * 3.71) * 2.3)) / eh_tile_size(layer);
+    vec2 tile = max(eh_tile_size(layer), vec2(0.2));
+    float normal_fade = 1.0 - smoothstep(0.06, 0.28, length(fwidth(uv_m) / tile));
+    vec2 uv = (uv_m + vec2(fract(seed * 7.13) * 3.1, fract(seed * 3.71) * 2.3)) / tile;
     vec3 tex_linear = eh_srgb_to_linear(texture(eh_albedo_tex, vec3(uv, float(layer))).rgb);
     vec3 orm = texture(eh_orm_tex, vec3(uv, float(layer))).rgb;
-    vec3 tinted = tex_linear;
-    if (layer == 0 || layer == 1) {
-        tinted = (tex_linear / mean_color) * tint_linear;
-    } else if (layer == 2 || layer == 3) {
-        vec3 ratio = clamp(tint_linear / mean_color, vec3(0.6), vec3(1.4));
-        tinted = tex_linear * mix(vec3(1.0), ratio, 0.38) * mix(0.92, 1.08, fract(seed * 5.17));
-    } else if (layer == 4) {
-        vec3 ratio = clamp(tint_linear / mean_color, vec3(0.65), vec3(1.35));
-        tinted = tex_linear * mix(vec3(1.0), ratio, 0.22) * mix(0.90, 1.10, fract(seed * 5.17));
-    } else {
-        vec3 ratio = clamp(tint_linear / mean_color, vec3(0.6), vec3(1.4));
-        tinted = tex_linear * mix(vec3(1.0), ratio, 0.24) * mix(0.94, 1.06, fract(seed * 5.17));
-    }
+    float macro = eh_value_noise(uv_m * 0.13 + vec2(seed * 23.1, seed * 11.7));
+    vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    float brightness = dot(tex_linear, luma);
+    float mean_luma = max(dot(mean_color, luma), 0.02);
+    bool brick = layer == {{Brick}} || layer == {{BuffBrick}} || layer == {{GreyClinker}};
+    float shade = pow(clamp(brightness / mean_luma, 0.35, 2.6), layer <= 1 ? 0.96 : 0.80);
+    vec3 chroma = tex_linear / max(brightness, 0.004) - mean_color / mean_luma;
+    vec3 tinted = tint_linear * shade * (vec3(1.0) + chroma * (brick ? 0.24 : 0.12));
+    tinted *= mix(0.95, 1.05, macro);
     vec3 normal_ts = vec3(0.0, 0.0, 1.0);
     if (eh_detail_quality > 0.6 && eh_tex_ready > 0.5) {
         normal_ts = texture(eh_normal_tex, vec3(uv, float(layer))).xyz * 2.0 - 1.0;
     }
     result.albedo = mix(tint_linear, clamp(tinted, vec3(0.0), vec3(1.0)), eh_tex_ready);
     result.normal_ts = mix(vec3(0.0, 0.0, 1.0), normal_ts, eh_tex_ready * clamp(normal_fade, 0.0, 1.0));
-    result.roughness = mix(0.86, clamp(orm.g, 0.35, 1.0), eh_tex_ready);
+    float min_rough = layer == {{CreamTile}} ? 0.14 : (layer == {{AgedCeramic}} ? 0.25 : 0.35);
+    result.roughness = mix(0.86, clamp(orm.g + (macro - 0.5) * 0.06, min_rough, 1.0), eh_tex_ready);
     result.ao = mix(1.0, mix(1.0, orm.r, 0.7), eh_tex_ready);
+    result.specular = layer == 11 ? 0.56 : (layer == 5 || layer == 10 ? 0.38 : 0.32);
     return result;
 }
 

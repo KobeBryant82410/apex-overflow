@@ -34,7 +34,7 @@ internal static class HongKongTunnels
             float across = UV.y;
             float variation = fract(sin(dot(floor(UV * vec2(0.5, 2.0)), vec2(19.31, 2.64))) * 1584.23);
             float cycle = 0.5 + 0.5 * cos(along * 1.04719755);
-            vec3 light_colour = western ? vec3(0.79,0.94,1.0) : vec3(1.0,0.72,0.40);
+            vec3 light_colour = western ? vec3(0.79,0.94,1.0) : vec3(1.0,0.87,0.69);
             float bounce;
             vec3 base;
             if (ceiling) {
@@ -116,7 +116,7 @@ internal static class HongKongTunnels
         };
         var root = new Node3D { Name = $"Tunnel_HK_{Mathf.RoundToInt(startM)}" };
         world.AddChild(root);
-        float width = route.HalfWidth + HongKongCircuit.Shoulder + 0.85f;
+        float width = route.HalfWidthAt(startM) + 1.13f;
         var shader = new Shader { Code = LiningShader };
         var walls = new ShaderMaterial { Shader = shader };
         var ceiling = new ShaderMaterial { Shader = shader };
@@ -124,7 +124,7 @@ internal static class HongKongTunnels
         ceiling.SetShaderParameter("western", western);
         ceiling.SetShaderParameter("ceiling", true);
         var trim = MeshBatch.VertexColorMaterial(0.54f, 0.21f);
-        Color lampColor = western ? new("#dbefff") : new("#ffdda5");
+        Color lampColor = western ? new("#dbefff") : new("#ffe5be");
         var lamps = MeshBatch.EmissiveMaterial(lampColor, 3.3f);
         var arrows = MeshBatch.EmissiveMaterial(new("#29f794"), 3.6f);
         float nextLamp = startM + 3f;
@@ -143,6 +143,7 @@ internal static class HongKongTunnels
             root.AddChild(chunk);
             var section = new Section();
             float firstStation = previous.Distance;
+            if (first == firstSample && harbour) Approach(route,section,previous,width,western);
             if (first == firstSample) Portal(chunk, section, previous, width, true, harbour, name, western);
             for (int index = first; index <= last; index++)
             {
@@ -158,7 +159,7 @@ internal static class HongKongTunnels
             {
                 Frame frame = Frame.Sample(route, nextLamp);
                 Fittings(section, route, frame, width, western);
-                if (fixture++ % 5 == 2)
+                if (fixture++ % 5 == 2 || nextLamp-startM<8)
                     chunk.AddChild(new OmniLight3D
                     {
                         Position = frame.At(0f, 5.3f), LightColor = lampColor, LightEnergy = 1.85f,
@@ -169,7 +170,7 @@ internal static class HongKongTunnels
             for (; nextCabinet < lastStation && nextCabinet < endM - 6f; nextCabinet += 60f)
                 Cabinet(section, Frame.Sample(route, nextCabinet), width);
             for (; nextSignal < lastStation && nextSignal < endM - 8f; nextSignal += 150f)
-                Signals(section, Frame.Sample(route, nextSignal), route.HalfWidth, western ? 3 : 2);
+                Signals(section, Frame.Sample(route, nextSignal), width-1.13f, western ? 3 : 2);
             if (last == lastSample) Portal(chunk, section, previous, width, false, harbour, name, western);
             section.Walls.Commit(chunk, "CeramicLining", walls).CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided;
             section.Ceiling.Commit(chunk, "SuspendedCeiling", ceiling).CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided;
@@ -212,6 +213,9 @@ internal static class HongKongTunnels
             {
                 section.Hardware.Quad(from.At(left, bottom), to.At(left, bottom), to.At(right, upper), from.At(right, upper), color, normal);
             }
+            // Opaque exterior return prevents the luminous lining showing above the quay.
+            Strip(wall+side*.22f,-.3f,wall+side*.22f,Roof+.24f,Concrete,-inward);
+            Strip(wall+side*.22f,Roof+.24f,0,Roof+.24f,Steel,Vector3.Up);
             Strip(curb, -0.18f, curb, 0.22f, Steel, inward);
             Strip(curb, 0.22f, wall, 0.22f, Concrete, Vector3.Up);
             Strip(wall, 4.54f, wall - side * 0.17f, 4.54f, DarkSteel, Vector3.Down);
@@ -289,19 +293,95 @@ internal static class HongKongTunnels
                 section.Lamps.Box(frame.At((width - 0.10f) * side, 0.48f + marker * 0.35f) + outward * 0.23f, new(0.14f, 0.12f, 0.03f), Colors.White, frame.Yaw);
         }
         if (!entering || !harbour) return;
-        Vector3 sign = frame.At(0, 6.12f) + outward * 0.23f;
-        section.Hardware.Box(sign, new(10f, 0.95f, 0.16f), Teal, frame.Yaw);
-        chunk.AddChild(new Label3D
+        // Recess the lane signals under a deep lintel. The approach is seen at road level.
+        Color fascia=western?new("#385f68"):new("#884937");
+        float span=width+1.6f;
+        Vector3 Face(float x,float y,float depth)=>frame.At(x,y)+outward*depth;
+        void Block(float x,float y,float depth,float w,float h,float d,Color c)=>
+            section.Hardware.Box(Face(x,y,depth),new(w,h,d),c,frame.Yaw);
+        Block(0,7.35f,-1.1f,span*2,2.1f,3.1f,Concrete);
+        Block(0,7.45f,.53f,span*2-.3f,1.62f,.22f,fascia);
+        Block(0,8.42f,-.65f,span*2+.4f,.22f,3.7f,Steel);
+        Block(0,6.39f,.38f,width*2,.34f,1.34f,DarkSteel);
+        for(int i=-5;i<=5;i++)Block(i*span/5,8.96f,0,.065f,1.05f,.08f,Steel);
+        foreach(float y in new[]{8.72f,9.08f,9.45f})Block(0,y,0,span*2,.064f,.06f,Steel);
+        for(int side=-1;side<=1;side+=2)
         {
-            Name = "CrossingName",
-            Position = sign + outward * 0.10f,
-            Rotation = new(0, Mathf.Atan2(outward.X, outward.Z), 0),
-            Font = AppFonts.SansBold,
-            Text = name + (western ? "   Western Harbour Crossing" : "   Cross-Harbour Tunnel"),
-            FontSize = 72,
-            PixelSize = 0.006f,
-            OutlineSize = 0,
-            DoubleSided = false,
-        });
+            Block(side*(width+.81f),3.16f,-.76f,1.62f,6.52f,3.1f,western?new("#c3c9bc"):new("#dcc7a6"));
+            Block(side*(width+.82f),1.38f,.85f,1.56f,.37f,.07f,western?Teal:new("#963f29"));
+            for(int j=0;j<12;j++)Block(side*(width+.81f),.27f+j*.54f,.81f,1.58f,.018f,.054f,Steel);
+            Block(side*(width+.46f),1.33f,.87f,.7f,2.66f,.12f,DarkSteel);
+            for(int j=0;j<5;j++)Block(side*(width+.46f),.23f+j*.51f,.95f,.69f,.23f,.046f,new("#ffd258"));
+            for(int j=0;j<8;j++)Block(side*(span-.73f),6.85f+j*.16f,.71f,1.03f,.09f,.14f,DarkSteel);
+            section.Lamps.Box(Face(side*(width-.68f),6.17f,.62f),new(.86f,.075f,.24f),Colors.White,frame.Yaw);
+        }
+        Signals(section,frame with {Point=Face(0,0,1.02f)},width-1.13f,western?3:2);
+        void Legend(string text,float y,float size)
+        {
+            chunk.AddChild(new Label3D{Position=Face(0,y,.68f),Rotation=new(0,Mathf.Atan2(outward.X,outward.Z),0),
+                Font=AppFonts.SansBold,Text=text,FontSize=80,PixelSize=size/80,OutlineSize=0,DoubleSided=false,
+                Modulate=new("#fff6da"),VisibilityRangeEnd=315});
+        }
+        Legend(western?"西 區 海 底 隧 道":"海 底 隧 道",7.78f,.65f);
+        Legend(western?"WESTERN HARBOUR CROSSING":"CROSS-HARBOUR TUNNEL",7.03f,.39f);
+    }
+
+    private static void Approach(TrackRoute route,Section section,Frame portal,float width,bool western)
+    {
+        for(int sign=-1;sign<=1;sign+=2)
+        {
+            for(int i=0;i<29;i++)
+            {
+                float s=portal.Distance-i*2;
+                var a=Frame.Sample(route,s);var b=Frame.Sample(route,s-2);
+                float x=sign*(route.HalfWidthAt(s)+1.26f+i*.055f);
+                float z=sign*(route.HalfWidthAt(s-2)+1.26f+(i+1)*.055f);
+                // Grade is still level outside the bore. Only the immediate wing walls rise.
+                float Height(int j)=>1.22f+1.06f*Mathf.Pow(Mathf.Max(0,1-j/6f),2);
+                float h=Height(i),end=Height(i+1);
+                Color tile=western?new("#c3c9bc"):new("#dcc7a6");
+                Color belt=western?Teal:new("#963f29");
+                void Band(float lo,float hi,float lo2,float hi2,Color tint)
+                    =>section.Hardware.Quad(a.At(x,lo),b.At(z,lo2),b.At(z,hi2),a.At(x,hi),tint,-a.Right*sign);
+                Band(-.32f,.28f,-.32f,.28f,Steel);
+                Band(.28f,.7f,.28f,.7f,tile);
+                Band(.7f,.89f,.7f,.89f,belt);
+                Band(.89f,h,.89f,end,tile);
+                section.Hardware.Quad(a.At(x,h),b.At(z,end),b.At(z+sign*.46f,end),a.At(x+sign*.46f,h),Concrete,Vector3.Up);
+                section.Hardware.Quad(a.At(x+sign*.46f,h),b.At(z+sign*.46f,end),b.At(z+sign*.46f,-.32f),a.At(x+sign*.46f,-.32f),tile);
+                section.Hardware.Box(a.At(x,h*.5f),new(.024f,h,.028f),Steel,a.Yaw);
+                // Sloping cap with projecting bevel, recessed scuppers and glazed tile joints.
+                Vector3 A(float dx,float y)=>a.At(x+sign*dx,y);
+                Vector3 B(float dx,float y)=>b.At(z+sign*dx,y);
+                section.Hardware.Quad(A(-.055f,h-.075f),B(-.055f,end-.075f),B(0,end),A(0,h),Concrete);
+                section.Hardware.Quad(A(-.055f,h-.075f),B(-.055f,end-.075f),B(-.055f,end-.11f),A(-.055f,h-.11f),Steel);
+                foreach(float level in new[]{.43f,.565f,.69f,.9f})
+                    section.Hardware.Quad(A(-.008f,level),B(-.008f,level),B(-.008f,level+.009f),A(-.008f,level+.009f),Steel);
+                for(int k=1;k<6;k++)
+                {
+                    Vector3 Joint(float y)=>A(-.009f,y).Lerp(B(-.009f,y),k/6f);
+                    section.Hardware.Quad(Joint(.28f),Joint(.68f),Joint(.68f)+a.Forward*.011f,Joint(.28f)+a.Forward*.011f,Steel);
+                }
+                if(i%4==1)
+                {
+                    section.Hardware.Box(A(-.013f,.165f),new(.045f,.14f,.54f),DarkSteel,a.Yaw);
+                    for(int k=-3;k<=3;k++)section.Hardware.Box(A(-.038f,.165f)+a.Forward*(k*.068f),new(.024f,.13f,.018f),Steel,a.Yaw);
+                }
+                section.Hardware.Cylinder(A(.18f,h),.046f,.042f,.33f,12,Steel);
+                for(int k=0;k<10;k++)
+                {
+                    float y0=.31f+.047f*Mathf.Cos(k*Mathf.Tau/10),y1=.31f+.047f*Mathf.Cos((k+1)*Mathf.Tau/10);
+                    float x0=.18f+.047f*Mathf.Sin(k*Mathf.Tau/10),x1=.18f+.047f*Mathf.Sin((k+1)*Mathf.Tau/10);
+                    section.Hardware.Quad(A(x0,h+y0),B(x0,end+y0),B(x1,end+y1),A(x1,h+y1),Steel);
+                }
+                if(i%3==1)section.Lamps.Box(a.At(x-sign*.04f,.97f),new(.09f,.08f,.22f),Colors.White,a.Yaw);
+            }
+        }
+        var gantry=Frame.Sample(route,portal.Distance-39);
+        float half=route.HalfWidthAt(gantry.Distance);
+        foreach(int sign in new[]{-1,1})section.Hardware.Cylinder(gantry.At(sign*(half+1),-.28f),.21f,.18f,7.22f,16,Steel);
+        foreach(float y in new[]{6.3f,6.89f})section.Hardware.Box(gantry.At(0,y),new(half*2+2.5f,.15f,.34f),Steel,gantry.Yaw);
+        for(float x=-half-1;x<half+1;x+=.64f)section.Hardware.Box(gantry.At(x,6.58f),new(.08f,.62f,.22f),Steel,gantry.Yaw);
+        Signals(section,gantry,half,western?3:2);
     }
 }

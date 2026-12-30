@@ -2,7 +2,7 @@ using Godot;
 
 namespace ApexOverflowNative;
 
-/// <summary>Texture-free procedural city paving beneath Geneva's modelled streets, parks and lake.</summary>
+/// <summary>Grass-masked metric stone paving beneath Geneva's modelled streets, parks and lake.</summary>
 internal static class GenevaGround
 {
     private const string ShaderCode = """
@@ -13,6 +13,11 @@ internal static class GenevaGround
         uniform vec4 grass_bounds = vec4(-1300.0, -2200.0, 0.0003, 0.00028);
         uniform bool grass_enabled = false;
 
+        uniform sampler2D paving_color : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D paving_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D paving_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform vec2 paving_scale = vec2(0.4);
+        uniform bool paved = false;
         varying vec2 world_xz;
 
         float hash21(vec2 p) {
@@ -80,8 +85,20 @@ internal static class GenevaGround
             grass = mix(grass, vec3(0.255, 0.30, 0.085), smoothstep(0.58, 0.88, medium) * 0.30);
             grass *= 0.72 + 0.50 * detail;
 
+            float rough = 0.94;
+            if (paved) {
+                vec2 uv = world_xz * paving_scale;
+                vec3 stone = texture(paving_color,uv).rgb;
+                vec3 orm = texture(paving_orm,uv).rgb;
+                limestone = stone * (0.86 + 0.21 * broad) * mix(0.68,1.0,orm.r);
+                rough = clamp(orm.g,0.32,0.98);
+                AO = mix(orm.r,1.0,grass_weight);
+                vec2 tilt = texture(paving_normal,uv).rg * 2.0 - 1.0;
+                vec3 n = normalize(vec3(tilt.x,1.0,-tilt.y));
+                NORMAL = normalize(mix((VIEW_MATRIX * vec4(n,0.0)).xyz,NORMAL,grass_weight));
+            }
             ALBEDO = mix(limestone, grass, grass_weight);
-            ROUGHNESS = mix(0.94, 0.90, grass_weight);
+            ROUGHNESS = mix(rough, 0.90, grass_weight);
             SPECULAR = mix(0.16, 0.12, grass_weight);
         }
         """;
@@ -93,6 +110,16 @@ internal static class GenevaGround
             ResourceName = "GenevaProceduralPaving",
             Shader = new Shader { Code = ShaderCode },
         };
+        string key = world.Def.Id == "zurich" ? "modern_granite_paving" : "historic_fan_cobble";
+        var paving = PbrMaterialLibrary.CreateWorld(key);
+        if (paving != null)
+        {
+            material.SetShaderParameter("paving_color", paving.GetShaderParameter("albedo_tex"));
+            material.SetShaderParameter("paving_normal", paving.GetShaderParameter("normal_tex"));
+            material.SetShaderParameter("paving_orm", paving.GetShaderParameter("orm_tex"));
+            material.SetShaderParameter("paving_scale", paving.GetShaderParameter("uv_scale"));
+            material.SetShaderParameter("paved", true);
+        }
         if (grassCoverage != null)
         {
             material.SetShaderParameter("grass_mask", grassCoverage);
@@ -102,8 +129,8 @@ internal static class GenevaGround
         world.AddChild(new MeshInstance3D
         {
             Name = "GenevaProceduralGround",
-            Mesh = new PlaneMesh { Size = new Vector2(4000, world.Def.Id == "zurich" ? 4000 : 4800) },
-            Position = world.Def.Id == "zurich" ? new Vector3(0, 4.79f, 0) : new Vector3(300, 4.79f, -900),
+            Mesh = new PlaneMesh { Size = new Vector2(world.Def.Id == "lausanne" ? 5600 : 4000, world.Def.Id == "zurich" ? 4000 : 4800) },
+            Position = world.Def.Id == "lausanne" ? new Vector3(0,4.79f,-600) : world.Def.Id == "zurich" ? new Vector3(0, 4.79f, 0) : new Vector3(300, 4.79f, -900),
             MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });

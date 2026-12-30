@@ -15,7 +15,8 @@ public sealed partial class RaceOpponent : Node3D
 	public const float AiTopSpeedBonusMin = PlayerProfile.AiSpeedBoostMin;
 	public const float AiTopSpeedBonusMax = PlayerProfile.AiSpeedBoostMax;
 	public static float AiTopSpeedMultiplierFor(float bonus) => 1f + Mathf.Clamp(bonus, AiTopSpeedBonusMin, AiTopSpeedBonusMax);
-	public static float ConfiguredAiTopSpeedMultiplier => AiTopSpeedMultiplierFor(PlayerProfile.AiSpeedBoost);
+	public static float ConfiguredAiTopSpeedMultiplier => FairRace ? 1f : AiTopSpeedMultiplierFor(PlayerProfile.AiSpeedBoost);
+	public static readonly bool FairRace = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()))?.Equals("rival", StringComparison.OrdinalIgnoreCase) == true;
 	private float _apexLane;
 	private float _trafficOffset;
 	private readonly List<AiTrafficNeighbor> _neighbors = new(3);
@@ -92,6 +93,8 @@ public sealed partial class RaceOpponent : Node3D
 		IsAi = driverName == null || companionProfile != null;
 		DisplayName = companionProfile?.DriverName ?? driverName ?? "APEX-01";
 		_laneOffset = laneOffset;
+		if (companionProfile?.Strategy.Id == AiStrategies.Attack)
+			_style = AiOvertakeTrainer.LoadStyle(route.Def);
 		_trackTuning = AiTrackTuning.ForDef(route.Def);
 		if (Profile != null)
 		{
@@ -149,6 +152,23 @@ public sealed partial class RaceOpponent : Node3D
 		{
 			return false;
 		}
+		DriveInput input = ComputeAiInput(dt, playerRaceS);
+		string trafficSuffix = _trafficAction switch
+		{
+			AiTrafficAdvisor.ActionOvertake => " · 超车",
+			AiTrafficAdvisor.ActionSurge or AiTrafficAdvisor.ActionFlatOut => " · 冲刺",
+			AiTrafficAdvisor.ActionApex => " · 压弯",
+			_ => "",
+		};
+		_tag.Text = (IsRecovering ? ("AI · " + DisplayName + " · RECOVER") : ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name + trafficSuffix)));
+		_tag.Modulate = (IsRecovering ? new Color("#ffd166") : new Color("#7fe4ff"));
+		Physics.Update(dt, input);
+		Visual.Sync(Physics, dt);
+		return UpdateProgress(raceTime);
+	}
+
+	private DriveInput ComputeAiInput(float dt, float playerRaceS)
+	{
 		if (Physics.VehicleContact)
 		{
 			if (!IsRecovering)
@@ -202,18 +222,61 @@ public sealed partial class RaceOpponent : Node3D
 			_recoveryStableTime = 0f;
 		}
 		if (Physics.Route.Def.IsWorld) KeepFollowingDistance(ref input);
-		string trafficSuffix = _trafficAction switch
+		return input;
+	}
+
+	// Detached physics-only opponent. Never added to a scene or advanced through rendering.
+	private readonly RaceStyle _style = RaceStyle.Default;
+	private RaceOpponent(TrackRoute route, VehicleDef vehicle, RaceStyle style, float lane)
+	{
+		_style = style;
+		_laneOffset = lane;
+		Profile = new AiCompanionProfile(DriverName, vehicle.Id, AiStrategies.Attack, 0, lane);
+		DisplayName = DriverName;
+		IsAi = true;
+		_trackTuning = AiTrackTuning.ForDef(route.Def);
+		_effectiveStrategy = Profile.Strategy.AdaptTo(_trackTuning);
+		_gates = [];
+		Visual = null!;
+		_tag = null!;
+		Physics = new VehiclePhysics(vehicle, route) { TopSpeedScale = 1f };
+		Physics.SetFuelTankScale(RaceRules.FuelTankScale(route.Def), refuel: true);
+		Physics.ResetAt(8f, true, lane);
+	}
+
+	internal static RaceResult TimeTrial(TrackRoute route, VehicleDef vehicle, RaceStyle style, float lane, bool traffic)
+	{
+		var driver = new RaceOpponent(route, vehicle, style, lane);
+		try
 		{
-			AiTrafficAdvisor.ActionOvertake => " · 超车",
-			AiTrafficAdvisor.ActionSurge or AiTrafficAdvisor.ActionFlatOut => " · 冲刺",
-			AiTrafficAdvisor.ActionApex => " · 压弯",
-			_ => "",
-		};
-		_tag.Text = (IsRecovering ? ("AI · " + DisplayName + " · RECOVER") : ("AI · " + DisplayName + (Profile == null ? "" : " · " + Profile.Strategy.Name + trafficSuffix)));
-		_tag.Modulate = (IsRecovering ? new Color("#ffd166") : new Color("#7fe4ff"));
-		Physics.Update(dt, input);
-		Visual.Sync(Physics, dt);
-		return UpdateProgress(raceTime);
+			var car = driver.Physics;
+			var rival = traffic ? new VehiclePhysics(vehicle, route) : null;
+			rival?.ResetAt(22f, true, lane);
+			const float dt = 1f / 60f;
+			float previous = car.Proj.S, progress = previous, offroad = 0, contact = 0;
+			int limit = (int)((route.Length / 15f + 30f) / dt);
+			for (int tick = 1; tick <= limit; tick++)
+			{
+				driver._neighbors.Clear();
+				if (rival != null) driver.AddNeighbor(rival, 0);
+				car.Update(dt, driver.ComputeAiInput(dt, float.NaN));
+				if (rival != null)
+				{
+					rival.Update(dt, rival.AutoPilot(0.94f, 1.35f, lane, planBraking: true));
+					if (VehiclePhysics.ResolveVehicleCollision(car, rival)) contact += dt;
+				}
+				if (car.Offroad) offroad += dt;
+				float current = car.Proj.S, delta = current - previous;
+				if (route.Closed) delta = Mathf.Wrap(delta, -route.Length / 2f, route.Length / 2f);
+				if (!float.IsFinite(delta) || Mathf.Abs(delta) > 10f) break;
+				progress += delta;
+				if (progress >= route.Length - (route.Closed ? 0f : 1.5f))
+					return new(tick * dt, car.GuardrailHits, offroad, contact);
+				previous = current;
+			}
+			return new(float.PositiveInfinity, 0, 0, 0);
+		}
+		finally { driver.Free(); }
 	}
 
 	private DriveInput CompanionInput(float dt, float playerRaceS, float laneOrigin)
@@ -240,7 +303,7 @@ public sealed partial class RaceOpponent : Node3D
 		float apexTarget = -Mathf.Sign(kTurn) * Mathf.Clamp(Mathf.Abs(kTurn) / 0.011f, 0f, 1f)
 			* apexFactor * _trackTuning.ApexScale;
 		_apexLane = Mathf.Lerp(_apexLane, apexTarget, 1f - Mathf.Exp(-dt * 1.85f * _trackTuning.ApexScale));
-		lane += _apexLane;
+		lane += _apexLane * _style.Apex;
 		float tacticalWindow = _trackTuning.OvertakeWindowScale;
 		if (strategy.Id == AiStrategies.Attack)
 		{
@@ -255,7 +318,7 @@ public sealed partial class RaceOpponent : Node3D
 		float trafficPace = ApplyTrafficAwareness(dt, strategy, ref lane, routeLimit);
 		lane = Mathf.Clamp(lane, -routeLimit, routeLimit);
 		if (strategy.Id == AiStrategies.Attack)
-			return AiOvertakePolicy.ComputeAttackDrive(Physics, lane, _trafficDecision, _trackTuning);
+			return AiOvertakePolicy.ComputeAttackDrive(Physics, lane, _trafficDecision, _trackTuning, _style);
 		float maxPace = strategy.Id == AiStrategies.Attack ? 1.15f : 1.0f;
 		pace = Mathf.Clamp(pace * trafficPace, 0.68f, maxPace);
 		DriveInput input = Physics.AutoPilot(pace, strategy.CornerAggression + _trafficAggressionDelta, lane, planBraking: true);
@@ -325,6 +388,12 @@ public sealed partial class RaceOpponent : Node3D
 			float currentLateral = Mathf.Clamp(baseLane + _trafficOffset, -routeLimit, routeLimit);
 			AiTrafficDecision attackDecision = AiTrafficAdvisor.Evaluate(strategy, currentLateral, routeLimit,
 				Mathf.Max(0f, Physics.ForwardSpeed), _neighbors, dt, _trackTuning, curvature, signedCurvature);
+			if (attackDecision.Action == AiTrafficAdvisor.ActionOvertake)
+			{
+				float step = attackDecision.LaneDelta * _style.Pass;
+				float limit = Mathf.Abs(attackDecision.TargetOffset);
+				attackDecision = attackDecision with { LaneDelta = Mathf.Clamp(step, -limit, limit) };
+			}
 			_trafficOffset = AiOvertakePolicy.NextTrafficOffset(_trafficOffset, attackDecision, dt);
 			lane = Mathf.Clamp(baseLane + _trafficOffset, -routeLimit, routeLimit);
 			_trafficAction = attackDecision.Action;

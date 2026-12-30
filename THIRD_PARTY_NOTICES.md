@@ -13,7 +13,7 @@
 
 ## 日内瓦湖岸环线 / Geneva
 
-The Geneva map is built from texture-free procedural geometry and materials. Supporting geographic layers were adapted from
+The Geneva map uses procedural building geometry together with Blender-baked and ambientCG CC0 PBR facade and roof textures (see the ambientCG section below). Supporting geographic layers were adapted from
 [emmanpi/slop-geneva, revision 94f8819](https://github.com/emmanpi/slop-geneva/tree/94f8819bc6c75e99938b831f8d5fde7e1db13457).
 The upstream software uses the [MIT license](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/LICENSE).
 No photogrammetry mesh, orthophoto, water mask or photo texture from that upstream project is redistributed. The following credits and terms apply to the geographic data.
@@ -22,7 +22,33 @@ No photogrammetry mesh, orthophoto, water mask or photo texture from that upstre
 - **SITG, État de Genève, OCAN**. Inventaire cantonal des arbres isolés. We selected tree locations along the circuit, adjusted heights and instantiated game vegetation there. [Tree inventory](https://opendata.swiss/en/dataset/inventaire-cantonal-des-arbres-isoles)
 - **SITG, État de Genève**. The surveyed street surfaces, islands and road markings use CAD_DOMROUTIER_OBJETS_NIV0, OTC_MARQUAGE_LIGNE and OTC_MARQUAGE_SURFACE. The game uses the upstream binary extracts for the Geneva city centre. [Street surveys](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/fetch-sitg-roadway.mjs)
 - **OFS, Registre fédéral des bâtiments et des logements (RegBL), canton de Genève**. The upstream facade palette combines building age, type and storeys from RegBL with numeric facade archetypes derived from SITG Photomaillage 3D 2019. Only those non-image parameters are used to drive procedural geometry and shaders. [Federal register](https://www.housing-stat.ch/) · [Facade processing](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/build-geneva-facades.mjs)
-- **© swisstopo**. Surrounding relief uses two resampled swissALTIRegio grids. Building height and roof data use swissBUILDINGS3D 3.0. The circuit uses local Swiss LV95 coordinates. Runtime ground materials are procedural and no SWISSIMAGE orthophoto is bundled. [swisstopo open government data terms](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices)
+- **© swisstopo**. Surrounding relief uses two resampled swissALTIRegio grids. Building height and roof data use swissBUILDINGS3D 3.0. The circuit uses local Swiss LV95 coordinates. Ground surfaces are procedural and no SWISSIMAGE orthophoto is bundled; facade and roof textures come from the Blender-baked and ambientCG CC0 materials listed below. [swisstopo open government data terms](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices)
+
+## ambientCG — CC0-1.0 PBR 材质
+
+The unified material library adds 17 CC0 1.0 PBR material sets from [ambientCG](https://ambientcg.com/) (1K JPG color, OpenGL normal, roughness, ambient occlusion, displacement/height and metallic where available). CC0 1.0 is a public-domain dedication for commercial and non-commercial use without attribution; source URLs, asset IDs and SHA-256 hashes are retained in `art_sources/material_library/sources.json`. License terms: https://ambientcg.com/license
+
+Runtime copies are redistributed in `release/godot/assets/materials/pbr_library/` (all 17 sets, packed into Godot ORM JPGs), `release/godot/assets/materials/exterior_wall/` (4 facade sets) and `release/godot/assets/materials/roof/` (3 roof sets). Full maps and Blender assets are in `art_sources/material_library/`.
+
+| Material | Asset ID | Source page | Used in runtime |
+| --- | --- | --- | --- |
+| Painted White Brick | Bricks060 | https://ambientcg.com/a/Bricks060 | `pbr_library` + exterior wall layer 8 |
+| Buff Yellow Brick | Bricks053 | https://ambientcg.com/a/Bricks053 | `pbr_library` + exterior wall layer 9 |
+| Grey Clinker Brick | Bricks061 | https://ambientcg.com/a/Bricks061 | `pbr_library` |
+| Peeling Historic Plaster | PaintedPlaster016 | https://ambientcg.com/a/PaintedPlaster016 | `pbr_library` |
+| Smooth Pale Concrete | Concrete034 | https://ambientcg.com/a/Concrete034 | `pbr_library` + exterior wall layer 10 |
+| Aged Square Ceramic Tile | Tiles141 | https://ambientcg.com/a/Tiles141 | `pbr_library` |
+| Glossy Cream Glazed Tile | Tiles010 | https://ambientcg.com/a/Tiles010 | `pbr_library` + exterior wall layer 11 |
+| Dark Corrugated Steel | CorrugatedSteel009 | https://ambientcg.com/a/CorrugatedSteel009 | `pbr_library` |
+| Satin Brushed Aluminium | Metal032 | https://ambientcg.com/a/Metal032 | `pbr_library` |
+| Aged Blackened Steel | Metal063 | https://ambientcg.com/a/Metal063 | `pbr_library` |
+| Natural Oak Grain | Wood049 | https://ambientcg.com/a/Wood049 | `pbr_library` |
+| Weathered Timber Planks | Planks037A | https://ambientcg.com/a/Planks037A | `pbr_library` |
+| Dark Clay Roof Tiles | RoofingTiles013A | https://ambientcg.com/a/RoofingTiles013A | `pbr_library` + roof layer 1 |
+| Terracotta Clay Roof | RoofingTiles011A | https://ambientcg.com/a/RoofingTiles011A | `pbr_library` + roof layer 0 |
+| Alpine Slate Roof | RoofingTiles003 | https://ambientcg.com/a/RoofingTiles003 | `pbr_library` + roof layer 2 |
+| Modern Granite Paving | PavingStones136 | https://ambientcg.com/a/PavingStones136 | `pbr_library` |
+| Historic Fan Cobblestone | PavingStones151 | https://ambientcg.com/a/PavingStones151 | `pbr_library` |
 
 ## 大厅目的地背景 / Lobby destination backdrops
 
@@ -524,3 +550,41 @@ redistribution license is asserted here.
 ## 苏黎世双河环线 / Zürich
 
 Geographic extracts via [Slop Zürich](https://github.com/colorfield/slop-zurich/tree/d5957fd1ba081e0fa3835cca4b442f201e6a9506). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for roads, railways, parks, water and footprints. The adapted OSM database under assets/models/zurich is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © [swisstopo](https://www.swisstopo.admin.ch/) for swissBUILDINGS3D 3.0 and swissALTIRegio. [Stadt Zürich](https://data.stadt-zuerich.ch/dataset/geo_baumkataster) Baumkataster, open government data. Adaptations include clipping, smoothing, roof fitting, tree selection and water tessellation. Local reconstruction scripts are tools/02_maps/switzerland/build_zurich.py and tools/02_maps/switzerland/zurich_water.py.
+
+
+## Lausanne circuit and natural scenery
+
+Lausanne road, land use, water and building data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright), ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Vector tiles via https://openfreemap.org/ using the OpenMapTiles schema (https://openmaptiles.org/). Adapted map data in assets/models/lausanne is available under ODbL 1.0. Circuit and scenery adapted for racing.
+
+LausanneLeman.JPG by Freeze750, colour adjustments by Bogomolov.PL. https://commons.wikimedia.org/wiki/File:LausanneLeman.JPG • CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/ . Displayed as a cropped menu background. Same licence applies to the photograph.
+
+Poly Haven scanned models, CC0 1.0 (https://polyhaven.com/license). Individual credits and originals at
+- https://polyhaven.com/a/boulder_01
+- https://polyhaven.com/a/dead_quiver_trunk
+- https://polyhaven.com/a/dead_tree_trunk
+- https://polyhaven.com/a/rock_boulder_dry
+- https://polyhaven.com/a/tree_stump_01
+
+GitHub Godot demo projects, https://github.com/godotengine/godot-demo-projects/tree/64e8cd6dd1495acf1dfa1461d632b9b18abeab0e/3d . Files material_testers/test_materials/rock_albedo.jpg and truck_town/town/materials/grass.webp. MIT license follows.
+
+Copyright (c) 2014-present Godot Engine contributors. \
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

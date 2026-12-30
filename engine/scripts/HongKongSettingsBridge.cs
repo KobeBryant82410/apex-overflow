@@ -22,7 +22,7 @@ internal interface IHongKongSettingsProvider
 internal static class HongKongSettingsBridge
 {
     private const string PlaceholderTitle = "香港地图 · 扩展设置";
-    private const string PlaceholderDetail = "维多利亚港环线固定为夜景，默认天气为维港晴空。";
+    private const string PlaceholderDetail = "维港环线支持白天/夜晚切换，默认为夜景与维港晴空。";
     private const string PlaceholderAction = "通用设置";
 
     private static IHongKongSettingsProvider? _provider;

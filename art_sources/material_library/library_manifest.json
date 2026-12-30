@@ -1,0 +1,661 @@
+{
+  "schema": 1,
+  "blend_file": "HorizonsMaterialLibrary.blend",
+  "blend_bytes": 7653657,
+  "blend_sha256": "a6f1353ded2593881f25dbde9721d85df30848a0601aa8649c64fd9386371843",
+  "asset_catalog_file": "blender_assets.cats.txt",
+  "material_count": 38,
+  "counts_by_license": {
+    "CC0-1.0": 17,
+    "Horizons project original": 12,
+    "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)": 9
+  },
+  "catalogs": [
+    {
+      "path": "Masonry",
+      "uuid": "5feec23e-80d7-51a5-a404-63192f62906d"
+    },
+    {
+      "path": "Plaster & Concrete",
+      "uuid": "14f9b245-156d-5308-aa0c-4fdae856a803"
+    },
+    {
+      "path": "Ceramic",
+      "uuid": "46aa2e8f-2527-56d2-a661-30e95ae7ec88"
+    },
+    {
+      "path": "Metal",
+      "uuid": "7b7c45fb-a1b8-5cf4-a995-cb89d6b13027"
+    },
+    {
+      "path": "Wood",
+      "uuid": "65823a0d-6b62-506c-bf82-803fda00c7fe"
+    },
+    {
+      "path": "Roofing",
+      "uuid": "b19e1f27-d2eb-5eed-95eb-34b92366166b"
+    },
+    {
+      "path": "Paving",
+      "uuid": "59042616-6fac-5435-b833-750ebb204a65"
+    },
+    {
+      "path": "Glass",
+      "uuid": "a6f8f18b-7ac7-5e1c-bb64-00b2d31233aa"
+    },
+    {
+      "path": "Automotive Coatings",
+      "uuid": "3572d12e-0447-57b7-931b-05b2d36cfbf4"
+    },
+    {
+      "path": "Emissive",
+      "uuid": "dfec2d0b-debd-5ade-862b-e7d38c2bda35"
+    },
+    {
+      "path": "Hong Kong Facades",
+      "uuid": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f"
+    }
+  ],
+  "naming_convention": "HX_<ReadableName>; original HK source name preserved in material['source_material_name']",
+  "uv_convention": "For texture-based materials UV 0..1 covers one physical tile of tile_size_m; Mapping node HX_UV_Repeat scales repeats.",
+  "materials": [
+    {
+      "key": "painted_white_brick",
+      "blend_name": "HX_PaintedWhiteBrick",
+      "title": "Painted White Brick",
+      "category": "Masonry",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Bricks060",
+      "tile_size_m": [
+        1.05,
+        1.05
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d"
+    },
+    {
+      "key": "buff_yellow_brick",
+      "blend_name": "HX_BuffYellowBrick",
+      "title": "Buff Yellow Brick",
+      "category": "Masonry",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Bricks053",
+      "tile_size_m": [
+        1.3,
+        1.3
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d"
+    },
+    {
+      "key": "grey_clinker_brick",
+      "blend_name": "HX_GreyClinkerBrick",
+      "title": "Grey Clinker Brick",
+      "category": "Masonry",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Bricks061",
+      "tile_size_m": [
+        1.05,
+        1.05
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d"
+    },
+    {
+      "key": "peeling_limewash",
+      "blend_name": "HX_PeelingHistoricPlaster",
+      "title": "Peeling Historic Plaster",
+      "category": "Plaster & Concrete",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/PaintedPlaster016",
+      "tile_size_m": [
+        2.4,
+        2.4
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803"
+    },
+    {
+      "key": "smooth_pale_concrete",
+      "blend_name": "HX_SmoothPaleConcrete",
+      "title": "Smooth Pale Concrete",
+      "category": "Plaster & Concrete",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Concrete034",
+      "tile_size_m": [
+        1.1,
+        0.55
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803"
+    },
+    {
+      "key": "aged_square_ceramic",
+      "blend_name": "HX_AgedSquareCeramicTile",
+      "title": "Aged Square Ceramic Tile",
+      "category": "Ceramic",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Tiles141",
+      "tile_size_m": [
+        2.0,
+        2.0
+      ],
+      "asset_catalog_id": "46aa2e8f-2527-56d2-a661-30e95ae7ec88"
+    },
+    {
+      "key": "glossy_cream_tile",
+      "blend_name": "HX_GlossyCreamGlazedTile",
+      "title": "Glossy Cream Glazed Tile",
+      "category": "Ceramic",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Tiles010",
+      "tile_size_m": [
+        1.5,
+        1.5
+      ],
+      "asset_catalog_id": "46aa2e8f-2527-56d2-a661-30e95ae7ec88"
+    },
+    {
+      "key": "dark_corrugated_steel",
+      "blend_name": "HX_DarkCorrugatedSteel",
+      "title": "Dark Corrugated Steel",
+      "category": "Metal",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/CorrugatedSteel009",
+      "tile_size_m": [
+        2.0,
+        1.0
+      ],
+      "asset_catalog_id": "7b7c45fb-a1b8-5cf4-a995-cb89d6b13027"
+    },
+    {
+      "key": "satin_brushed_metal",
+      "blend_name": "HX_SatinBrushedAluminium",
+      "title": "Satin Brushed Aluminium",
+      "category": "Metal",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Metal032",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "7b7c45fb-a1b8-5cf4-a995-cb89d6b13027"
+    },
+    {
+      "key": "aged_blackened_metal",
+      "blend_name": "HX_AgedBlackenedSteel",
+      "title": "Aged Blackened Steel",
+      "category": "Metal",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Metal063",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "7b7c45fb-a1b8-5cf4-a995-cb89d6b13027"
+    },
+    {
+      "key": "natural_oak_grain",
+      "blend_name": "HX_NaturalOakGrain",
+      "title": "Natural Oak Grain",
+      "category": "Wood",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Wood049",
+      "tile_size_m": [
+        0.8,
+        0.8
+      ],
+      "asset_catalog_id": "65823a0d-6b62-506c-bf82-803fda00c7fe"
+    },
+    {
+      "key": "weathered_wood_planks",
+      "blend_name": "HX_WeatheredTimberPlanks",
+      "title": "Weathered Timber Planks",
+      "category": "Wood",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/Planks037A",
+      "tile_size_m": [
+        1.8,
+        1.8
+      ],
+      "asset_catalog_id": "65823a0d-6b62-506c-bf82-803fda00c7fe"
+    },
+    {
+      "key": "dark_clay_roof_tiles",
+      "blend_name": "HX_DarkClayRoofTiles",
+      "title": "Dark Clay Roof Tiles",
+      "category": "Roofing",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/RoofingTiles013A",
+      "tile_size_m": [
+        2.9,
+        2.9
+      ],
+      "asset_catalog_id": "b19e1f27-d2eb-5eed-95eb-34b92366166b"
+    },
+    {
+      "key": "terracotta_clay_roof",
+      "blend_name": "HX_TerracottaClayRoof",
+      "title": "Terracotta Clay Roof",
+      "category": "Roofing",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/RoofingTiles011A",
+      "tile_size_m": [
+        2.9,
+        2.9
+      ],
+      "asset_catalog_id": "b19e1f27-d2eb-5eed-95eb-34b92366166b"
+    },
+    {
+      "key": "alpine_slate_roof",
+      "blend_name": "HX_AlpineSlateRoof",
+      "title": "Alpine Slate Roof",
+      "category": "Roofing",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/RoofingTiles003",
+      "tile_size_m": [
+        2.2,
+        2.2
+      ],
+      "asset_catalog_id": "b19e1f27-d2eb-5eed-95eb-34b92366166b"
+    },
+    {
+      "key": "modern_granite_paving",
+      "blend_name": "HX_ModernGranitePaving",
+      "title": "Modern Granite Paving",
+      "category": "Paving",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/PavingStones136",
+      "tile_size_m": [
+        2.4,
+        2.4
+      ],
+      "asset_catalog_id": "59042616-6fac-5435-b833-750ebb204a65"
+    },
+    {
+      "key": "historic_fan_cobble",
+      "blend_name": "HX_HistoricFanCobblestone",
+      "title": "Historic Fan Cobblestone",
+      "category": "Paving",
+      "origin": "ambientCG CC0 scan",
+      "license": "CC0-1.0",
+      "source_url": "https://ambientcg.com/a/PavingStones151",
+      "tile_size_m": [
+        5.4,
+        5.4
+      ],
+      "asset_catalog_id": "59042616-6fac-5435-b833-750ebb204a65"
+    },
+    {
+      "key": "swiss_plaster",
+      "blend_name": "HX_OldLimePlaster",
+      "title": "Old lime plaster",
+      "category": "Plaster & Concrete",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        3.2,
+        3.2
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803",
+      "wall_hint_layer": 0
+    },
+    {
+      "key": "swiss_stucco",
+      "blend_name": "HX_MineralStucco",
+      "title": "Mineral stucco",
+      "category": "Plaster & Concrete",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        2.8,
+        2.8
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803",
+      "wall_hint_layer": 1
+    },
+    {
+      "key": "swiss_limestone",
+      "blend_name": "HX_LimestoneAshlar",
+      "title": "Limestone ashlar",
+      "category": "Masonry",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        2.4,
+        2.4
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d",
+      "wall_hint_layer": 2
+    },
+    {
+      "key": "swiss_rusticated",
+      "blend_name": "HX_RusticatedStone",
+      "title": "Rusticated stone",
+      "category": "Masonry",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        3.2,
+        3.2
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d",
+      "wall_hint_layer": 3
+    },
+    {
+      "key": "swiss_brick",
+      "blend_name": "HX_ClinkerBrick",
+      "title": "Clinker brick",
+      "category": "Masonry",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        2.4,
+        2.4
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d",
+      "wall_hint_layer": 4
+    },
+    {
+      "key": "swiss_concrete",
+      "blend_name": "HX_FairFacedConcrete",
+      "title": "Fair-faced concrete",
+      "category": "Plaster & Concrete",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        3.6,
+        3.6
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803",
+      "wall_hint_layer": 5
+    },
+    {
+      "key": "swiss_board_concrete",
+      "blend_name": "HX_BoardMarkedConcrete",
+      "title": "Board-marked concrete",
+      "category": "Plaster & Concrete",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        3.6,
+        3.6
+      ],
+      "asset_catalog_id": "14f9b245-156d-5308-aa0c-4fdae856a803",
+      "wall_hint_layer": 6
+    },
+    {
+      "key": "swiss_rubble",
+      "blend_name": "HX_RubbleStone",
+      "title": "Rubble stone",
+      "category": "Masonry",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        2.8,
+        2.8
+      ],
+      "asset_catalog_id": "5feec23e-80d7-51a5-a404-63192f62906d",
+      "wall_hint_layer": 7
+    },
+    {
+      "key": "clear_architectural_glass",
+      "blend_name": "HX_ClearArchitecturalGlass",
+      "title": "Clear Architectural Glass",
+      "category": "Glass",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "a6f8f18b-7ac7-5e1c-bb64-00b2d31233aa",
+      "shader_notes": "Transmission Weight 1.0, IOR 1.52, Roughness 0.018"
+    },
+    {
+      "key": "frosted_glass",
+      "blend_name": "HX_FrostedGlass",
+      "title": "Frosted Glass",
+      "category": "Glass",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "a6f8f18b-7ac7-5e1c-bb64-00b2d31233aa",
+      "shader_notes": "Transmission Weight 0.96, IOR 1.47, Roughness 0.30"
+    },
+    {
+      "key": "cobalt_metallic_paint",
+      "blend_name": "HX_CobaltMetallicPaint",
+      "title": "Cobalt Metallic Car Paint",
+      "category": "Automotive Coatings",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "3572d12e-0447-57b7-931b-05b2d36cfbf4",
+      "shader_notes": "Metallic 0.78, Coat Weight 1.0, Coat Roughness 0.032"
+    },
+    {
+      "key": "cyan_neon_emitter",
+      "blend_name": "HX_CyanNeonEmitter",
+      "title": "Cyan Neon Emitter",
+      "category": "Emissive",
+      "origin": "Horizons original Blender procedural nodes",
+      "license": "Horizons project original",
+      "source_url": "",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "dfec2d0b-debd-5ade-862b-e7d38c2bda35",
+      "shader_notes": "Emission Strength 9.0 (Value node HX_EmissionStrength)"
+    },
+    {
+      "key": "hk_warm_render",
+      "blend_name": "HX_HK_WarmRender",
+      "title": "Warm Render",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_cream_mosaic",
+      "blend_name": "HX_HK_CreamMosaic",
+      "title": "Cream Mosaic",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_taupe_mosaic",
+      "blend_name": "HX_HK_TaupeMosaic",
+      "title": "Taupe Mosaic",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_charcoal_strip_tile",
+      "blend_name": "HX_HK_CharcoalStripTile",
+      "title": "Charcoal Strip Tile",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_ivory_stone_panel",
+      "blend_name": "HX_HK_IvoryStonePanel",
+      "title": "Ivory Stone Panel",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_granite_panel",
+      "blend_name": "HX_HK_GranitePanel",
+      "title": "Granite Panel",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_terracotta_mosaic",
+      "blend_name": "HX_HK_TerracottaMosaic",
+      "title": "Terracotta Mosaic",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_ochre_masonry",
+      "blend_name": "HX_HK_OchreMasonry",
+      "title": "Ochre Masonry",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    },
+    {
+      "key": "hk_red_brick",
+      "blend_name": "HX_HK_RedBrick",
+      "title": "Red Brick",
+      "category": "Hong Kong Facades",
+      "origin": "Open3Dhk scan texture adaptation (existing Horizons library)",
+      "license": "Open3Dhk / DATA.GOV.HK terms (see THIRD_PARTY_NOTICES.md)",
+      "source_url": "https://3d.map.gov.hk/",
+      "tile_size_m": [
+        1.0,
+        1.0
+      ],
+      "asset_catalog_id": "49ae35fd-cd63-5d61-8a42-5ea2ecdbcf8f",
+      "license_note": "Not CC0; retain HKSAR copyright and DATA.GOV.HK terms from THIRD_PARTY_NOTICES.md."
+    }
+  ],
+  "previews": [
+    {
+      "file": "previews/01_swiss_procedural.png",
+      "title": "Swiss procedural library",
+      "width": 1840,
+      "height": 1018,
+      "bytes": 1785596,
+      "sha256": "e1a0489714c6dfe042723c00205b061d7897e480d2b29918f171b4f6bcf1e38c"
+    },
+    {
+      "file": "previews/02_cc0_architecture.png",
+      "title": "CC0 masonry, plaster & ceramic",
+      "width": 1840,
+      "height": 1018,
+      "bytes": 1885456,
+      "sha256": "96ba1809ad56f583397e9a0d736379a6414c1176e92ca34daeba51738ea81198"
+    },
+    {
+      "file": "previews/03_cc0_metal_wood_roof_paving.png",
+      "title": "CC0 metal, wood, roofing & paving",
+      "width": 2300,
+      "height": 1036,
+      "bytes": 2607017,
+      "sha256": "94f962b74682f5c42b583db554a19f5ed53c9163e1512ed47bac615093e09c24"
+    },
+    {
+      "file": "previews/04_hongkong_facades.png",
+      "title": "Hong Kong facade library",
+      "width": 1500,
+      "height": 1522,
+      "bytes": 2500656,
+      "sha256": "0751089fe1a176b4e469ec38241fb030ff8774af9b4b67fcb07203422b761016"
+    },
+    {
+      "file": "previews/05_glass_paint_emissive.png",
+      "title": "Glass, car paint & emissive",
+      "width": 2200,
+      "height": 820,
+      "bytes": 1666867,
+      "sha256": "bf089707f7000f8bab2be9a249bb893f682757127fbbab1470d1f46a7e50c92a"
+    }
+  ],
+  "overview_preview": "previews/material_library_overview.jpg",
+  "overview_sha256": "507e57287e296c086a21519f7e4ce1ac11f4792ccb97acc98cfae2c679185e0d",
+  "overview_bytes": 1028214
+}

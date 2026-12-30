@@ -23,7 +23,7 @@
 | `tools/` | 开发脚本仓库：`01_delivery/`、`02_maps/`、`03_materials/`、`04_shared/` | 是 |
 | `art_sources/` | 离线美术源文件：Blender 材质库、烘焙输入、预览与台账 | 是 |
 | `docs/` | 当前技术架构、文档索引；`THIRD_PARTY_NOTICES.md` 等根目录说明与之一同纳入交付 | 是 |
-| `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 2.85 GiB、1,763 个文件 | 否 |
+| `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 6.08 GiB、2,813 个文件 | 否 |
 | `logs/` | 本机临时工作区（原始数据缓存、烘焙中间结果、探针输出），当前已删除，运行相关脚本时会自动重建 | 否 |
 | `.tools/` | 本机 Blender/bpy 等便携构建环境，隐藏目录 | 否 |
 | `Horizons-source-lite.zip` | 根目录轻量源码归档：源码、工具、文档、美术源与 `release/godot/assets/` 资源；不含可执行文件、缓存、`logs/`、`.tools/` | 否 |
@@ -36,20 +36,24 @@
 
 | 子目录 | 文件数 | 约占用 | 内容 |
 | --- | ---: | ---: | --- |
-| `models/` | 1,269 | 2,124 MiB | 车辆 GLB、扫描行道树、日内瓦/苏黎世数据、香港 `routes/` 与 `workshop/` |
-| `nature/` | 220 | 425 MiB | DEM 山体、Poly Haven 植物/岩石与地表贴图 |
+| `models/` | 1,997 | 5,391 MiB | 车辆 GLB、扫描行道树、日内瓦/苏黎世数据、香港 `routes/` 与 `workshop/` |
+| `nature/` | 345 | 446 MiB | DEM 山体、Poly Haven 植物/岩石与地表贴图 |
 | `crowd/` | 186 | 158 MiB | Rocketbox 人物与烘焙观众 |
 | `sky/` | 9 | 72 MiB | 4 张 Pure Sky 4K HDR 与说明 |
 | `audio/` | 15 | 44 MiB | 3 个引擎采样 bank、5 首 BGM 与来源说明 |
 | `fonts/` | 13 | 25 MiB | 中文与数字/英文 UI 字体 |
-| `materials/` | 25 | 19 MiB | 8 套外墙 PBR 材质（24 张贴图 + `exterior_wall_manifest.json`） |
-| `ui/` | 25 | 4.4 MiB | 图鉴缩略图等界面资源 |
-| `ai/` | 1 | 约 1.5 KiB | `overtake_policy.json` 策略权重 |
+| `materials/` | 195 | 80 MiB | 12 层外墙 PBR（`exterior_wall/`）、17 套 CC0 通用 PBR（`pbr_library/` + `catalog.json`）与 3 层屋面 PBR（`roof/`） |
+| `ui/` | 52 | 4.8 MiB | 图鉴缩略图等界面资源 |
+| `ai/` | 1 | < 0.1 MiB | `overtake_policy.json` 策略权重 |
+| **合计** | **2,813** | **6.08 GiB** | 九类运行时资源，均由 `package_source_lite.py` 按分类白名单校验 |
 
 `art_sources/` 当前保留：
 
 - `art_sources/hongkong_facades/`：9 套香港外墙材质的 27 张 1024×1024 PNG、输入照片、Blender 库、预览和 `bake_manifest.json`；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，加载时缩到 512 并为法线生成 mipmap。
 - `art_sources/exterior_wall/exterior_wall_library.blend`：瑞士外墙材质库源文件；运行时贴图位于 `release/godot/assets/materials/exterior_wall/`。
+- `art_sources/material_library/`：统一材质总库 `HorizonsMaterialLibrary.blend`（38 个已标记 Asset Browser 资产，11 个目录分类）、`blender_assets.cats.txt`、`library_manifest.json`、ambientCG 17 套 1K 原图与 `sources.json` 哈希台账、预览板与接入说明 `README.md`。
+
+轻量源码包只收录上述三类 `art_sources/` 和九类 `release/godot/assets/`。截图、探针输出、测试工作区、日志、缓存和临时压缩包不属于资源分类，打包清单会直接跳过或拒绝。
 
 ## 3. 启动与运行时资源解析
 
@@ -72,7 +76,7 @@
 | `redwood-rally` | 赤杉拉力赛段 | 26,000 m | 点对点 `sprint` | Redwood |
 | `dune-canyon` | 落日峡谷冲刺 | 23,500 m | 闭环 | Dune |
 | `neon-metropolis` | 云湾都会环线 | 18,600 m | 闭环 | City |
-| `endless-horizon` | 无尽地平线 | 42,000 m | 开放向前 `endless` | Endless |
+| `endless-horizon` | 无尽地平线（四城九境：日内瓦/香港/苏黎世/洛桑代表切片与冷杉、赤漠过渡段交替，双倍油箱） | 54,000 m | 开放向前 `endless` | Endless |
 | `workshop` | 创意工坊 | 默认 18,000 m；随机 10,000–26,000 m（100 m 步进） | 闭环 | 四主题随机；支持日内瓦/香港路网 |
 
 ### 4.1 香港维多利亚港环线
@@ -89,7 +93,9 @@
 
 - **日内瓦**：`GenevaCircuit.cs` 及 `Geneva*.cs` 生成程序化街区、道路、湖面、草地、屋顶与背景；`release/godot/assets/models/geneva/` 共 20 个文件、约 26.8 MiB，含 `circuit.path`、`district.bin`、`grass.bin`、`roadway.bin`、`roadmarks.bin`、`roofs.bin`、`streetlights.bin`、`surroundings.bin`、`facades.json`、`matches.json`、`swiss-index.json` 与 8 条工坊路径。
 - **苏黎世**：`ZurichCircuit.cs` 与 `ZurichMarkings.cs` 复用日内瓦城市管道；`release/godot/assets/models/zurich/` 共 8 个文件、约 127.6 MiB，含 `circuit.path`、`district.bin`、`roofs.bin`（约 102 MiB）、`grass.bin`、`water.bin`（约 21.6 MiB）、`surroundings.bin`。`Installed` 仅在上述 6 个数据文件全部存在时为真。
-- **瑞士外墙 PBR**：`ExteriorWallMaterial.cs` 接入日内瓦、苏黎世沿街立面；8 套材质为 `plaster`、`stucco`、`limestone`、`rusticated`、`brick`、`concrete`、`board_concrete`、`rubble`，每套提供 albedo、normal、ORM 三张 1024 贴图。离线重建脚本为 `tools/03_materials/exterior_wall/build_exterior_wall_materials.py`。
+- **瑞士外墙 PBR（12 层）**：`ExteriorWallMaterial.cs` 接入日内瓦、苏黎世沿街立面；Layer 0–7 为 8 套程序化材质 `plaster`、`stucco`、`limestone`、`rusticated`、`brick`、`concrete`、`board_concrete`、`rubble`，Layer 8–11 新增 ambientCG CC0 立面 `white_brick`、`buff_brick`、`pale_concrete`、`cream_tile`；每套提供 albedo、normal、ORM 贴图，非方形材质（`1.1×0.55 m`）通过 manifest 的 `tile_size_xy` 与二维 UV 尺度处理，着色器含宏观噪声抗平铺重复。离线重建脚本为 `tools/03_materials/exterior_wall/build_exterior_wall_materials.py` 和 `tools/03_materials/library/export_godot_materials.py`。
+- **斜屋面 PBR（3 层）**：`GenevaRoofMaterial.cs` 由 `GenevaRoofs.Commit()` 挂载 3 张 `Texture2DArray`（暖陶土 `terracotta_clay_roof`、深陶土 `dark_clay_roof_tiles`、灰板岩 `alpine_slate_roof`），世界空间坡度补偿 UV 并按原屋面色调选层；贴图缺失回退原程序化瓦片。
+- **通用 CC0 PBR 加载器**：`PbrMaterialLibrary.cs`（public static）读取 `release/godot/assets/materials/pbr_library/catalog.json`，为全部 17 套 ambientCG CC0 材质提供 `Create`（UV）、`CreateMetric`（米制 UV）、`CreateWorld`（世界空间三面投影）和 `SetWetness`（雨天湿润）一行式接入，内部缓存贴图并支持 ORM（R=AO、G=Roughness、B=Metallic）。
 
 ## 5. 核心运行时系统
 
@@ -100,7 +106,7 @@
 | 单机 AI | `AiCompanion.cs` 提供 `attack`（激烈超车）与 `pace`（稳健陪跑）两种策略；`AiOvertakePolicy.cs` 为 16 特征 × 6 动作策略网络（102 个参数），权重读 `assets/ai/overtake_policy.json`，缺失或解析失败时回退到 `AiOvertakePolicy.Baked.cs` 编译常量；`AiOvertakeTrainer.cs` 为离线多核 CEM 训练器，目标函数是全程平均速度 `MeanKph`；`AiTrafficAdvisor.cs`、`AiTrackAdaptation.cs` 负责交通决策与赛道适配。设置支持 0–3 名 AI、按车策略和 0%–10% 极速增幅。 |
 | 联机 | `NetworkRaceSession.cs` 基于 Godot ENet，默认端口 `25641`，双人房间；`NetworkInviteCode` 编解码地址与端口；断线重连宽限 15,000 ms、单次连接超时 2,500 ms、重试间隔 500 ms；`GameRootNetwork.cs` 协调房间、选车/地图/天气与同步倒计时。 |
 | 天气与天空 | `WeatherSystem.cs` 为 Alpine / Redwood / Dune / City 各提供 3 套预设（香港覆盖为 3 套维港预设）；`WeatherFx.cs`、`SkyAtmosphere.cs` 驱动 4 张 Pure Sky 4K HDR、云层/雾/曝光、GPU 雨幕、湿膜/积水/涟漪与 SSR。 |
-| 音频 | `GameAudio.cs` 以 44.1 kHz 浮点缓冲合成并混音；`assets/audio/engines/` 提供 `apex-gt.gab.gz`、`neon-rs.gab.gz`、`redwood-r5.gab.gz` 三个 APAB 采样 bank，其余车辆用独立合成 profile；`GameMusic.cs` 管理 5 首曲目，首页固定循环 `Simulacra`，比赛循环设置页所选曲目。 |
+| 音频 | `GameAudio.cs` 以 44.1 kHz 浮点缓冲合成并混音；`assets/audio/engines/` 提供 `apex-gt.gab.gz`、`neon-rs.gab.gz`、`redwood-r5.gab.gz` 三个 APAB 采样 bank，其余车辆用独立合成 profile；`GameMusic.cs` 管理 3 首 CC-BY 内置曲、2 首用户本地曲及 `user://bgm` 自管 MP3 曲库，设置中心支持导入、修改标题/歌手、删除和打开目录；首页固定循环 `Simulacra`，比赛循环所选曲目。音乐增益为 `master × music × 1.0 × 2.0`（内置 2× 增益，相对 1.0 满幅 +6 dB，较旧版 `× 0.8` 同档位约 +8 dB），默认 0.68/0.90 下为 1.224，双拉满为 2.0。 |
 | 存档与桌面体验 | `PlayerProfile.cs` 通过 `ConfigFile` 写入 `user://apex_profile.cfg`，可用 `APEX_PROFILE_PATH` 重定向用于 QA；官方赛道记录最佳成绩，工坊按 `seed + 主题 + 长度` 分桶，无尽模式记录最远里程/最高分；窗口关闭与系统托盘逻辑在 `GameRoot*.cs`。 |
 
 ## 6. 场景流送与几何 LOD
@@ -195,9 +201,28 @@ $p.ExitCode
 
 常用环境变量：`APEX_PROFILE_PATH` 重定向存档做冷启动 QA，`APEX_JUMP_AUDIT=1` 在自检中附加跳台审计，`APEX_SELFTEST_TRACK=<id>` 限定单图场景回归，`APEX_ITEM_MODE=1` 强制道具模式。
 
-## 9. 已知边界与维护注意
+## 9. 性能基线与已知边界
+
+### 9.1 本机性能基线
+
+测试环境：RTX 4060 Laptop、1600×900、Vulkan Forward+、正常自动驾驶（非瞬移连拍），目标 60 FPS。
+
+| 香港路段 / 场景 | 实测帧率 |
+| --- | ---: |
+| 中环日间 / 夜间（s≈1980 m） | 约 165 / 163 FPS |
+| 红隧入口（s≈5157 m） | 165 FPS |
+| 红隧内部 | 151 FPS |
+| 尖沙咀（s≈10600 m） | 165 FPS |
+| 西隧入口 | 150–165 FPS |
+| 会展（s≈3800 m） | 最低 137.6 FPS |
+| 大厅香港昼夜预览切换 | 159.7–164.9 FPS |
+
+以上为当前开发机的单点实测，用于回归对比，不代表所有硬件、分辨率和场景负载下的最低帧率。早期 `--hk-review` 每 7 帧瞬移一次得到的约 48.9 FPS 包含场景流式加载抖动，不应作为正常驾驶基线。
+
+### 9.2 已知边界与维护注意
 
 - 仅在 RTX 4060 Laptop + Vulkan Forward+ 环境做过性能验证，尚未覆盖低配 GPU 或多分辨率基准；运行期几何 LOD 的实际帧耗随赛道、天气和视角变化。
+- 香港路线按工作日遮打道可通行设定；现实中该道路在周末及公众假期实施行人专区安排，游戏未复刻限行。约 820 m 路段宽度由相邻真实断面插值，隧道深度与坡度是为净空和衔接做的工程适配值；个别街角为避免栏杆打结做了几米级线形平顺。这些均属于游戏场景改编，不应视为现场测量。
 - `engine/scripts/GameRootModes.cs` 中香港卡片仍显示旧文案 `10.00 KM`，与当前实际数据 `19,722.29 m` 不一致；正确值以 `HongKongCircuit.cs`、`victoria-harbour.path` 和本文档为准，后续修改 UI 文案需重建导出。
 - 车辆物理是街机/半模拟模型，不等价于完整轮胎热力学或悬架仿真；Rocketbox 观众为静态烘焙姿态；部分第三方 glTF 存在 UV 通道差异警告，但面数与加载正常。
 - 地图数据经过赛道净空、路宽、标高与落地适配，属于游戏场景改编，不代表现场测量；第三方署名与许可见 `THIRD_PARTY_NOTICES.md`，模型/照片/音频再分发前先核对该文件。

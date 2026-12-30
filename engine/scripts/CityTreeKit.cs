@@ -35,7 +35,7 @@ public static class CityTreeKit
 
     private sealed record TreeAsset(
         Mesh FullMesh, Mesh[] LodMeshes, int[] LodTriangles, Aabb Box,
-        int Triangles, int Surfaces, string Source, float RadialMax, Mesh SilhouetteMesh);
+        int Triangles, int Surfaces, string Source, float RadialMax, Mesh SilhouetteMesh, Mesh DistantMesh);
 
     private static readonly Dictionary<(TreeSpecies Species, int Variant), TreeAsset> Assets = new();
     private static bool _loaded;
@@ -174,8 +174,12 @@ public static class CityTreeKit
                 // Preserve the same-scan geometric silhouette tier before the
                 // street-level foliage-density policy promotes near LODs.
                 Mesh silhouetteMesh = lodMeshes[4] ?? lodMeshes[3] ?? mesh;
+                bool silhouetteUsable = lodMeshes[4] != null && lodTriangles[4] >= 10_000;
                 ApplySpeciesLodPolicy(resPath, lodMeshes, lodTriangles);
-                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq), silhouetteMesh);
+                // 远档优先复用同源 L4 几何；若 L4 面数过低（如针叶树原生 L4 仅 2767 面），
+                // 回退到仍保有完整体积的 policy 后 L3，绝不放行稀疏档位。
+                Mesh distantMesh = silhouetteUsable ? silhouetteMesh : (lodMeshes[3] ?? silhouetteMesh);
+                var loaded = new TreeAsset(mesh, lodMeshes, lodTriangles, box, tris, surfaces, resPath, MathF.Sqrt(radialSq), silhouetteMesh, distantMesh);
                 loadedBySource[resPath] = loaded;
                 Assets[(species, variant)] = loaded;
                 _totalTriangles += tris;
@@ -564,7 +568,7 @@ public static class CityTreeKit
 
     private static int BuildTier(
         TreeLod group, LodTier tier, IReadOnlyList<TreeSpec> specs, Node parent, bool streetTreeAudit,
-        Mesh? meshOverride = null, TreeAsset? singleSpecies = null)
+        Mesh? meshOverride = null, TreeAsset? singleSpecies = null, bool useDistantMesh = false)
     {
         var chunks = new Dictionary<(string Source, int X, int Z), List<TreeSpec>>();
         foreach (TreeSpec spec in specs)
@@ -583,8 +587,10 @@ public static class CityTreeKit
         {
             List<TreeSpec> list = kv.Value;
             TreeAsset asset = singleSpecies ?? Resolve(list[0].Species, list[0].Variant);
-            Mesh lodMesh = meshOverride ?? (tier.Level >= 0 && tier.Level < asset.LodMeshes.Length && asset.LodMeshes[tier.Level] != null
-                ? asset.LodMeshes[tier.Level] : asset.FullMesh);
+            Mesh lodMesh = meshOverride ?? (useDistantMesh
+                ? asset.DistantMesh
+                : tier.Level >= 0 && tier.Level < asset.LodMeshes.Length && asset.LodMeshes[tier.Level] != null
+                    ? asset.LodMeshes[tier.Level] : asset.FullMesh);
             var center = new Vector3(
                 (kv.Key.X + 0.5f) * tier.CellSize,
                 0f,
@@ -652,7 +658,7 @@ public static class CityTreeKit
             near.GetMeta("far_mesh").AsGodotObject() is not Mesh far) return false;
         _harbourOak = new TreeAsset(near, new[] { near }, new[] { RuntimeAssets.MeshTriangles(near) },
             near.GetMeta("bounds").AsAabb(), RuntimeAssets.MeshTriangles(near), near.GetSurfaceCount(),
-            OakFile, near.GetMeta("radius").AsSingle(), far);
+            OakFile, near.GetMeta("radius").AsSingle(), far, far);
         return true;
     }
 
@@ -689,10 +695,26 @@ public static class CityTreeKit
         GD.Print($"[HarbourTrees] cached={_harbourOak != null} count={specs.Count} near={RuntimeAssets.MeshTriangles(near)} far={RuntimeAssets.MeshTriangles(asset.SilhouetteMesh)} nodes={nodes}");
     }
 
-    public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent)
+    public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent, bool compactStreetFar = false)
     {
         if (specs.Count == 0) return 0;
         EnsureLoaded();
+        if (compactStreetFar && lod == TreeLod.Street)
+        {
+            // 无尽城市行道树专用：近档保留 0–78m 的高密度 L3，远档改用同源 DistantMesh，
+            // 在不降低叶冠体积的前提下把远档三角面从约 17.8 万降到约 1.5 万。
+            LodTier[] compact = { new(3, 96f, 0f, 78f, true, 0f, 0f), new(4, 96f, 78f, 340f, false, 0f, 0f) };
+            int compactNodes = 0;
+            string compactLog = "";
+            for (int i = 0; i < compact.Length; i++)
+            {
+                int count = BuildTier(lod, compact[i], specs, parent, i == 0, null, null, i == 1);
+                compactNodes += count;
+                compactLog += $" L{compact[i].Level}={count}";
+            }
+            GD.Print($"[CityTreeKit] layered {lod} compactFar specs={specs.Count} nodes={compactNodes}{compactLog}");
+            return compactNodes;
+        }
         LodTier[] tiers = lod switch
         {
             TreeLod.Hero => HeroTiers,

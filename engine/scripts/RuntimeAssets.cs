@@ -65,7 +65,7 @@ public static class RuntimeAssets
                     return null;
                 }
                 template.Name = System.IO.Path.GetFileNameWithoutExtension(resPath);
-                if (resPath.Contains("/rocks/", StringComparison.OrdinalIgnoreCase))
+                if (resPath.Contains("/scans/boulder_") || resPath.Contains("/scans/rock_boulder_") || resPath.Contains("/rocks/", StringComparison.OrdinalIgnoreCase))
                     ConfigureRockBackfacePolicy(template);
                 Templates[resPath] = template;
                 GD.Print($"[RuntimeAssets] 载入 {resPath} {CountTriangles(template):N0} 面 / {(Time.GetTicksMsec() - t0)}ms");
@@ -343,9 +343,11 @@ public static class RuntimeAssets
         int total = 0;
         void Walk(Node node)
         {
-            if (node is MeshInstance3D { Mesh: not null } mi)
+            if (!GodotObject.IsInstanceValid(node)) return;
+            if (node is MeshInstance3D mi)
             {
-                total += MeshTriangles(mi.Mesh);
+                Mesh? mesh = mi.Mesh;
+                if (mesh != null && GodotObject.IsInstanceValid(mesh)) total += MeshTriangles(mesh);
             }
             foreach (Node child in node.GetChildren()) Walk(child);
         }

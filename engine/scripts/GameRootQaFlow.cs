@@ -22,6 +22,7 @@ public sealed partial class GameRoot
     private int _qaPasses;
     private int _qaFailures;
     private readonly List<string> _qaFailureLabels = new();
+    private bool _qaMouseEntered;
 
     private void ParseQaArgs(string[] args)
     {
@@ -46,6 +47,7 @@ public sealed partial class GameRoot
         try
         {
             if (flow == "full") await QaRunFullAsync();
+            else if (flow == "pause-hud") await QaRunPauseHudAsync();
             else if (flow == "modes") await QaRunModesAsync();
             else if (flow == "ai-grid") await QaAiGridAsync();
             else if (flow == "gallery") await QaRunGalleryAsync();
@@ -166,7 +168,7 @@ public sealed partial class GameRoot
         await QaWorkshopSourceAsync(Key.Key2, "geneva");
         await QaWorkshopSourceAsync(Key.Key3, "hongkong");
         await QaPressKey(Key.Key2);
-        await QaPressKey(Key.Key6);
+        await QaPressKey(Key.Key5);
         QaCheck(_classicStrip.IsVisibleInTree() && _selectedTrack == GameData.Track("workshop") && !_selectedTrack.IsWorld,
             "workshop-classic-entry-restored");
         await QaPressKey(Key.Escape);
@@ -276,6 +278,29 @@ public sealed partial class GameRoot
         _UnhandledInput(new InputEventKey { Keycode = code, PhysicalKeycode = code, Pressed = true });
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _UnhandledInput(new InputEventKey { Keycode = code, PhysicalKeycode = code, Pressed = false });
+    }
+
+    private async Task QaClickControl(Control control, float xRatio = 0.5f)
+    {
+        Viewport viewport = control.GetViewport();
+        Vector2 point = control.GetGlobalTransformWithCanvas() * new Vector2(control.Size.X * xRatio, control.Size.Y * 0.5f);
+        if (!_qaMouseEntered)
+        {
+            viewport.NotifyMouseEntered();
+            _qaMouseEntered = true;
+        }
+        using var motion = new InputEventMouseMotion { Position = point, GlobalPosition = point };
+        viewport.PushInput(motion, true);
+        foreach (bool pressed in new[] { true, false })
+        {
+            using var click = new InputEventMouseButton
+            {
+                Position = point, GlobalPosition = point, ButtonIndex = MouseButton.Left,
+                Pressed = pressed, ButtonMask = pressed ? MouseButtonMask.Left : 0,
+            };
+            viewport.PushInput(click, true);
+        }
+        await QaWaitFrames(2);
     }
 
     private void QaCapture(string name)
@@ -432,7 +457,7 @@ public sealed partial class GameRoot
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby, "boot-into-lobby", $"screen={_screen}");
         QaCheck(_lobbyUi.Visible && _lobbyRoot != null && !_hud.Visible, "lobby-visible");
-        QaCheck(ClassicCount == 6 && GameData.Tracks[ClassicCount].Id == "geneva"
+        QaCheck(ClassicCount == 5 && GameData.Tracks[ClassicCount].Id == "geneva"
                 && GameData.Tracks.Skip(ClassicCount).All(track => track.IsWorld) && GameData.Vehicles.Length == 21
                 && GameData.AllVehicles.Length == 22 && GameData.DefaultGarageIds.Length == 6
                 && GameData.GarageSlotCount == 6, "catalog-counts",
@@ -446,6 +471,119 @@ public sealed partial class GameRoot
 
         await QaRunGalleryAsync();
         await QaContinueFullAsync();
+    }
+
+    private async Task QaRunPauseHudAsync()
+    {
+        bool ready = await QaWaitUntil(() => _screen == RootScreen.Racing && _fadePhase == 0
+            && _world != null && _physics != null, 900);
+        QaCheck(ready, "pause-hud-race-ready", $"screen={_screen} fade={_fadePhase}");
+        if (!ready || _physics == null) return;
+
+        _autoDrive = true;
+        _autoNitro = true;
+        _timeScale = 8f;
+        _soloLaunchCounting = false;
+        _soloLaunchGoRemaining = 0f;
+        _networkOverlay?.HideSolo();
+        VehiclePhysics phys = _physics;
+        bool moving = await QaWaitUntil(() => _raceTime > 0.05f && phys.Proj.S > 1f, 300);
+        QaCheck(moving, "pause-hud-race-running", $"t={_raceTime:0.00}s s={phys.Proj.S:0.0}m");
+        await QaWaitFrames(2);
+        bool online = NetworkRacing;
+
+        Rect2 gear = _hudPauseButton.GetGlobalRect();
+        Rect2 timer = _hudTime.GetParent<Control>().GetGlobalRect();
+        Rect2 map = _minimap.GetGlobalRect();
+        QaCheck(_hud.Visible && _hudPauseButton.IsVisibleInTree() && _hudPauseButton.Size == new Vector2(48, 48)
+                && _hud.GetGlobalRect().Encloses(gear) && !gear.Intersects(timer) && !gear.Intersects(map),
+            "pause-hud-gear-visible-and-clear", $"gear={gear} timer={timer} map={map}");
+        QaCapture("pause-hud-gear");
+
+        int initialTrack = _gameMusic.SelectedTrackIndex;
+        await QaClickControl(_hudPauseButton);
+        bool menuOpened = _pausePanel.IsVisibleInTree() && !_settingsOpen && !_hudPauseButton.IsVisibleInTree()
+                          && !_pausePanel.GetGlobalRect().Intersects(timer)
+                          && !_pausePanel.GetGlobalRect().Intersects(map);
+        if (online)
+            QaCheck(menuOpened && !_paused && _pauseTitle.Text == "ONLINE MENU" && _pauseRestartButton.Disabled,
+                "pause-hud-online-menu-keeps-race-running",
+                $"paused={_paused} panel={_pausePanel.Visible} title={_pauseTitle.Text} restartDisabled={_pauseRestartButton.Disabled}");
+        else
+            QaCheck(menuOpened && _paused, "pause-hud-gear-opens-menu",
+                $"paused={_paused} panel={_pausePanel.Visible} gear={_hudPauseButton.Visible}");
+        if (!_pausePanel.Visible || (online ? _paused : !_paused)) return;
+        float pauseT = _raceTime;
+        float pauseS = phys.Proj.S;
+
+        Button nextTrack = (Button)_pausePanel.FindChild("PauseNextTrackButton", true, false);
+        Button previousTrack = (Button)_pausePanel.FindChild("PausePreviousTrackButton", true, false);
+        await QaClickControl(nextTrack);
+        int nextIndex = GameMusic.NormalizeTrackIndex(initialTrack + 1);
+        QaCheck(_gameMusic.TrackIndex == nextIndex && PlayerProfile.SelectedMusicTrack == nextIndex
+                && _gameMusic.IsPlaying && _pauseTrackTitle.Text == GameMusic.Tracks[nextIndex].Title,
+            "pause-hud-next-track", _gameMusic.StatusSummary);
+        await QaClickControl(previousTrack);
+        QaCheck(_gameMusic.TrackIndex == initialTrack && PlayerProfile.SelectedMusicTrack == initialTrack
+                && _gameMusic.IsPlaying && _pauseTrackTitle.Text == GameMusic.Tracks[initialTrack].Title,
+            "pause-hud-previous-track", _gameMusic.StatusSummary);
+
+        await QaClickControl(_pauseMusicToggle);
+        QaCheck(!_gameMusic.Enabled && !_gameMusic.IsPlaying && !PlayerProfile.MusicEnabled
+                && _pauseMusicToggle.Text == "音乐关闭", "pause-hud-music-off", _gameMusic.StatusSummary);
+        await QaClickControl(_pauseMusicToggle);
+        QaCheck(_gameMusic.Enabled && _gameMusic.IsPlaying && PlayerProfile.MusicEnabled
+                && _pauseMusicToggle.Text == "音乐开启", "pause-hud-music-on", _gameMusic.StatusSummary);
+
+        await QaClickControl(_pauseMasterVolumeSlider, 0.35f);
+        await QaClickControl(_pauseMusicVolumeSlider, 0.80f);
+        float master = (float)_pauseMasterVolumeSlider.Value / 100f;
+        float music = (float)_pauseMusicVolumeSlider.Value / 100f;
+        QaCheck(MathF.Abs(master - 0.35f) < 0.06f && MathF.Abs(PlayerProfile.MasterVolume - master) < 0.001f
+                && MathF.Abs(_audio.MasterVolume - master) < 0.001f
+                && MathF.Abs(_gameMusic.MasterVolume - master) < 0.001f,
+            "pause-hud-master-volume", $"slider={master} profile={PlayerProfile.MasterVolume} audio={_audio.MasterVolume}");
+        QaCheck(MathF.Abs(music - 0.80f) < 0.06f && MathF.Abs(PlayerProfile.MusicVolume - music) < 0.001f
+                && MathF.Abs(_gameMusic.MusicVolume - music) < 0.001f && _pausePanel.Visible && !_settingsOpen,
+            "pause-hud-music-volume", $"slider={music} profile={PlayerProfile.MusicVolume} music={_gameMusic.MusicVolume}");
+        if (online)
+        {
+            bool keptRunning = await QaWaitUntil(() => _raceTime > pauseT + 0.05f, 180);
+            QaCheck(keptRunning && !_paused && _pausePanel.Visible && !_hudPauseButton.IsVisibleInTree(),
+                "pause-hud-online-menu-race-keeps-ticking", $"dt={_raceTime - pauseT:0.000} paused={_paused}");
+        }
+        else
+        {
+            await QaWaitFrames(6);
+            QaCheck(MathF.Abs(_raceTime - pauseT) < 1e-4f && MathF.Abs(phys.Proj.S - pauseS) < 1e-3f
+                    && !_hudPauseButton.IsVisibleInTree(),
+                "pause-hud-menu-freezes-time-and-car", $"dt={_raceTime - pauseT:0.0000} ds={phys.Proj.S - pauseS:0.0000}");
+        }
+        QaCapture("pause-hud-menu");
+
+        OpenSettings(true);
+        await QaWaitFrames(2);
+        QaCheck(_settingsOpen && _settingsScrim.Visible && !_pausePanel.Visible && _paused != online
+                && _volumeSlider.Value == _pauseMasterVolumeSlider.Value
+                && _musicVolumeSlider.Value == _pauseMusicVolumeSlider.Value
+                && _lblMusicInfo.Text.Contains(GameMusic.Tracks[initialTrack].Title),
+            "pause-hud-settings-stay-in-sync");
+        _volumeSlider.Value = 60;
+        _musicVolumeSlider.Value = 72;
+        await QaWaitFrames(2);
+        await QaPressKey(Key.Escape);
+        await QaWaitFrames(2);
+        QaCheck(!_settingsOpen && _paused != online && _pausePanel.Visible
+                && _pauseMasterVolumeSlider.Value == 60 && _pauseMusicVolumeSlider.Value == 72
+                && _pauseMasterVolumeValue.Text == "60%" && _pauseMusicVolumeValue.Text == "72%",
+            "pause-hud-settings-values-return", $"master={_pauseMasterVolumeSlider.Value} music={_pauseMusicVolumeSlider.Value}");
+
+        await QaClickControl((Button)_pausePanel.FindChild("PauseResumeButton", true, false));
+        float resumeT = _raceTime;
+        bool resumed = await QaWaitUntil(() => !_pausePanel.Visible && _hudPauseButton.IsVisibleInTree()
+            && _raceTime > resumeT + 0.03f, 180);
+        QaCheck(!_paused && resumed,
+            "pause-hud-resume-restarts-clock", $"{resumeT:0.00}->{_raceTime:0.00}");
     }
 
     private async Task QaAiGridAsync()
@@ -504,7 +642,7 @@ public sealed partial class GameRoot
                 && _gallerySlotButtons.Count == GallerySlotCount,
             "gallery-full-catalog-and-six-slots",
             $"cars={_galleryVehicleButtons.Count} slots={_gallerySlotButtons.Count}");
-        QaCheck(SelectedGarageCount == 0 && _galleryDone.Disabled, "gallery-initially-empty");
+        QaCheck(SelectedGarageCount == 6 && !_galleryDone.Disabled, "gallery-current-six");
         QaCheck(_galleryVehicleButtons.All(button =>
             button.GetChildren().OfType<TextureRect>().Any(thumb => thumb.Texture != null &&
                 new Rect2(Vector2.Zero, button.Size).Encloses(thumb.GetRect()))),
@@ -529,8 +667,10 @@ public sealed partial class GameRoot
         QaCheck(defaultGarageOk && galleryDefaultDeck.All(v => v.Id != GameData.HiddenVehicle.Id),
             "gallery-default-six-excludes-hidden", string.Join(",", galleryDefaultDeck.Select(v => v.Id)));
         QaCapture("01a-auto-gallery");
+        _galleryDraft.Clear();
         ToggleGalleryVehicle(GameData.HiddenVehicle);
-        QaCheck(SelectedGarageCount == 0, "gallery-locked-hidden-rejected");
+        QaCheck(SelectedGarageCount == 1, "gallery-p1-open");
+        ToggleGalleryVehicle(GameData.HiddenVehicle);
         _galleryVehicleButtons[0].EmitSignal(BaseButton.SignalName.Pressed);
         QaCheck(SelectedGarageCount == 1, "gallery-card-select");
         _galleryVehicleButtons[0].EmitSignal(BaseButton.SignalName.Pressed);
@@ -548,11 +688,12 @@ public sealed partial class GameRoot
         QaCheck(!_galleryOpen && _selectedVehicle.Id == lineup[0] && QaVehicleCardCount == 6 &&
             HomeGarageDeck().Select(vehicle => vehicle.Id).SequenceEqual(lineup), "gallery-confirm-ordered");
         await QaPressKey(Key.G);
-        QaCheck(SelectedGarageCount == 0, "gallery-reopen-empty");
+        QaCheck(SelectedGarageCount == 6, "gallery-reopen-current");
         ToggleGalleryVehicle(GameData.Vehicle(lineup[1]));
         await QaPressKey(Key.Escape);
         QaCheck(!_galleryOpen && HomeGarageDeck().Select(vehicle => vehicle.Id).SequenceEqual(lineup), "gallery-esc-preserves-home");
         OpenGallery();
+        _galleryDraft.Clear();
         foreach (string id in GameData.DefaultGarageIds) ToggleGalleryVehicle(GameData.Vehicle(id));
         ConfirmGallery();
         await QaWaitFrames(1);
@@ -571,8 +712,8 @@ public sealed partial class GameRoot
             QaCheck(!string.IsNullOrWhiteSpace(QaTrackDescText), $"track-desc-{d.Id}");
         }
 
-        // ---- 创意工坊：动态信息、R 重掷、数字键 6、连续重掷路线有效性 ----
-        SelectTrack(5);
+        // ---- 创意工坊：动态信息、R 重掷、数字键 5、连续重掷路线有效性 ----
+        SelectTrack(Array.FindIndex(GameData.Tracks, t => t.Id == "workshop"));
         await QaWaitFrames(1);
         TrackDef w = GameData.Track("workshop");
         string themeLabel = GameData.ThemeLabel(w.Theme);
@@ -581,7 +722,7 @@ public sealed partial class GameRoot
         QaCheck(QaTrackModeText.Contains(themeLabel) && tagsText.Contains(themeLabel), "workshop-lobby-sync",
             $"mode=\"{QaTrackModeText}\" tags=\"{tagsText}\"");
         QaCheck(QaRouteMetaText.Contains("SEED") && QaTrackDescText.Contains("重掷"), "workshop-hints", QaRouteMetaText);
-        var wCard = QaTrackCardState(5);
+        var wCard = QaTrackCardState(ClassicCount - 1);
         QaCheck(wCard.Def == w && wCard.Selected && wCard.Def?.ShortName == w.ShortName, "workshop-card-sync",
             $"def={wCard.Def?.ShortName ?? "null"} selected={wCard.Selected} best={wCard.Best}");
         int seedA = w.Seed;
@@ -591,16 +732,16 @@ public sealed partial class GameRoot
         await QaWaitFrames(1);
         QaCheck(w.Seed != seedA && w.Theme != themeA, "workshop-reroll-key-r",
             $"seed {seedA}->{w.Seed} theme {themeA}->{w.Theme} name \"{nameA}\"->\"{w.Name}\"");
-        var wCardAfter = QaTrackCardState(5);
+        var wCardAfter = QaTrackCardState(ClassicCount - 1);
         QaCheck(QaTrackNameText == w.Name && wCardAfter.Def == w && wCardAfter.Def?.LengthMeters == w.LengthMeters
                 && wCardAfter.Def?.Theme == w.Theme && QaTrackModeText.Contains(GameData.ThemeLabel(w.Theme)),
             "workshop-card-sync-after-reroll", $"def={wCardAfter.Def?.Name ?? "null"} len={(wCardAfter.Def?.LengthMeters ?? 0f):0}m");
 
         SelectTrack(1);
         await QaWaitFrames(1);
-        await QaPressKey(Key.Key6);
+        await QaPressKey(Key.Key5);
         await QaWaitFrames(1);
-        QaCheck(_selectedTrack.Id == "workshop", "key6-selects-workshop", $"track={_selectedTrack.Id}");
+        QaCheck(_selectedTrack.Id == "workshop", "key5-selects-workshop", $"track={_selectedTrack.Id}");
 
         bool rollsValid = true;
         float minLen = float.MaxValue, maxLen = 0f;
@@ -615,7 +756,7 @@ public sealed partial class GameRoot
             if (r < 2)
             {
                 var rr = new TrackRoute(wd);
-                if (!rr.Closed || MathF.Abs(rr.Length - wd.LengthMeters) > 1.5f) rollsValid = false;
+                if (rr.Closed != (wd.Mode == "lap") || MathF.Abs(rr.Length - wd.LengthMeters) > 1.5f) rollsValid = false;
             }
         }
         QaCheck(rollsValid && seenSeeds.Count == 12 && minLen >= 9000f && maxLen <= 27000f, "workshop-12-rerolls-valid",
@@ -639,17 +780,13 @@ public sealed partial class GameRoot
         await QaPressKey(Key.O);
         await QaWaitFrames(2);
         QaCheck(_settingsOpen && _settingsScrim.Visible, "settings-open-hotkey-o");
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
-                && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
-            "hidden-vehicle-default-locked", $"cards={QaVehicleCardCount}");
-        OnHiddenVehicleUnlockChanged(true);
-        await QaWaitFrames(2);
         QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
                 && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
             "hidden-vehicle-unlock-keeps-six-home-cars", $"cards={QaVehicleCardCount}");
         QaCheckLobbyLayout();
         CloseSettings();
         OpenGallery();
+        _galleryDraft.Clear();
         ToggleGalleryVehicle(GameData.HiddenVehicle);
         foreach (string id in GameData.DefaultGarageIds.Take(5)) ToggleGalleryVehicle(GameData.Vehicle(id));
         ConfirmGallery();
@@ -660,16 +797,17 @@ public sealed partial class GameRoot
             "hidden-vehicle-selectable-and-900hp", $"{_selectedVehicle.Id}/{_selectedVehicle.PowerHp:0}");
         QaCapture("01b-hidden-vehicle-unlocked");
         OpenGallery();
+        _galleryDraft.Clear();
         foreach (string id in GameData.DefaultGarageIds) ToggleGalleryVehicle(GameData.Vehicle(id));
         ConfirmGallery();
         OpenSettings(false);
         await QaWaitFrames(1);
-        OnHiddenVehicleUnlockChanged(false);
+
         await QaWaitFrames(2);
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+        QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
                 && _selectedVehicle.Id != GameData.HiddenVehicle.Id
                 && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
-            "hidden-vehicle-relock-restores-six", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
+            "default-garage-restores-six", $"{_selectedVehicle.Id}/{QaVehicleCardCount}");
         QaCheck(Mathf.Abs((float)_volumeSlider.Value - Mathf.Round(PlayerProfile.MasterVolume * 100f)) < 0.5f, "settings-slider-initial-sync",
             $"slider={_volumeSlider.Value} profile={PlayerProfile.MasterVolume:0.00}");
         QaCheck(Mathf.Abs((float)_musicVolumeSlider.Value - Mathf.Round(PlayerProfile.MusicVolume * 100f)) < 0.5f,
@@ -759,7 +897,7 @@ public sealed partial class GameRoot
         await QaWaitFrames(1);
         _workshopForcedSeed = 7701;
         _workshopForcedTheme = 0;
-        SelectTrack(5);
+        SelectTrack(Array.FindIndex(GameData.Tracks, t => t.Id == "workshop"));
         await QaWaitFrames(1);
         TrackDef racedDef = GameData.Track("workshop");
         string racedRecordKey = PlayerProfile.RecordKey(racedDef);
@@ -833,15 +971,52 @@ public sealed partial class GameRoot
         await QaPressKey(Key.Escape);
         await QaWaitFrames(2);
         QaCheck(_paused && _pausePanel.Visible && !_settingsOpen, "pause-open-esc", $"paused={_paused}");
+        await QaPressKey(Key.Escape);
+        await QaWaitFrames(2);
+        Rect2 gear = _hudPauseButton.GetGlobalRect();
+        Rect2 timer = _hudTime.GetParent<Control>().GetGlobalRect();
+        QaCheck(!_paused && _hudPauseButton.IsVisibleInTree() && _hud.GetGlobalRect().Encloses(gear)
+                && !gear.Intersects(timer) && !gear.Intersects(_minimap.GetGlobalRect()),
+            "hud-pause-clear-of-timer-and-map", $"gear={gear} timer={timer} map={_minimap.GetGlobalRect()}");
+        await QaClickControl(_hudPauseButton);
+        QaCheck(_paused && _pausePanel.IsVisibleInTree() && !_settingsOpen, "pause-open-hud-click");
+        if (!_paused || !_pausePanel.Visible) return;
         float pauseT = _raceTime;
         float pauseS = phys.Proj.S;
-        await QaWaitFrames(12);
+        if (_pausePanel.FindChild("PauseNextTrackButton", true, false) is not Button nextTrack ||
+            _pausePanel.FindChild("PausePreviousTrackButton", true, false) is not Button previousTrack)
+        {
+            QaFail("pause-track-buttons-missing");
+            return;
+        }
+        await QaClickControl(nextTrack);
+        int nextIndex = GameMusic.NormalizeTrackIndex(raceMusicSelection + 1);
+        QaCheck(_gameMusic.TrackIndex == nextIndex && PlayerProfile.SelectedMusicTrack == nextIndex
+                && _gameMusic.IsPlaying && _pauseTrackTitle.Text.Contains(GameMusic.Tracks[nextIndex].Title),
+            "pause-next-track-live", _gameMusic.StatusSummary);
+        await QaClickControl(previousTrack);
+        QaCheck(_gameMusic.TrackIndex == raceMusicSelection && PlayerProfile.SelectedMusicTrack == raceMusicSelection
+                && _gameMusic.IsPlaying && _pauseTrackTitle.Text.Contains(GameMusic.Tracks[raceMusicSelection].Title),
+            "pause-previous-track-live", _gameMusic.StatusSummary);
+        await QaClickControl(_pauseMasterVolumeSlider, 0.35f);
+        await QaClickControl(_pauseMusicVolumeSlider, 0.80f);
+        float master = (float)_pauseMasterVolumeSlider.Value / 100f;
+        float music = (float)_pauseMusicVolumeSlider.Value / 100f;
+        QaCheck(MathF.Abs(master - 0.35f) < 0.05f && MathF.Abs(PlayerProfile.MasterVolume - master) < 0.001f
+                && MathF.Abs(_audio.MasterVolume - master) < 0.001f && MathF.Abs(_gameMusic.MasterVolume - master) < 0.001f,
+            "pause-master-volume-live", $"slider={master} profile={PlayerProfile.MasterVolume} audio={_audio.MasterVolume}");
+        QaCheck(MathF.Abs(music - 0.80f) < 0.05f && MathF.Abs(PlayerProfile.MusicVolume - music) < 0.001f
+                && MathF.Abs(_gameMusic.MusicVolume - music) < 0.001f && _paused && _pausePanel.Visible && !_settingsOpen,
+            "pause-music-volume-live", $"slider={music} profile={PlayerProfile.MusicVolume} music={_gameMusic.MusicVolume}");
+        await QaWaitFrames(4);
         QaCheck(MathF.Abs(_raceTime - pauseT) < 1e-4f && MathF.Abs(phys.Proj.S - pauseS) < 1e-3f, "pause-freezes-time-and-car",
             $"dt={_raceTime - pauseT:0.0000} ds={phys.Proj.S - pauseS:0.0000}");
         QaCapture("06-pause");
         OpenSettings(true);
         await QaWaitFrames(2);
         QaCheck(_settingsOpen && _settingsScrim.Visible && !_pausePanel.Visible && _paused, "settings-open-from-pause");
+        QaCheck(_volumeSlider.Value == _pauseMasterVolumeSlider.Value && _musicVolumeSlider.Value == _pauseMusicVolumeSlider.Value
+                && _lblMusicInfo.Text.Contains(GameMusic.Tracks[raceMusicSelection].Title), "pause-audio-sync-to-settings");
         _volumeSlider.Value = 60;
         await QaWaitFrames(1);
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.60f) < 0.011f && MathF.Abs(_audio.MasterVolume - PlayerProfile.MasterVolume) < 0.011f,
@@ -862,6 +1037,7 @@ public sealed partial class GameRoot
         await QaPressKey(Key.Escape);
         await QaWaitFrames(2);
         QaCheck(!_settingsOpen && !_settingsScrim.Visible && _paused && _pausePanel.Visible, "close-settings-back-to-pause");
+        QaCheck(_pauseMasterVolumeSlider.Value == 60 && _pauseMusicVolumeSlider.Value == 72, "settings-audio-sync-to-pause");
         await QaPressKey(Key.Escape);
         await QaWaitFrames(2);
         QaCheck(!_paused && !_pausePanel.Visible, "resume-race-esc");
@@ -940,7 +1116,7 @@ public sealed partial class GameRoot
         int freshSeed = fresh.Seed;
         QaCheck(_selectedTrack.Id == "workshop" && freshSeed != 7701 && fresh.Theme != TrackTheme.Alpine, "lobby-return-rolls-new-preview",
             $"seed={freshSeed} theme={fresh.Theme} name=\"{fresh.Name}\"");
-        var cardAfterRace = QaTrackCardState(5);
+        var cardAfterRace = QaTrackCardState(ClassicCount - 1);
         TrackRecord? priorSeedRec = PlayerProfile.GetRecord(racedRecordKey);
         QaCheck(priorSeedRec != null && priorSeedRec.CompletedRuns == 1 && MathF.Abs(priorSeedRec.BestTimeSeconds - bestTime) < 0.05f,
             "lobby-old-seed-record-retained", priorSeedRec == null ? "null" : $"runs={priorSeedRec.CompletedRuns} best={priorSeedRec.BestTimeSeconds:0.0}s");
@@ -1055,9 +1231,9 @@ public sealed partial class GameRoot
     {
         await QaWaitFrames(4);
         QaCheck(_screen == RootScreen.Lobby && _lobbyUi.Visible, "verify-boot-lobby");
-        QaCheck(!PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
+        QaCheck(PlayerProfile.HiddenVehicleUnlocked && QaVehicleCardCount == 6
                 && HomeGarageDeck().All(v => v.Id != GameData.HiddenVehicle.Id),
-            "verify-hidden-vehicle-remains-locked", $"cards={QaVehicleCardCount}");
+            "verify-p1-remains-available", $"cards={QaVehicleCardCount}");
         QaCheck(MathF.Abs(PlayerProfile.MasterVolume - 0.55f) < 0.011f, "verify-loaded-volume", $"{PlayerProfile.MasterVolume:0.00}");
         QaCheck(Mathf.Abs(PlayerProfile.MusicVolume - 0.66f) < 0.011f
                 && Mathf.Abs(_gameMusic.MusicVolume - 0.66f) < 0.011f,
@@ -1089,13 +1265,13 @@ public sealed partial class GameRoot
             rec == null ? "null" : $"runs={rec.CompletedRuns} best={rec.BestTimeSeconds:0.0}s vehicle={rec.VehicleId}");
         _workshopForcedSeed = 7701;
         _workshopForcedTheme = 0;
-        SelectTrack(5);
+        SelectTrack(Array.FindIndex(GameData.Tracks, t => t.Id == "workshop"));
         await QaWaitFrames(1);
         QaCheck(_selectedTrack.Id == "workshop", "verify-workshop-selected", _selectedTrack.Id);
         QaCheck(QaPbRecordText.Contains("最佳") && QaPbRecordText.Contains(PlayerProfile.FormatTime(rec?.BestTimeSeconds ?? 0f)),
             "verify-lobby-record-strip", QaPbRecordText);
         QaCheck(QaPbSummaryText.Contains($"已完成 1/{GameData.Tracks.Length}"), "verify-lobby-completed-summary", QaPbSummaryText);
-        var verifyCard = QaTrackCardState(5);
+        var verifyCard = QaTrackCardState(ClassicCount - 1);
         QaCheck(QaTrackCardCount == GameData.Tracks.Length && verifyCard.Best.Contains(PlayerProfile.FormatTime(rec?.BestTimeSeconds ?? 0f)),
             "verify-lobby-card-best", $"{verifyCard.Caption} {verifyCard.Best}");
         await QaWaitFrames(3);

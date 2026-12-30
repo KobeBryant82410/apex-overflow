@@ -7,7 +7,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using FileAccess = Godot.FileAccess;
 
 namespace ApexOverflowNative;
 
@@ -106,9 +105,9 @@ public static class CityStreetfrontKit
             if (_loaded) return;
             var sw = Stopwatch.StartNew();
             string manifestPath = $"{AssetRoot}/{ManifestFileName}";
-            if (!FileAccess.FileExists(manifestPath))
+            if (!RuntimeAssets.Exists(manifestPath))
                 throw new FileNotFoundException($"CityStreetfrontKit manifest missing: {manifestPath}");
-            byte[] manifestBytes = FileAccess.GetFileAsBytes(manifestPath)
+            byte[] manifestBytes = RuntimeAssets.GetBytes(manifestPath)
                 ?? throw new InvalidDataException($"CityStreetfrontKit manifest unreadable: {manifestPath}");
             var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             ManifestDto manifest = JsonSerializer.Deserialize<ManifestDto>(manifestBytes, options)
@@ -284,9 +283,9 @@ public static class CityStreetfrontKit
     {
         var sw = Stopwatch.StartNew();
         string resPath = $"{AssetRoot}/{spec.File}";
-        if (!FileAccess.FileExists(resPath))
+        if (!RuntimeAssets.Exists(resPath))
             throw new FileNotFoundException($"CityStreetfrontKit asset missing: {resPath}");
-        byte[] compressed = FileAccess.GetFileAsBytes(resPath)
+        byte[] compressed = RuntimeAssets.GetBytes(resPath)
             ?? throw new InvalidDataException($"CityStreetfrontKit unreadable asset: {resPath}");
         byte[] raw;
         using (var input = new MemoryStream(compressed, writable: false))

@@ -13,7 +13,7 @@ public sealed partial class GameRoot
     private bool _galleryOpen;
     private readonly List<VehicleDef> _galleryDraft = new(GallerySlotCount);
     private Button _galleryDone = null!;
-    private bool _galleryHiddenUnlocked;
+
     private string _galleryHint = "";
     private Control? _galleryScrim;
     private Control? _galleryDynamicHost;
@@ -140,7 +140,7 @@ public sealed partial class GameRoot
             LobbyFonts.Caps, 9, LobbyPalette.Cyan);
         LobbyText(panel, "车辆图鉴", new Vector2(28f, 30f), new Vector2(144f, 44f),
             LobbyFonts.CjkHeavy, 27, LobbyPalette.Text);
-        LobbyText(panel, "按顺序点选六辆车，再点一次可取消。确认后回首页选择参赛车辆。",
+        LobbyText(panel, "点右侧车位或按 1–6 移除，再点左侧车辆补入。",
             new Vector2(182f, 43f), new Vector2(710f, 24f), LobbyFonts.CjkMedium, 13,
             LobbyPalette.Muted);
 
@@ -337,6 +337,7 @@ public sealed partial class GameRoot
         if (_networkScrim != null && _networkScrim.Visible) return;
         _galleryOpen = true;
         _galleryDraft.Clear();
+        _galleryDraft.AddRange(HomeGarageDeck());
         _galleryHint = "";
         if (_galleryScroll != null) _galleryScroll.ScrollVertical = 0;
         if (_galleryScrim != null) _galleryScrim.Visible = true;
@@ -363,12 +364,10 @@ public sealed partial class GameRoot
     {
         if (!_galleryOpen) return;
         _galleryHint = "";
-        if (GameData.IsHiddenVehicle(vehicle.Id) && !PlayerProfile.HiddenVehicleUnlocked)
-            _galleryHint = "请先在设置中解锁隐藏车辆。";
-        else if (!_galleryDraft.Remove(vehicle))
+        if (!_galleryDraft.Remove(vehicle))
         {
             if (_galleryDraft.Count < GallerySlotCount) _galleryDraft.Add(vehicle);
-            else _galleryHint = "已选满六辆。要换车，请先取消其中一辆。";
+            else _galleryHint = "先点击右侧要移除的车辆，或按 1–6 腾出车位。";
         }
         RefreshGalleryUi();
         _audio?.PlayUiClick();
@@ -404,13 +403,6 @@ public sealed partial class GameRoot
     private void RefreshGalleryUi()
     {
         if (_galleryDynamicHost == null || _galleryListHost == null) return;
-        if (_galleryHiddenUnlocked != PlayerProfile.HiddenVehicleUnlocked)
-        {
-            _galleryHiddenUnlocked = PlayerProfile.HiddenVehicleUnlocked;
-            ClearDynamicChildren(_galleryListHost);
-            _galleryVehicleButtons.Clear();
-            if (!_galleryHiddenUnlocked) _galleryDraft.Remove(GameData.HiddenVehicle);
-        }
         ClearDynamicChildren(_galleryDynamicHost);
         _gallerySlotButtons.Clear();
         VehicleDef[] all = GameData.AllVehicles;
@@ -420,7 +412,7 @@ public sealed partial class GameRoot
         _galleryDone.Text = missing == 0 ? "确认并返回首页  ↵" : $"还需选择 {missing} 辆";
         if (_galleryCountLabel != null) _galleryCountLabel.Text = $"已选 {count} / {GallerySlotCount}  ·  图鉴 {all.Length:00}";
         if (_galleryHintLabel != null) _galleryHintLabel.Text = _galleryHint.Length > 0 ? _galleryHint :
-            missing == 0 ? "按 Enter 确认编组，回首页切换参赛车辆。" : "滚轮浏览车型    /    点击已选车辆或按数字键 1–6 移除    /    ESC 取消";
+            missing == 0 ? "滚轮浏览    /    1–6 移除    /    Enter 保存    /    Esc 放弃修改" : "滚轮浏览车型    /    点击已选车辆或按数字键 1–6 移除    /    ESC 取消";
 
 
         LobbyText(_galleryDynamicHost, "全部车型", new Vector2(24f, 96f), new Vector2(110f, 19f),
@@ -442,7 +434,7 @@ public sealed partial class GameRoot
             int column = i % 3;
             int row = i / 3;
             VehicleDef def = all[i];
-            bool locked = GameData.IsHiddenVehicle(def.Id) && !PlayerProfile.HiddenVehicleUnlocked;
+            bool locked = false;
             int selectedSlot = _galleryDraft.IndexOf(def);
             if (i < _galleryVehicleButtons.Count)
             {

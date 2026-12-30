@@ -12,7 +12,7 @@ internal static class GenevaRoadway
     private const string Root = "res://assets/models/geneva/";
     // Keep the survey paint visible across the 5.035 m race deck, with kerbs below it.
     private const float Asphalt = 4.94f, Surface = 5.052f, Paint = 5.068f, Island = 4.984f, Kerb = 5.00f;
-    private static readonly Color Road = new("#525761"), Stone = new("#a89f94"), Edge = new("#c7c0b8");
+    private static readonly Color Road = new("#72767c"), Stone = new("#a89f94"), Edge = new("#c7c0b8");
     private static readonly Color[] PaintColors =
     {
         new("#e9e6dc"), new("#f2c200"), new("#2f6fd0"), new("#a8382c"), new("#3f8c4a"), new("#c48a3a"),
@@ -21,23 +21,31 @@ internal static class GenevaRoadway
 
     public static bool Build(RaceWorld world)
     {
+        // Local survey files are independent. Losing one must not suppress the other.
         var streets = new District(world.Route);
-        if (!RuntimeAssets.Exists(Root + "roadway.bin"))
+        bool Load(string file, bool paint)
         {
-            return false;
+            if (!RuntimeAssets.Exists(Root + file)) return false;
+            try
+            {
+                var bytes = RuntimeAssets.GetBytes(Root + file);
+                if (paint) ReadPaint(streets, bytes);
+                else ReadRoads(streets, bytes);
+                return true;
+            }
+            catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException or IndexOutOfRangeException)
+            {
+                GD.PushWarning($"[GenevaRoadway] {file}: {e.Message}");
+                return false;
+            }
         }
-        try
-        {
-            ReadRoads(streets, RuntimeAssets.GetBytes(Root + "roadway.bin"));
-            if (RuntimeAssets.Exists(Root + "roadmarks.bin"))
-                ReadPaint(streets, RuntimeAssets.GetBytes(Root + "roadmarks.bin"));
-        }
-        catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException or IndexOutOfRangeException)
-        {
-            GD.PushWarning($"[GenevaRoadway] Using centre lines: {e.Message}");
-            return false;
-        }
-        return streets.Commit(world);
+        bool roads = Load("roadway.bin", false);
+        bool paint = Load("roadmarks.bin", true);
+        streets.Commit(world);
+        var guides = new ZurichMarkings(world.Route);
+        guides.Build(streets.HasPaint).Commit(world, "RoadMarkings_GenevaGuides", world.SwissPaint, false);
+        GD.Print($"[GenevaRoadway] roads={roads} surveyPaint={paint} guides=true");
+        return roads;
     }
 
     // Both files pack little-endian columns on four-byte boundaries. Keep the column views
@@ -116,7 +124,16 @@ internal static class GenevaRoadway
     private sealed class District
     {
         private readonly HashSet<Vector2I> _near = new();
-        private readonly Dictionary<Vector2I, Tile> _tiles = new();
+        private readonly Dictionary<(Vector2I Cell, int Finish), Tile> _tiles = new();
+        private readonly HashSet<Vector2I> _paintCells = new();
+        public bool HasPaint(Vector3 point)
+        {
+            var cell = new Vector2I(Mathf.FloorToInt(point.X), Mathf.FloorToInt(point.Z));
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                if (_paintCells.Contains(cell + new Vector2I(x,z))) return true;
+            return false;
+        }
         public GenevaPavement Pavement { get; }
 
         public District(TrackRoute route)
@@ -137,7 +154,16 @@ internal static class GenevaRoadway
         {
             var cell = Cell((a + b + c + d) * 0.25f);
             if (!_near.Contains(cell)) return;
-            if (!_tiles.TryGetValue(cell, out Tile? tile)) _tiles[cell] = tile = new Tile();
+            // Reserve the survey footprint before adding racing guides in unpainted areas.
+            if (y >= Surface)
+            {
+                var lo = (Vector2I)a.Min(b).Min(c).Min(d).Floor();
+                var hi = (Vector2I)a.Max(b).Max(c).Max(d).Floor();
+                for (int x = lo.X; x <= hi.X; x++)
+                for (int z = lo.Y; z <= hi.Y; z++) _paintCells.Add(new Vector2I(x,z));
+            }
+            int finish = y >= Surface ? 2 : y == Asphalt ? 0 : 1;
+            if (!_tiles.TryGetValue((cell, finish), out Tile? tile)) _tiles[(cell, finish)] = tile = new Tile();
             tile.Quad(a, b, c, d, y, color);
         }
 
@@ -191,10 +217,14 @@ internal static class GenevaRoadway
 
         public bool Commit(RaceWorld world)
         {
-            var material = MeshBatch.VertexColorMaterial(0.78f);
+            var asphalt = PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
+            var stone = PbrMaterialLibrary.StreetFinish("modern_granite_paving");
             int triangles = 0;
-            foreach (var (cell, tile) in _tiles)
-                triangles += tile.Commit(world, $"RoadMarkings_Geneva_{cell.X}_{cell.Y}", material);
+            foreach (var (key, tile) in _tiles)
+            {
+                Material material = key.Finish switch { 0 => asphalt, 1 => stone, _ => world.SwissPaint };
+                triangles += tile.Commit(world, $"RoadMarkings_Geneva_{key.Finish}_{key.Cell.X}_{key.Cell.Y}", material);
+            }
             GD.Print($"[GenevaRoadway] tiles={_tiles.Count} triangles={triangles}");
             return triangles > 0;
         }

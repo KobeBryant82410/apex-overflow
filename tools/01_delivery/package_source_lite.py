@@ -23,12 +23,16 @@ ROOT_FILES = (
     "创建桌面快捷方式.bat",
 )
 INCLUDE_DIRS = ("engine", "tools", "docs", "art_sources", "release/godot/assets")
+ASSET_CATEGORIES = {"ai", "audio", "crowd", "fonts", "materials", "models", "nature", "sky", "ui"}
+ART_CATEGORIES = {"exterior_wall", "hongkong_facades", "material_library"}
 SKIP_DIRS = {
     ".git", ".godot", ".mono", ".tools", ".preview-tmp", ".collab",
-    "bin", "obj", "__pycache__", "native-engine", "node_modules",
+    ".pytest_cache", ".ruff_cache", "bin", "obj", "__pycache__", "native-engine",
+    "node_modules", "logs", "screenshots", "captures", "evidence",
+    "test-results", "test_output", "test-output",
 }
-SKIP_SUFFIXES = {".pyc", ".user", ".lnk", ".tmp", ".part", ".bak"}
-SKIP_NAMES = {"desktop.ini", "thumbs.db"}
+SKIP_SUFFIXES = {".pyc", ".user", ".lnk", ".tmp", ".part", ".bak", ".log"}
+SKIP_NAMES = {"desktop.ini", "thumbs.db", ".ds_store"}
 STORED = {".jpg", ".jpeg", ".png", ".webp", ".ico", ".mp3", ".ogg", ".wav", ".zip", ".gz"}
 REQUIRED = {
     "README.md",
@@ -41,8 +45,14 @@ REQUIRED = {
     "engine/scripts/SkyAtmosphere.cs",
     "tools/01_delivery/package_native_zip.py",
     "tools/01_delivery/package_source_lite.py",
-    "docs/TECHNICAL_ARCHITECTURE.md",
+    "docs/architecture/TECHNICAL_ARCHITECTURE.md",
     "art_sources/hongkong_facades/README.md",
+    "art_sources/material_library/README.md",
+    "art_sources/material_library/library_manifest.json",
+    "art_sources/material_library/HorizonsMaterialLibrary.blend",
+    "art_sources/material_library/blender_assets.cats.txt",
+    "release/godot/assets/materials/pbr_library/catalog.json",
+    "release/godot/assets/materials/roof/roof_manifest.json",
     "release/godot/assets/models/city_trees_scan/tree_small_02/tree_small_02_1k.gltf",
     "release/godot/assets/nature/plants/fir_sapling_medium/fir_sapling_medium_1k.gltf",
     "release/godot/assets/ai/overtake_policy.json",
@@ -51,7 +61,7 @@ REQUIRED = {
 
 def skipped(relative: Path) -> bool:
     parts = relative.parts
-    if SKIP_DIRS.intersection(parts):
+    if SKIP_DIRS.intersection(part.lower() for part in parts):
         return True
     if relative.as_posix().startswith("engine/assets/"):
         return True
@@ -90,7 +100,33 @@ def forbidden(relative: str) -> bool:
         return True
     if relative.startswith("release/") and not relative.startswith("release/godot/assets/"):
         return True
-    return bool(SKIP_DIRS.intersection(path.parts)) or relative.endswith(".pyc")
+    if SKIP_DIRS.intersection(part.lower() for part in path.parts):
+        return True
+    return path.suffix.lower() in SKIP_SUFFIXES
+
+
+def validate_categories(sizes: dict[str, int]) -> None:
+    missing_assets = sorted(
+        category for category in ASSET_CATEGORIES
+        if not any(name.startswith(f"release/godot/assets/{category}/") for name in sizes)
+    )
+    if missing_assets:
+        raise ValueError(f"Missing runtime asset categories: {missing_assets}")
+    missing_art = sorted(
+        category for category in ART_CATEGORIES
+        if not any(name.startswith(f"art_sources/{category}/") for name in sizes)
+    )
+    if missing_art:
+        raise ValueError(f"Missing art source categories: {missing_art}")
+    for name in sizes:
+        path = Path(name)
+        if name.startswith("release/godot/assets/"):
+            category = path.parts[3]
+            if category not in ASSET_CATEGORIES:
+                raise ValueError(f"Uncategorized runtime asset: {name}")
+        elif name.startswith("art_sources/"):
+            if len(path.parts) < 3 or path.parts[1] not in ART_CATEGORIES:
+                raise ValueError(f"Uncategorized art source: {name}")
 
 
 def verify(path: Path, expected: dict[str, int] | None = None) -> None:
@@ -108,6 +144,7 @@ def verify(path: Path, expected: dict[str, int] | None = None) -> None:
         missing = sorted(REQUIRED - sizes.keys())
         if missing:
             raise ValueError(f"Missing required entries: {missing}")
+        validate_categories(sizes)
         if expected is not None and sizes != expected:
             raise ValueError("Archive entries or sizes differ from the source inventory")
         print(f"Checking CRC for {len(sizes)} entries...", flush=True)

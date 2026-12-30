@@ -8,13 +8,13 @@ namespace ApexOverflowNative;
 /// 真实 DEM 高模山体（Godot 4 原生）。数据来自 Mapzen / AWS Open Data Terrain Tiles
 /// 的 Matterhorn / Eiger / Dolomites / Mont Blanc 真实高程，经 tools/build_dem_mountains.py
 /// 烘焙为 512×512 的 16-bit 高度图与 sRGB 反照率图（assets/nature/mountains）。
-/// 运行期装配为 512×320 规则 XZ 网格：每座 164,673 顶点 / 327,680 三角面，
+/// 运行期装配为 512×512 规则 XZ 网格：每座 263,169 顶点 / 524,288 三角面，
 /// 以 MultiMesh 实例化到远景山环与无尽模式阿尔卑斯章节，替代旧程序化圆锥山。
 /// </summary>
 public static class DemMountainKit
 {
     public const int GridX = 512;
-    public const int GridZ = 320;
+    public const int GridZ = 512;
     public const int TextureSize = 512;
     public const int TrianglesPerVariant = GridX * GridZ * 2;
     public const string Root = "res://assets/nature/mountains";
@@ -158,6 +158,25 @@ public static class DemMountainKit
             heights[i] = (hd[o] * 256f + hd[o + 1]) / 65535f;
         }
 
+        // Carve secondary ridges into the elevation samples before deriving normals.
+        // Keep the zero skirt and preserve the measured summit elevation.
+        using var erosion = new FastNoiseLite
+        {
+            Seed = 7381 + Array.IndexOf(VariantIds, id) * 83,
+            Frequency = .026f, FractalType = FastNoiseLite.FractalTypeEnum.Ridged,
+            FractalOctaves = 5, FractalGain = .49f, FractalLacunarity = 2.16f,
+            DomainWarpEnabled = true, DomainWarpAmplitude = 13f, DomainWarpFrequency = .012f
+        };
+        for (int z = 0; z < size; z++)
+        for (int x = 0; x < size; x++)
+        {
+            int k = z * size + x;
+            float h = heights[k];
+            float mask = Mathf.SmoothStep(.012f, .19f, h) * (1f - Mathf.SmoothStep(.88f, 1f, h));
+            float flutes = erosion.GetNoise2D(x, z * .68f + h * 17f);
+            heights[k] = Mathf.Clamp(h + mask * (.076f * flutes - .012f), 0f, 1f);
+        }
+
         int vx = GridX + 1;
         int vz = GridZ + 1;
         int vertexCount = vx * vz;
@@ -203,7 +222,7 @@ public static class DemMountainKit
                 // texel apart therefore needs (size-1)/4 scaling to recover
                 // dh/dx, then ~1.35x for the placed mountain aspect ratio.
                 // The old divide-by-pixel step flattened every normal toward
-                // +Y, which made the 327k-triangle DEMs look like flat cutouts.
+                // +Y, which made the 524k-triangle DEMs look like flat cutouts.
                 const float slopeScale = 160f;
                 float fx = (hR - hL) * slopeScale;
                 float fz = (hD - hU) * slopeScale;
@@ -328,21 +347,22 @@ public static class DemMountainKit
             if (list.Count == 0) continue;
             var asset = GetVariant(v);
             if (asset == null) continue;
-            var mm = new MultiMesh
+            // Distant peaks share geometry but span opposite sides of a route.
+            // Give each a culling box so looking ahead does not submit the whole ring.
+            for (int k = 0; k < list.Count; k++)
             {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                Mesh = asset.Mesh,
-                InstanceCount = list.Count,
-            };
-            for (int k = 0; k < list.Count; k++) mm.SetInstanceTransform(k, list[k]);
-            var mmi = new MultiMeshInstance3D
-            {
-                Name = $"{namePrefix}_{asset.Id}",
-                Multimesh = mm,
-                MaterialOverride = material,
-                CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-            };
-            parent.AddChild(mmi);
+                var mm = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = asset.Mesh, InstanceCount = 1
+                };
+                mm.SetInstanceTransform(0, list[k]);
+                parent.AddChild(new MultiMeshInstance3D
+                {
+                    Name = $"{namePrefix}_{asset.Id}_{k}", Multimesh = mm, MaterialOverride = material,
+                    CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
+                });
+            }
             AddPlacementStats(list.Count, asset.Triangles);
         }
     }
@@ -369,8 +389,9 @@ public static class DemMountainKit
             float rd = (float)rng.NextDouble();
             float r2 = (float)rng.NextDouble();
             float h = Mathf.Lerp(minHeight, maxHeight, Mathf.Pow(rd, 0.82f));
-            float halfW = h * Mathf.Lerp(0.64f, 0.84f, r2);
-            float halfZ = halfW * Mathf.Lerp(0.86f, 1.16f, (float)rng.NextDouble());
+            // Wider shoulders reveal the erosion channels instead of vertical spikes.
+            float halfW = h * Mathf.Lerp(1.85f, 2.56f, r2);
+            float halfZ = halfW * Mathf.Lerp(0.78f, 1.02f, (float)rng.NextDouble());
             float jitter = ((float)rng.NextDouble() - 0.5f) * (full / Mathf.Max(1, count)) * 0.55f;
             float ang = startAngle + arcSpan * (i + 0.5f + jitter / full * count * 0.5f) / count;
             if (arcSpan >= full - 0.01f) ang = startAngle + full * (i + (float)rng.NextDouble() * 0.62f) / count;
@@ -394,7 +415,7 @@ public static class DemMountainKit
                 if (minRouteDistance(pos) < need) continue;
             }
             float yaw = (float)rng.NextDouble() * full;
-            var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(halfW, h, halfZ));
+            var basis = new Basis(Vector3.Up, yaw) * Basis.FromScale(new Vector3(halfW, h, halfZ));
             int variant = ((i + variantOffset) % VariantIds.Length + VariantIds.Length) % VariantIds.Length;
             buckets[variant].Add(new Transform3D(basis, new Vector3(pos.X, baseY, pos.Z)));
         }

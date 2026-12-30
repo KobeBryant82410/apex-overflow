@@ -86,12 +86,36 @@ internal static class HarbourRoadPaint
         {
             if(!int.TryParse(file.GetLine(),out int s)) continue;
             float w=Mathf.Min(road.HalfWidthAt(s),road.HalfWidthAt(s+10))-.56f;
-            if(reserved.Count%3==1) Crossing(s,w); else Junction(s,w);
+            bool busy=s is >850 and <3550 or >7880 and <12600 or >13400 and <14300;
+            if(busy)
+            {
+                Junction(s,w);
+                // Signal-controlled crossings have yellow bars, a stop line and a clear box.
+                Stroke(s-6.6f,-w,s-6.6f,w,.29f,white);
+                for(float x=-w+.32f;x<w-.15f;x+=.59f)Stroke(s-5.4f,x,s-1.1f,x,.21f,yellow);
+                crossings++;
+                foreach(int side in new[]{-1,1})
+                {
+                    var p=Point(s-5,side*(road.HalfWidthAt(s-5)+1.45f));
+                    var normal=-road.SampleTangent(s); float yaw=Mathf.Atan2(normal.X,normal.Z);
+                    var b=Batch(s); var metal=new Color("#515954");
+                    b.Cylinder(p-Vector3.Up*.35f,.088f,.058f,3.65f,14,metal);
+                    b.Box(p+Vector3.Up*2.86f,new(.46f,1.12f,.21f),new("#1e2b2c"),yaw);
+                    for(int j=-1;j<=1;j++)
+                    {
+                        var q=p+Vector3.Up*(2.86f+j*.34f)+normal*.12f;
+                        b.Box(q+Vector3.Up*.146f+normal*.06f,new(.3f,.038f,.22f),metal,yaw);
+                        b.Box(q,new(.20f,.20f,.045f),j<0?new("#4cf6a0"):new("#313435"),yaw);
+                    }
+                    b.Box(p+Vector3.Up*1.07f+normal*.09f,new(.19f,.29f,.14f),yellow,yaw);
+                }
+            }
+            else if(reserved.Count%3==1) Crossing(s,w); else Junction(s,w);
             reserved.Add(s);
         }
         for(int s=76;s<road.Length-20;s+=56)
         {
-            if(reserved.Exists(j=>s>j-22 && s<j+21))continue;
+            if(reserved.Exists(j=>s>j-22 && s<j+21) || s is 132 or 1476 or 2708 or 5116 or 7972 or 11556 or 16204)continue;
             bool tunnel=world.IsInsideTunnel(s);
             int lanes=HongKongCircuit.Lanes(s);
             float w=road.HalfWidthAt(s);
@@ -106,6 +130,20 @@ internal static class HarbourRoadPaint
                     Words(s-3,x,"慢駛",size);Words(s+.45f,x,"SLOW",size*.8f);legends++;
                 }
             }
+        }
+        // Flush tram rails on the two island tram corridors. No collision geometry.
+        foreach(var (start,end) in new[]{(890,1490),(2150,3460)})
+            for(int s=start;s<end;s+=5)foreach(float axis in new[]{-1.5f,1.5f})foreach(float offset in new[]{-.5335f,.5335f})
+            {
+                var b=Batch(s);float x=axis+offset;
+                Vector3 Rail(int st,float dx)=>Point(st,x+dx)-Vector3.Up*.035f;
+                b.Quad(Rail(s,-.073f),Rail(s,.073f),Rail(s+5,.073f),Rail(s+5,-.073f),new("#333738"),Vector3.Up);
+                b.Quad(Rail(s,-.035f)+Vector3.Up*.005f,Rail(s,.024f)+Vector3.Up*.005f,Rail(s+5,.024f)+Vector3.Up*.005f,Rail(s+5,-.035f)+Vector3.Up*.005f,new("#aeb2af"),Vector3.Up);
+            }
+        foreach(var (s,zh,en) in new[]{(110,"中環","CENTRAL"),(1480,"金鐘","ADMIRALTY"),(2730,"灣仔","WAN CHAI"),(5140,"紅隧","CHT"),(7960,"尖沙咀","TSIM SHA TSUI"),(11590,"西九龍","W KOWLOON"),(16195,"西隧","WHC")})
+        {
+            float x=road.HalfWidthAt(s)*.46f;
+            Words(s-2.4f,x,zh,.92f); Words(s+.5f,x,en,.43f);
         }
         var material=MeshBatch.VertexColorMaterial(.74f);
         material.EmissionEnabled=true;material.Emission=new Color(.055f,.043f,.019f);

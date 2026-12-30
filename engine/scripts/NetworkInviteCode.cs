@@ -141,7 +141,9 @@ public static class NetworkInviteCode
 		return true;
 	}
 
-	public static string? DetectLanAddress()
+	public static string? DetectLanAddress() => DetectAddress(true) ?? DetectAddress(false);
+
+	public static string? DetectAddress(bool tailscale)
 	{
 		try
 		{
@@ -150,11 +152,13 @@ public static class NetworkInviteCode
 			NetworkInterface[] allNetworkInterfaces = NetworkInterface.GetAllNetworkInterfaces();
 			foreach (NetworkInterface networkInterface in allNetworkInterfaces)
 			{
+				bool isTail = (networkInterface.Name + " " + networkInterface.Description).Contains("Tailscale", StringComparison.OrdinalIgnoreCase);
+				if (isTail != tailscale) continue;
 				bool flag = networkInterface.OperationalStatus != OperationalStatus.Up;
 				if (!flag)
 				{
 					NetworkInterfaceType networkInterfaceType = networkInterface.NetworkInterfaceType;
-					bool flag2 = ((networkInterfaceType == NetworkInterfaceType.Loopback || networkInterfaceType == NetworkInterfaceType.Tunnel) ? true : false);
+					bool flag2 = ((networkInterfaceType == NetworkInterfaceType.Loopback || (!isTail && networkInterfaceType == NetworkInterfaceType.Tunnel)) ? true : false);
 					flag = flag2;
 				}
 				if (flag)
@@ -194,6 +198,7 @@ public static class NetworkInviteCode
 							continue;
 						}
 						byte[] addressBytes = unicastAddress.Address.GetAddressBytes();
+						if (isTail && (addressBytes[0] != 100 || addressBytes[1] is < 64 or > 127)) continue;
 						if (addressBytes[0] != 169 || addressBytes[1] != 254)
 						{
 							int num2 = (flag4 ? 100 : 20);

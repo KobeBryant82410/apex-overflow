@@ -179,12 +179,19 @@ public static class SurfaceMaterials
         BindTexture(material, "normal_tex", TexturePath(main, "nor"));
         material.SetShaderParameter("detail_reference", ReferenceLuma(main));
 
-        string secondary = main == "clean_asphalt" ? "clean_asphalt" : "aerial_grass_rock";
-        BindTexture(material, "secondary_tex", TexturePath(secondary, "diff"));
+        if (main == "snow_02")
+        {
+            BindTexture(material, "secondary_tex", GroundRoot + "rock_albedo.jpg");
+            BindTexture(material, "secondary_nor", "res://assets/nature/rocks/rock_face_02/textures/rock_face_02_nor_gl_2k.jpg");
+            material.SetShaderParameter("secondary_reference", .278f);
+            return;
+        }
+        string secondary = main switch { "clean_asphalt" => "clean_asphalt", "red_sand" => "bicolour_gravel", _ => "aerial_grass_rock" };
+        BindTexture(material, "secondary_tex", main == "forest_ground_04" ? GroundRoot + "grass.webp" : TexturePath(secondary, "diff"));
         BindTexture(material, "secondary_nor", TexturePath(secondary, "nor"));
         material.SetShaderParameter(
             "secondary_reference",
-            secondary == "clean_asphalt" ? AsphaltReferenceLuma : GrassRockReferenceLuma);
+            main == "forest_ground_04" ? .36f : secondary == "clean_asphalt" ? AsphaltReferenceLuma : GrassRockReferenceLuma);
     }
 
     /* ------------------------------------------------------------------ */
@@ -199,8 +206,8 @@ public static class SurfaceMaterials
             ResourceName = $"DemMountain_{kind}_Spatial",
             Shader = MountainShader,
         };
-        BindTexture(material, "detail_tex", TexturePath("forest_ground_04", "diff"));
-        BindTexture(material, "detail_nor", TexturePath("forest_ground_04", "nor"));
+        BindTexture(material, "detail_tex", GroundRoot + "rock_albedo.jpg");
+        BindTexture(material, "detail_nor", "res://assets/nature/rocks/rock_face_02/textures/rock_face_02_nor_gl_2k.jpg");
         SetMountainStyle(material, tint, snowAmount, rockColor, snowColor, kind);
         return material;
     }
@@ -277,7 +284,7 @@ public static class SurfaceMaterials
             if (bytes != null && bytes.Length > 0)
             {
                 var image = new Image();
-                if (image.LoadJpgFromBuffer(bytes) == Error.Ok)
+                if ((resPath.EndsWith(".webp") ? image.LoadWebpFromBuffer(bytes) : image.LoadJpgFromBuffer(bytes)) == Error.Ok)
                 {
                     image.GenerateMipmaps();
                     texture = ImageTexture.CreateFromImage(image);
@@ -549,6 +556,11 @@ void fragment() {
 	grain *= 1.0 + (streaks - 0.5) * 0.14 * mix(0.35, 1.0, long_fade);
 
 	vec3 albedo = v_color * tx * grain * brightness;
+	if (abs(COLOR.a - 0.5) < 0.01) {
+		float joint = abs(fract(along * (3.6 / 5.5) + 0.5) - 0.5) * 5.5;
+		float cut = (1.0 - smoothstep(0.01, 0.035, joint)) * near_f;
+		albedo = vec3(0.172, 0.175, 0.17) * mix(vec3(1.0), tx, 0.23) * grain * (1.0 - 0.62 * cut);
+	}
 	if (hk_road_paint) {
 		vec2 tst_uv = (p - vec2(774.512, 1672.257)) / vec2(80.6394, 27.0577);
 		vec2 central_uv = (p - vec2(-483.049, 2698.257)) / vec2(43.8773, 41.8538);
@@ -719,22 +731,26 @@ void fragment() {
 	if (terrain_kind < 0.5) {
 		// Alpine snowfield with exposed rock shelves and wind-scoured patches.
 		vec3 snow_base = base_color * main_col * terrain_gain * (0.78 + 0.38 * meso + 0.14 * (fine - 0.5));
-		float rock_patch = smoothstep(0.42, 0.69, macro * 0.58 + meso * 0.46 + (fine - 0.5) * 0.18);
-		vec3 rock_col = vec3(0.098, 0.104, 0.120) * clamp(0.44 + sec_luma * 0.76, 0.35, 1.85);
-		albedo = mix(snow_base, rock_col, rock_patch * 0.80);
-		float drift = sin(p.x * 0.19 + p.y * 0.11 + meso * 5.0);
-		albedo *= 1.0 + drift * 0.045 * (1.0 - rock_patch);
-		snow_mix = smoothstep(0.58, 0.86, snow_amount + (macro - 0.5) * 0.55) * 0.80;
-		vec3 cap = snow_color * (0.42 + 0.16 * clamp(main_col.g, 0.55, 1.45)) * (0.86 + 0.20 * fine);
-		albedo = mix(albedo, cap, snow_mix);
-		micro_normal = 0.55;
+        float relief = 1.0 - abs(wn.y);
+        float strata = v_world_pos.y + dot(p,vec2(.12,-.08)) + 2.3*meso;
+        float fracture = abs(sin(strata*1.13 + fine*.74));
+        float face = smoothstep(.17,.39,relief + .15*(meso-.5) + .055*(fine-.5) + .055*(fracture-.5) + .07*(.95-sec_luma));
+        float bedding = .68 + .40*fracture + .27*macro;
+        vec3 rock = vec3(.15,.168,.19)*bedding*clamp(sec_luma,.34,1.8);
+        snow_mix = snow_amount * (1.0-face);
+        vec3 cap = snow_color * (.42 + .16*clamp(main_col.g,.55,1.45)) * (.86 + .20*fine);
+        albedo = mix(mix(snow_base,cap,snow_amount*.74),rock,face);
+        micro_normal = .32+1.8*face;
 	} else if (terrain_kind < 1.5) {
 		// Redwood forest floor: leaf litter, damp soil, moss and rock flecks.
 		vec3 floor_col = base_color * main_col * terrain_gain;
 		floor_col *= 0.82 + 0.36 * macro + 0.10 * (fine - 0.5);
 		float moss = smoothstep(0.40, 0.72, meso * 0.58 + macro * 0.42);
 		vec3 moss_col = vec3(0.082, 0.128, 0.045) * clamp(0.45 + sec_luma * 0.70, 0.38, 1.7);
-		albedo = mix(floor_col, moss_col, moss * 0.40);
+		float blade = clamp(sec_luma,.46,1.36);
+        vec3 meadow = mix(vec3(.027,.053,.016),vec3(.108,.142,.047),smoothstep(.28,.72,macro)) * (.23+.77*blade);
+        float cover = smoothstep(.24,.64,macro*.56+meso*.34+fine*.10) * smoothstep(.64,.98,wn.y);
+        albedo = mix(mix(floor_col,moss_col,.32*moss),meadow,.52+.44*cover) * (.76+.43*meso);
 		float leaf = smoothstep(0.58, 0.82, fbm3(p * 0.21 + vec2(7.0, 2.0)));
 		albedo *= 1.0 - leaf * 0.18;
 		micro_normal = 0.75;
@@ -744,15 +760,24 @@ void fragment() {
 		sand *= 0.84 + 0.31 * macro + 0.10 * (fine - 0.5);
 		float sec_mix = smoothstep(0.42, 0.74, meso);
 		vec3 mineral = sand * (0.58 + 0.48 * sec_luma) * vec3(1.08, 0.97, 0.86);
-		sand = mix(sand, mineral, sec_mix * 0.34);
+		float gravel = smoothstep(.36,.73,meso*.69+fine*.31)*near_f;
+        sand = mix(sand, mineral, .24*sec_mix+.64*gravel);
+        sand *= 1.0 + gravel * (clamp(sec_luma,.24,1.72)-1.0)*.48;
 		float warp = fbm3(p * 0.041 + vec2(5.2, 2.6));
 		float phase = (p.x * 0.92 + p.y * 0.38) + warp * 5.4;
 		float ripple = sin(phase * 2.15 + meso * 2.0);
 		float ripple_mask = (0.35 + 0.65 * smoothstep(0.28, 0.72, macro)) * mix(0.36, 1.0, near_f);
 		sand *= 1.0 + ripple * 0.050 * ripple_mask;
-		albedo = sand;
-		ridge = cos(phase * 2.15 + meso * 2.0) * 0.11 * ripple_mask;
-		micro_normal = 0.62;
+		float strata = v_world_pos.y + dot(p,vec2(.065,-.018)) + 3.2*meso+1.5*fine;
+        float seam = smoothstep(.15,.68,abs(sin(strata*1.6+.45*fine)));
+        float cliff = smoothstep(.023,.22,1.0-abs(wn.y)+.11*(meso-.5));
+        vec3 ochre = mix(vec3(.135,.048,.023),vec3(.30,.133,.064),macro);
+        albedo = mix(sand, ochre*(.76+.18*seam+.24*(fine-.5))*clamp(.25+.69*sec_luma,.47,1.42),cliff*.72);
+		// Grade the sand and shoulders together, fading into the sunlit far mesas.
+        float foreground = 1.0 - smoothstep(68.0, 205.0, cam_dist);
+        albedo *= mix(vec3(1.0), vec3(.72,.565,.50), foreground);
+        ridge = cos(phase * 2.15 + meso * 2.0) * 0.11 * ripple_mask;
+		micro_normal = .62 + gravel*.8;
 	} else {
 		// Neon wet ground: fine asphalt grain, concrete seams and mirror puddles.
 		vec3 wet_base = base_color * main_col * terrain_gain;
@@ -816,6 +841,7 @@ uniform float snow_amount : hint_range(0.0, 1.0) = 0.82;
 uniform float mountain_mode : hint_range(0.0, 3.0) = 0.0;
 uniform float detail_scale : hint_range(0.001, 0.05) = 0.0105;
 uniform float normal_strength : hint_range(0.0, 2.0) = 0.74;
+uniform vec3 range_weights = vec3(0.0);
 uniform float strata_weight : hint_range(0.0, 1.5) = 0.26;
 
 varying vec3 v_world_pos;
@@ -839,9 +865,9 @@ vec3 triplanar_normal(vec3 p, vec3 bw, float scale) {
 	vec3 ny = texture(detail_nor, p.xz * scale).xyz * 2.0 - 1.0;
 	vec3 nz = texture(detail_nor, p.xy * scale).xyz * 2.0 - 1.0;
 	vec3 bump = vec3(0.0);
-	bump += bw.x * vec3(nx.z, nx.y, nx.x);
-	bump += bw.y * vec3(ny.x, ny.z, ny.y);
-	bump += bw.z * vec3(nz.x, nz.y, nz.z);
+	bump += bw.x * vec3(0.0, nx.y, nx.x);
+	bump += bw.y * vec3(ny.x, 0.0, ny.y);
+	bump += bw.z * vec3(nz.x, nz.y, 0.0);
 	return bump;
 }
 
@@ -867,9 +893,9 @@ void fragment() {
 	float n1 = fbm3(p.xz * 0.0042 + p.y * vec2(0.0022, 0.0014) + vec2(2.1, 7.3));
 	float n2 = fbm3(p.xz * 0.0150 + p.y * vec2(0.0060, 0.0030) + vec2(19.4, 4.8));
 
-	float strata_arg = p.y * 0.095 + n1 * 5.6 + p.x * 0.0030 + p.z * 0.0022;
+	float strata_arg = p.y * 0.063 + n1 * 13.0 + n2 * 5.0 + p.x * 0.019 - p.z * 0.027;
 	float strata_sin = sin(strata_arg);
-	float strata01 = 0.5 + 0.5 * strata_sin;
+	float strata01 = mountain_mode < 1.5 ? mix(n1, n2, 0.68) : 0.5 + 0.5 * strata_sin;
 	float strata_fine = 0.5 + 0.5 * sin(strata_arg * 2.07 + n2 * 2.2);
 	float crevice = smoothstep(0.52, 0.78, n2) * 0.42 + smoothstep(0.55, 0.82, strata_fine) * 0.26;
 	float slope = clamp(1.0 - wn.y, 0.0, 1.0);
@@ -880,7 +906,7 @@ void fragment() {
 
 	vec3 albedo;
 	float snow_mix = 0.0;
-	float cos_strata = cos(strata_arg);
+	float cos_strata = mountain_mode < 1.5 ? (n2 - n1) : cos(strata_arg);
 
 	if (mountain_mode < 0.5) {
 		// Alpine: DEM snow distribution drives real snow gullies, with steep
@@ -888,14 +914,15 @@ void fragment() {
 		float dem_l = dot(v_color, vec3(0.2126, 0.7152, 0.0722));
 		float dem_snow = smoothstep(0.27, 0.58, dem_l);
 		float alt = smoothstep(0.15, 0.76, h01 + (n1 - 0.5) * 0.23);
-		float flatness = smoothstep(0.18, 0.80, wn.y + (n2 - 0.5) * 0.27);
+		float flatness = smoothstep(0.42, 0.91, wn.y + (n2 - 0.5) * 0.21);
 		float cap = smoothstep(0.035, 0.22, h01);
 		float sn = snow_amount * cap * flatness * (0.30 + 0.95 * alt) * (0.26 + 0.94 * dem_snow);
 		sn = sn * (0.72 + 0.55 * n2) + smoothstep(0.72, 0.93, alt) * dem_snow * snow_amount * 0.27;
-		snow_mix = clamp(sn, 0.0, 0.96);
+		float snowline = smoothstep(0.32, 0.74, h01 + 0.38 * (n1 - 0.5) + 0.15 * (n2 - 0.5));
+        snow_mix = clamp(max(sn, snowline * (0.10 + 0.90 * flatness) * snow_amount), 0.0, 0.96);
 
 		vec3 snow_alb = snow_color * (0.48 + 0.22 * clamp(det, 0.55, 1.50)) * (0.86 + 0.18 * n2);
-		albedo = mix(rock_albedo, snow_alb, snow_mix);
+		albedo = mix(rock_albedo * 0.63, snow_alb * 1.21, smoothstep(0.17, 0.79, snow_mix));
 	} else if (mountain_mode < 1.5) {
 		// Redwood: forested lower slopes, exposed grey-brown rock along ridges.
 		vec3 forest_rock = (rock_mix * 1.28 + vec3(0.018, 0.022, 0.016)) * rock_det;
@@ -904,11 +931,11 @@ void fragment() {
 		albedo = mix(forest_rock, foliage, veg * 0.68) * (1.0 - 0.13 * crevice);
 	} else if (mountain_mode < 2.5) {
 		// Dune canyon: warm sandstone strata and pale wind-scoured ledges.
-		vec3 warm_band = mix(tint_color, snow_color, 0.55);
+		vec3 warm_band = tint_color * vec3(1.32,1.19,1.07);
 		float band = smoothstep(0.24, 0.80, strata01 * 0.72 + n2 * 0.28);
 		vec3 canyon = mix(rock_mix, warm_band, band * 0.50);
 		canyon *= (0.72 + 0.48 * det) * (0.76 + 0.30 * strata01) * (1.0 - 0.16 * crevice);
-		albedo = canyon;
+		albedo = canyon * vec3(1.04,1.21,1.33) * mix(1.0,0.81,far_f);
 	} else {
 		// Night city backdrop (rarely used): deep indigo stone.
 		vec3 city_rock = mix(rock_color, tint_color, clamp(0.35 + 0.45 * n1, 0.0, 1.0));
@@ -919,11 +946,22 @@ void fragment() {
 	float skirt = 1.0 - smoothstep(0.0, 0.075, h01);
 	vec3 skirt_color = tint_color * (0.74 + 0.34 * det);
 	albedo = mix(albedo, skirt_color, skirt * 0.76);
+    // The distant silhouette must not inherit the palette of a different chapter.
+    if (dot(range_weights,vec3(1.0)) > 0.5) {
+        vec3 fir = mix(vec3(.032,.068,.046),vec3(.106,.119,.12),smoothstep(.25,.73,slope+.25*n2));
+        vec3 sandstone = mix(vec3(.13,.045,.026),vec3(.29,.115,.06),n1*.56+n2*.44);
+        albedo = albedo*range_weights.x + (fir*range_weights.y + sandstone*range_weights.z)*rock_det;
+        snow_mix *= range_weights.x;
+    }
+    // Air perspective separates the near spur from the distant range.
+    float haze = smoothstep(950.0, 7500.0, cam_dist) * 0.28;
+    vec3 air = mix(vec3(.33,.44,.59),vec3(.21,.096,.069),max(step(1.5,mountain_mode),range_weights.z));
+    albedo = mix(albedo,air,haze);
 
 	vec3 bump = triplanar_normal(p, bw, detail_scale * 2.15);
 	float strata_tilt = cos_strata * strata_weight;
 	bump += vec3(strata_tilt * 0.42, 0.0, -strata_tilt * 0.20);
-	float ns = normal_strength * mix(1.0, 0.46, snow_mix);
+	float ns = normal_strength * mix(1.0, 0.46, snow_mix) * (1.0 - 0.8 * far_f);
 	vec3 wn_pert = normalize(wn + bump * ns);
 	NORMAL = to_view_normal(wn_pert);
 

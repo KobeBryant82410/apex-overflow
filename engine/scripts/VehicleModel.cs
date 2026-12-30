@@ -477,7 +477,7 @@ public sealed partial class VehicleVisual : Node3D
             or ("aston-martin-vulcan", "paint") or ("pagani-zonda-c12", "car_paint")
             or ("bmw-m3-e46", "car_paint_-_all_colors"))
         {
-            SetPaint(bm, def.Primary, 0.45f, 0.28f, 0.70f, 0.15f, 0.06f);
+            SetPaint(bm, showroom ? ShowroomPaintBoost(def.Primary) : def.Primary, 0.37f, showroom ? 0.18f : 0.25f, 0.88f, 0.085f, 0.045f);
             return;
         }
         if (def.Id == "amg-gt-black" && mat == "material_12")
@@ -767,8 +767,8 @@ public sealed partial class VehicleVisual : Node3D
     private static Color ShowroomPaintBoost(Color color)
     {
         color.ToHsv(out float hue, out float saturation, out float value);
-        saturation = Mathf.Clamp(saturation * 1.14f + 0.03f, 0f, 1f);
-        value = Mathf.Clamp(value * 1.26f + 0.04f, 0f, 1f);
+        saturation += 0.22f * saturation * (1f - saturation);
+        value += 0.34f * value * (1f - value);
         return Color.FromHsv(hue, saturation, value, color.A);
     }
 

@@ -5,6 +5,9 @@ namespace ApexOverflowNative;
 
 internal static class GenevaCircuit
 {
+    internal const string LausanneRoot = "res://assets/models/lausanne/";
+    internal static bool LausanneInstalled => RuntimeAssets.Exists(LausanneRoot + "circuit.path") &&
+        RuntimeAssets.Exists(LausanneRoot + "district.bin") && RuntimeAssets.Exists(LausanneRoot + "grass.bin");
     public const float Shoulder = 1.1f;
     private const string Root = "res://assets/models/geneva/";
 
@@ -37,18 +40,14 @@ internal static class GenevaCircuit
         return points;
     }
 
-    private static void BuildBlocks(RaceWorld world, System.IO.BinaryReader reader)
+    private static void BuildBlocks(RaceWorld world, System.IO.BinaryReader reader, string root)
     {
         bool zurich = world.Def.Id == "zurich";
-        var survey = zurich ? new GenevaRoofs(world, ZurichCircuit.Root + "roofs.bin") : null;
+        bool lausanne = world.Def.Id == "lausanne";
+        var survey = new GenevaRoofs(world, root + "roofs.bin");
         var frontage = new GenevaFrontage(world);
         var blocks = new Dictionary<Vector2I, (FacadeBatch Walls, MeshBatch Roofs)>();
         Color[] palette = { new("#decdb9"), new("#c4bab0"), new("#f2e6ca"), new("#c2c9ce"), new("#d1af93") };
-        Color[] roofs =
-        {
-            new("#8b5f50"), new("#966a58"), new("#67686b"), new("#a06b50"),
-            new("#5f6066"), new("#775c51"), new("#846c5e"), new("#585d64"),
-        };
         int count = reader.ReadInt32();
         for (int i = 0; i < count; i++)
         {
@@ -57,19 +56,34 @@ internal static class GenevaCircuit
             var cell = (Vector2I)(ring[0] / 260f).Floor();
             if (!blocks.TryGetValue(cell, out var batch))
                 blocks[cell] = batch = (new FacadeBatch(), new MeshBatch());
-            var (tint, style, storey) = zurich ? ZurichCircuit.Appearance(ring[0], height, i)
-                : GenevaFrontage.Appearance(ring, i, palette[i % palette.Length]);
-            survey?.Add(ring, height, i);
-            frontage.Add(ring, height, i, tint);
-            int wallMaterial = ExteriorWallMaterial.SelectSwiss(zurich, ring[0], height, style, i);
+            var (tint, style, storey) = lausanne ? GenevaFrontage.LausanneAppearance(ring[0], height, i)
+                : zurich ? ZurichCircuit.Appearance(ring[0], height, i)
+                : GenevaFrontage.Appearance(ring, i, palette[i % palette.Length], height);
+            int wallMaterial = ExteriorWallMaterial.SelectSwiss(world.Def.Id, ring[0], height, style, i);
+            tint = ExteriorWallMaterial.MatchTint(wallMaterial, tint, i);
+            frontage.Add(ring, height, i, tint, style, storey);
+            // Unroll the footprint in metres independently of the window grid.
+            float perimeter = 0f;
+            for (int k = 0; k < ring.Length; k++) perimeter += ring[k].DistanceTo(ring[(k + 1) % ring.Length]);
+            float offset = 0f;
             for (int k = 0; k < ring.Length; k++)
-                batch.Walls.StreetWall(At(ring[k], 4.7f), At(ring[(k + 1) % ring.Length], 4.7f), height, tint, style, storey, wallMaterial);
-            Fill(batch.Roofs, ring, height + 4.7f, zurich ? ZurichCircuit.Tile(i) : roofs[(i * 5 + i / 3) % roofs.Length]);
+            {
+                Vector2 a = ring[k], b = ring[(k + 1) % ring.Length];
+                float length = a.DistanceTo(b);
+                if (length == 0f) continue;
+                batch.Walls.StreetWall(At(a, GenevaFrontage.BaseY), At(b, GenevaFrontage.BaseY),
+                    height, tint, style, storey, wallMaterial, offset, perimeter);
+                offset += length;
+            }
+            // A survey can cover only part of the footprint. Keep a sealed cap underneath.
+            bool pitched = survey.Add(ring, height, i);
+            GenevaRoofMaterial.SelectRoof(world.Def.Id, ring[0], height, i, out var tile, out int layer, !pitched);
+            Fill(batch.Roofs, ring, height + GenevaFrontage.BaseY, GenevaRoofMaterial.EncodeTile(tile, layer));
         }
-        survey?.Commit();
         frontage.Commit();
-        var facadeMat = GenevaFrontage.CreateMaterial();
+        var facadeMat = GenevaFrontage.CreateMaterial(world.Def.Id);
         var roofMat = GenevaRoofMaterial.Create();
+        survey.Commit(roofMat);
         foreach (var block in blocks.Values)
         {
             block.Walls.Commit(world, facadeMat);
@@ -92,8 +106,9 @@ internal static class GenevaCircuit
         world.LakeMaterial = GenevaLake.CreateMaterial();
         if (world.Def.Id == "zurich") ZurichCircuit.BuildWater(world, world.LakeMaterial);
         else lake.Commit(world, "LacLeman", world.LakeMaterial, false);
-        quays.Commit(world, "GenevaQuays", MeshBatch.VertexColorMaterial(0.84f));
+        quays.Commit(world, "GenevaQuays", PbrMaterialLibrary.StreetFinish("smooth_pale_concrete"));
         if (world.Def.Id == "zurich") { ZurichCircuit.Streets(world, reader); return; }
+        if (world.Def.Id == "lausanne") { ZurichCircuit.Streets(world, reader); return; }
         GenevaHarbor.Build(world);
         bool surveyed = GenevaRoadway.Build(world);
         var streets = new MeshBatch();
@@ -111,22 +126,22 @@ internal static class GenevaCircuit
                 streets.Quad(a - offset, b - offset, b + offset, a + offset, Colors.White, Vector3.Up);
             }
         }
-        if (!surveyed) streets.Commit(world, "GenevaStreets", MeshBatch.SolidMaterial(new Color("#54565a"), 0.85f, 0f), false);
+        if (!surveyed) streets.Commit(world, "GenevaStreets", world.SwissAsphalt, false);
     }
 
     public static IEnumerable<string> BuildDistrict(RaceWorld world, float startM)
     {
         foreach (string stage in CityTreeKit.LoadStages()) yield return stage;
         bool zurich = world.Def.Id == "zurich";
-        string root = zurich ? ZurichCircuit.Root : Root;
+        string root = world.Def.Id == "lausanne" ? LausanneRoot : zurich ? ZurichCircuit.Root : Root;
         using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(RuntimeAssets.GetBytes(root + "district.bin")));
         string version = new(reader.ReadChars(4));
         if (version != (zurich ? "ZRH1" : "GVA2")) throw new System.IO.InvalidDataException(world.Def.Layout + " district version");
-        BuildBlocks(world, reader);
+        BuildBlocks(world, reader, root);
         yield return "铺设湖岸与街道";
         BuildShore(world, reader);
         world.GrassMaterial = GenevaGrass.Build(world, out var grassCoverage, out var grassBounds, root + "grass.bin");
-        if (zurich) GenevaBackdrop.Build(world, root + "surroundings.bin");
+        if (RuntimeAssets.Exists(root + "surroundings.bin")) GenevaBackdrop.Build(world, root + "surroundings.bin");
         GenevaGround.Build(world, grassCoverage, grassBounds);
         var trees = new List<CityTreeKit.TreeSpec>();
         int count = reader.ReadInt32();

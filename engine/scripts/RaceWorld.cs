@@ -37,6 +37,7 @@ public sealed partial class RaceWorld : Node3D
     private SceneStreamingDirector? _streamingDirector;
     private SceneClosureReport? _closureReport;
     private float _lastAtmoS = -9999f;
+    private ulong _lastStyleApplyMs;
     private string _lastWeatherLog = "";
     private readonly System.Random _rng;
     private readonly Dictionary<TrackTheme, WeatherPreset> _weatherByTheme = new();
@@ -67,7 +68,7 @@ public sealed partial class RaceWorld : Node3D
             BuildRoadAndTerrain();
             foreach (string stage in HongKongWorkshop.BuildDistrict(this, startM)) yield return stage;
         }
-        else if (Def.Layout is "geneva" or "zurich")
+        else if (Def.Layout is "geneva" or "zurich" or "lausanne")
         {
             BuildGroundPlane();
             BuildRoadAndTerrain();
@@ -98,11 +99,13 @@ public sealed partial class RaceWorld : Node3D
             BuildMidground();
             yield return "构建远景";
             BuildFarShell();
+            VergeGrass.Build(this, TerrainRiseAt);
+            BiomeGeometry.Build(this, TerrainRiseAt);
         }
         yield return "布置赛道设施";
         BuildGates();
         BuildRoadsideDressing();
-        if (Def.Layout is "geneva" or "zurich") GenevaStreet.Build(this);
+        if (Def.Layout is "geneva" or "zurich" or "lausanne") GenevaStreet.Build(this);
         else if (!Def.IsWorld) BuildJumpRamps();
         RebuildSpeedPads();
         string tourDir = OS.GetEnvironment("APEX_CITY_TOUR_DIR");
@@ -129,7 +132,7 @@ public sealed partial class RaceWorld : Node3D
     public override void _Ready()
     {
         _streamingDirector?.RefreshNow();
-        if (!Def.IsWorld || OS.GetEnvironment("HORIZONS_AUDIT") == "1")
+        if (OS.GetEnvironment("HORIZONS_AUDIT") == "1")
             RunSceneClosureAudit();
     }
 
@@ -177,6 +180,7 @@ public sealed partial class RaceWorld : Node3D
         public bool Active;
     }
     private readonly List<HarbourLamp> _lamps = new();
+    private readonly bool _harbourDay = HarbourTime.Instance.Day;
 
     private Vector3? _lastLampEye;
 
@@ -223,15 +227,63 @@ public sealed partial class RaceWorld : Node3D
     {
         if (Mathf.Abs(s - _lastAtmoS) < 2.5f) return;
         _lastAtmoS = s;
-        if (Def.Layout is not ("hongkong" or "zurich")) ApplyStyle(StyleAt(s));
+        if (Def.IsEndless) UpdateRangePalette(s);
+        if (Def.Layout is not ("hongkong" or "zurich"))
+        {
+            ThemeStyle target = StyleAt(s);
+            if (ThemeFeelsDifferent(CurrentStyle, target))
+            {
+                ulong now = Time.GetTicksMsec();
+                if (target.Theme != CurrentStyle.Theme || now - _lastStyleApplyMs >= 120)
+                {
+                    _lastStyleApplyMs = now;
+                    ApplyStyle(target);
+                }
+            }
+        }
         if (Def.Layout == "hongkong") _weatherFx.Visible = !IsInsideTunnel(s);
     }
+
+    private static bool ThemeFeelsDifferent(ThemeStyle a, ThemeStyle b)
+    {
+        const float colorEpsilon = 0.012f;
+        return a.Theme != b.Theme || a.Night != b.Night || a.Wet != b.Wet || a.Snow != b.Snow
+            || ColorDiff(a.SkyTop, b.SkyTop, colorEpsilon)
+            || ColorDiff(a.SkyHorizon, b.SkyHorizon, colorEpsilon)
+            || ColorDiff(a.SkyGround, b.SkyGround, colorEpsilon)
+            || ColorDiff(a.FogColor, b.FogColor, colorEpsilon)
+            || ColorDiff(a.SunColor, b.SunColor, colorEpsilon)
+            || ColorDiff(a.AmbientColor, b.AmbientColor, colorEpsilon)
+            || ColorDiff(a.GroundNear, b.GroundNear, colorEpsilon)
+            || ColorDiff(a.GroundFar, b.GroundFar, colorEpsilon)
+            || ColorDiff(a.RoadColor, b.RoadColor, colorEpsilon)
+            || ColorDiff(a.RoadEdge, b.RoadEdge, colorEpsilon)
+            || ColorDiff(a.AccentA, b.AccentA, colorEpsilon)
+            || ColorDiff(a.AccentB, b.AccentB, colorEpsilon)
+            || ColorDiff(a.BuildingBody, b.BuildingBody, colorEpsilon)
+            || ColorDiff(a.WindowWarm, b.WindowWarm, colorEpsilon)
+            || ColorDiff(a.WindowCool, b.WindowCool, colorEpsilon)
+            || Mathf.Abs(a.SunEnergy - b.SunEnergy) > 0.025f
+            || Mathf.Abs(a.AmbientEnergy - b.AmbientEnergy) > 0.02f
+            || Mathf.Abs(a.Exposure - b.Exposure) > 0.012f
+            || Mathf.Abs(a.GlowIntensity - b.GlowIntensity) > 0.02f
+            || Mathf.Abs(a.FogDensity - b.FogDensity) > 0.00002f
+            || Mathf.Abs(a.Roughness - b.Roughness) > 0.025f
+            || Mathf.Abs(a.SunPitchDeg - b.SunPitchDeg) > 0.5f
+            || Mathf.Abs(a.SunYawDeg - b.SunYawDeg) > 0.5f;
+    }
+
+    private static bool ColorDiff(Color a, Color b, float epsilon)
+        => Mathf.Abs(a.R - b.R) > epsilon || Mathf.Abs(a.G - b.G) > epsilon
+           || Mathf.Abs(a.B - b.B) > epsilon;
 
     public ThemeStyle StyleAt(float s)
     {
         if (Def.Id=="hongkong")
         {
             var style=GameData.Style(TrackTheme.City);
+            if (_harbourDay) return style;
+            style.Roughness=.56f;
             style.Night=true; style.SkyTop=new("#07112b"); style.SkyHorizon=new("#233452");
             style.SkyGround=new("#0b1925"); style.AmbientColor=new("#7787ac"); style.AmbientEnergy=.39f;
             style.SunColor=new("#abcaff"); style.SunEnergy=.15f; style.FogColor=new("#243453");
@@ -239,22 +291,17 @@ public sealed partial class RaceWorld : Node3D
             return style;
         }
         if (!Def.IsEndless) return GameData.Style(Def.Theme);
-        float block = Route.BlockLength;
-        int n = Route.ZoneThemes.Length;
-        int z = Mathf.Clamp((int)(Mathf.Clamp(s, 0f, Route.Length - 0.01f) / block), 0, n - 1);
-        float f = (s - z * block) / block;
-        const float blend = 0.13f;
-        if (f > 1f - blend && z < n - 1)
+        for (int k = 1; k < Route.ZoneThemes.Length; k++)
         {
-            float t = Mathf.SmoothStep(0f, 1f, (f - (1f - blend)) / blend);
-            return BlendStyles(ZoneStyle(z), ZoneStyle(z + 1), t);
+            float b = Route.ZoneStart(k);
+            float halfW = Mathf.Min(260f, Mathf.Min(Route.ZoneEnd(k - 1) - Route.ZoneStart(k - 1), Route.ZoneEnd(k) - Route.ZoneStart(k)) * 0.12f);
+            if (s >= b - halfW && s <= b + halfW)
+            {
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((s - (b - halfW)) / (2f * halfW), 0f, 1f));
+                return BlendStyles(ZoneStyle(k - 1), ZoneStyle(k), t);
+            }
         }
-        if (f < blend && z > 0)
-        {
-            float t = 0.5f + 0.5f * Mathf.SmoothStep(0f, 1f, f / blend);
-            return BlendStyles(ZoneStyle(z - 1), ZoneStyle(z), t);
-        }
-        return ZoneStyle(z);
+        return ZoneStyle(Route.ZoneAt(s));
     }
 
     private ThemeStyle ZoneStyle(int zone)
@@ -264,7 +311,7 @@ public sealed partial class RaceWorld : Node3D
         if (theme == TrackTheme.City)
             return CloudBayDistricts.StyleFor(CityDistrictIndexForZone(zone));
         if (theme == TrackTheme.Endless)
-            theme = TrackTheme.Alpine;
+            theme = TrackTheme.Redwood;
         return GameData.Style(theme);
     }
 
@@ -328,7 +375,7 @@ public sealed partial class RaceWorld : Node3D
 
     private void BuildAtmosphere()
     {
-        _skyAtmosphere = new SkyAtmosphere(harbourNight: Def.Id == "hongkong");
+        _skyAtmosphere = new SkyAtmosphere(harbourNight: Def.Id == "hongkong" && !_harbourDay);
         _env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -376,7 +423,7 @@ public sealed partial class RaceWorld : Node3D
             VolumetricFogTemporalReprojectionAmount = 0.72f,
         };
         RenderQuality.ApplyEnvironment(_env);
-        if (Def.Id == "hongkong") _env.GlowEnabled = false;
+        if (Def.Id == "hongkong") _env.GlowEnabled = !_harbourDay && RenderQuality.Mode != RenderQualityMode.MultiplayerLite;
         if (Def.Id == "zurich")
         {
             _env.SsrEnabled = false;
@@ -398,7 +445,7 @@ public sealed partial class RaceWorld : Node3D
         _sun = new DirectionalLight3D
         {
             Name = "KeySun",
-            ShadowEnabled = Def.Id != "hongkong",
+            ShadowEnabled = Def.Id != "hongkong" || _harbourDay,
             DirectionalShadowMaxDistance = Def.Id == "zurich" ? 72f : RenderQuality.OutdoorShadowDistance,
             DirectionalShadowFadeStart = 0.82f,
             LightVolumetricFogEnergy = 1.0f,
@@ -407,9 +454,39 @@ public sealed partial class RaceWorld : Node3D
         ApplyStyle(CurrentStyle);
     }
 
+    private ShaderMaterial? _endlessRange;
+    private Vector3 _lastRangeWeights = Vector3.Zero;
+
+    private void UpdateRangePalette(float station)
+    {
+        if (_endlessRange == null) return;
+        static Vector3 Palette(TrackTheme theme) => theme switch
+        {
+            TrackTheme.Alpine => Vector3.Right,
+            TrackTheme.Dune => Vector3.Back,
+            _ => Vector3.Up
+        };
+        var zoneWeights = new float[Route.ZoneThemes.Length];
+        zoneWeights[0] = 1f;
+        for (int k = 1; k < zoneWeights.Length; k++)
+        {
+            float boundary = Route.ZoneStart(k);
+            float t = Mathf.SmoothStep(boundary - 250f, boundary + 250f, station);
+            zoneWeights[k] = zoneWeights[k - 1] * t;
+            zoneWeights[k - 1] *= 1f - t;
+        }
+        Vector3 weights = Vector3.Zero;
+        for (int k = 0; k < zoneWeights.Length; k++)
+            weights += Palette(Route.ZoneThemes[k]) * zoneWeights[k];
+        if (weights.IsEqualApprox(_lastRangeWeights)) return;
+        _lastRangeWeights = weights;
+        _endlessRange.SetShaderParameter("range_weights",weights);
+    }
+
     private void ApplyStyle(ThemeStyle s)
     {
         CurrentStyle = s;
+        _lastStyleApplyMs = Time.GetTicksMsec();
         if (_skyAtmosphere == null) return;
         WeatherPreset? weather = _weatherByTheme.TryGetValue(s.Theme, out var preset) ? preset : null;
         _skyAtmosphere.Apply(s, s.AccentA, s.AccentB, weather);
@@ -423,10 +500,10 @@ public sealed partial class RaceWorld : Node3D
             _lastWeatherLog = weatherSig;
             GD.Print($"[Weather] theme={s.Theme} preset={weather?.Name ?? "none"} rain={weather?.Rain ?? 0f:0.00} wet={s.Wet}");
         }
-        if(Def.Id=="hongkong")_env.BackgroundEnergyMultiplier=.063f;
+        if(Def.Id=="hongkong")_env.BackgroundEnergyMultiplier=s.Night ? .063f : 1f;
         _env.AmbientLightColor = s.AmbientColor;
-        _env.AmbientLightEnergy = s.AmbientEnergy;
-        _env.TonemapExposure = s.Exposure * (weather?.ExposureScale ?? 1f);
+        _env.AmbientLightEnergy = s.AmbientEnergy * (s.Theme == TrackTheme.Dune ? 1.38f : 1f);
+        _env.TonemapExposure = s.Exposure * (weather?.ExposureScale ?? 1f) * (s.Theme == TrackTheme.Dune ? 1.30f : 1f);
         _env.GlowIntensity = s.GlowIntensity;
         _env.GlowHdrThreshold = s.Night ? 1.02f : 1.34f;
         _env.GlowStrength = s.Night ? 0.98f : 0.72f;
@@ -482,7 +559,7 @@ public sealed partial class RaceWorld : Node3D
         {
             _cityVision.ApplyRaceStyle(s, weather);
         }
-        else if (Def.IsEndless && s.Theme == TrackTheme.City)
+        else if (Def.IsEndless && s.Theme == TrackTheme.City && HighPolyCityTowerKit.IsLoaded)
         {
             // 高模塔楼共用同一立面材质：随九章日照实时切换为写实日光窗格，而不是夜间霓虹描边。
             Color wall = s.BuildingBody.Lerp(new Color("#e0d9ca"), 0.55f);
@@ -504,7 +581,7 @@ public sealed partial class RaceWorld : Node3D
             Name = "DistantGround",
             Mesh = new PlaneMesh { Size = new Vector2(span, span) },
             MaterialOverride = _groundMat,
-            Position = new Vector3(0f, Def.Layout is "geneva" or "zurich" ? 4.75f : -7.5f, 0f),
+            Position = new Vector3(0f, Def.Layout is "geneva" or "zurich" or "lausanne" ? 4.75f : -7.5f, 0f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(plane);
@@ -517,13 +594,16 @@ public sealed partial class RaceWorld : Node3D
     internal void BuildZurichPaint(ZurichMarkings markings) =>
         markings.Build().Commit(this, "RoadMarkings_Zurich", _markingMat!, false);
 
+    internal ShaderMaterial SwissPaint => _markingMat;
+    internal ShaderMaterial SwissAsphalt => _roadMat;
+
     private void BuildRoadAndTerrain()
     {
         var n = Route.Samples.Length;
         int segs = Route.Closed ? n : n - 1;
         float halfW = Route.HalfWidth;
         bool cityStreet = UsesCityVisionCity;
-        bool geneva = Def.Layout is "geneva" or "zurich";
+        bool geneva = Def.Layout is "geneva" or "zurich" or "lausanne";
         bool hongKong = Def.Layout == "hongkong";
         float shoulder = Def.Id == "hongkong" ? .65f : hongKong ? HongKongCircuit.Shoulder : geneva ? GenevaCircuit.Shoulder : 3.2f;
         var road = new MeshBatch();
@@ -531,7 +611,8 @@ public sealed partial class RaceWorld : Node3D
         var shoulders = new MeshBatch();
         var curbs = new MeshBatch();
         var rails = new MeshBatch();
-        var railMaterial = MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f);
+        Material railMaterial = geneva ? PbrMaterialLibrary.StreetFinish("satin_brushed_metal", .76f)
+            : MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f);
         int railSpan = hongKong && Def.Id != "hongkong" ? Mathf.CeilToInt(384f / Route.Ds) : segs;
         var details = new MeshBatch();
         var glowA = new MeshBatch();
@@ -565,11 +646,11 @@ public sealed partial class RaceWorld : Node3D
             // and puddles that follow the circuit instead of world axes.
             float v0 = s0 / 3.6f;
             float v1 = s1 / 3.6f;
-            road.QuadUV(
+            if (!geneva) road.QuadUV(
                 l0, l1, r1, r0,
                 new Vector2(0f, v0), new Vector2(0f, v1),
                 new Vector2(1f, v1), new Vector2(1f, v0),
-                rc.Lightened(0.68f), Vector3.Up);
+                hongKong && HongKongCircuit.IsConcrete(a.S) ? new Color(1,1,1,.5f) : rc.Lightened(0.68f), Vector3.Up);
 
             void DetailQuad(float lat0, float lat1, Color color)
             {
@@ -633,8 +714,11 @@ public sealed partial class RaceWorld : Node3D
             Color shoulderColor = hongKong ? st.RoadColor.Lightened(0.18f) : st.GroundNear.Lerp(st.RockColor, 0.3f).Darkened(0.08f);
             Vector3 sl0 = upA - a.Right * (halfW + shoulder), sl1 = upB - b.Right * (endWidth + shoulder);
             Vector3 sr0 = upA + a.Right * (halfW + shoulder), sr1 = upB + b.Right * (endWidth + shoulder);
-            shoulders.Quad(sl0, sl1, l1, l0, shoulderColor, Vector3.Up);
-            shoulders.Quad(r0, r1, sr1, sr0, shoulderColor, Vector3.Up);
+            if (!geneva)
+            {
+                shoulders.Quad(sl0, sl1, l1, l0, shoulderColor, Vector3.Up);
+                shoulders.Quad(r0, r1, sr1, sr0, shoulderColor, Vector3.Up);
+            }
             if (hongKong)
             {
                 Vector3 drop = Vector3.Down * 0.65f;
@@ -737,10 +821,11 @@ public sealed partial class RaceWorld : Node3D
         RoadMarkingMaterial.SetStyle(_markingMat, CurrentStyle, initialRain);
         _detailMat = RoadDetailMaterial.Create();
         RoadDetailMaterial.SetStyle(_detailMat, CurrentStyle, initialRain);
-        road.Commit(this, "RoadSurface", _roadMat, false);
+        if (geneva) SwissRoadSurface.Build(this, _roadMat, CurrentStyle.RoadColor.Lightened(0.68f));
+        else road.Commit(this, "RoadSurface", _roadMat, false);
         if (!geneva) lines.Commit(this, "RoadMarkings", _markingMat, false);
         details.Commit(this, "RoadHistoryOverlay", _detailMat, false);
-        shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
+        if (!geneva) shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
         curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
         if (Def.Id=="hongkong") HongKongRailings.Build(this);
         else rails.Commit(this, "GuardRails", railMaterial);
@@ -753,9 +838,23 @@ public sealed partial class RaceWorld : Node3D
     private void BuildTerrainStrips()
     {
         int n = Route.Samples.Length;
-        int step = (Def.Theme == TrackTheme.City && !Def.IsEndless) ? 8 : 4;
+        int step = (Def.Theme == TrackTheme.City && !Def.IsEndless) ? 8 : 2;
         float halfW = Route.HalfWidth;
         float[] latOffsets = { 3.2f, 5f, 7.5f, 10.5f, 14.5f, 19.5f, 25.5f, 33f, 42f, 53f, 67f, 83f, 96f };
+        if (Def.Theme is TrackTheme.Alpine or TrackTheme.Redwood)
+            latOffsets = [..latOffsets, 104, 113, 122, 132, 144, 158, 170, 183, 195, 207, 220, 233, 246, 260, 276, 292, 310, 328, 349, 370, 392, 415, 437, 460];
+        // Sample the root zone more finely than the outer slopes.
+        if (Def.Theme != TrackTheme.City || Def.IsEndless)
+        {
+            var rows = new List<float>();
+            for (int j=1; j<latOffsets.Length; j++)
+            {
+                float a=latOffsets[j-1], b=latOffsets[j];
+                int divisions=Mathf.CeilToInt((b-a)/(a<36 ? 2f : a<96 ? 3f : a<230 ? 5f : 9f));
+                for (int k=0;k<divisions;k++) rows.Add(Mathf.Lerp(a,b,k/(float)divisions));
+            }
+            rows.Add(latOffsets[^1]); latOffsets=rows.ToArray();
+        }
         int ringCount = Route.Closed ? (n + step - 1) / step : ((n - 1) + step - 1) / step + 1;
         int vx = latOffsets.Length;
         int RingIndex(int ring) => Route.Closed ? (ring * step) % n : Mathf.Min(ring * step, n - 1);
@@ -786,7 +885,7 @@ public sealed partial class RaceWorld : Node3D
                     TrackTheme.Alpine => new Color("#e3eaed"),
                     TrackTheme.Redwood => new Color("#b4c492"),
                     TrackTheme.Dune => new Color("#e8ad83"),
-                    _ => new Color("#5b637b"),
+                    _ => Def.Id=="hongkong" ? new Color("#828380") : new Color("#5b637b"),
                 };
                 for (int j = 0; j < vx; j++)
                 {
@@ -815,37 +914,10 @@ public sealed partial class RaceWorld : Node3D
                     normals[ring * vx + j] = normal.LengthSquared() > 1e-10f ? normal.Normalized() : Vector3.Up;
                 }
             }
-            var indices = new int[(ringCount - 1) * (vx - 1) * 6];
-            int ptr = 0;
-            for (int ring = 0; ring < ringCount - 1; ring++)
-            {
-                for (int j = 0; j < vx - 1; j++)
-                {
-                    int a = ring * vx + j;
-                    int b = (ring + 1) * vx + j;
-                    int d = a + 1;
-                    int c = b + 1;
-                    indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = d;
-                    indices[ptr++] = b; indices[ptr++] = c; indices[ptr++] = d;
-                }
-            }
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts;
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Mesh.ArrayType.Color] = colors;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Index] = indices;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            var mi = new MeshInstance3D
-            {
-                Name = side < 0 ? "RoadsideTerrainLeft" : "RoadsideTerrainRight",
-                Mesh = mesh,
-                MaterialOverride = _terrainMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
-            AddChild(mi);
+            int intervals = Route.Closed ? ringCount : ringCount - 1;
+            int tileSize = Def.Theme == TrackTheme.City && !Def.IsEndless ? intervals : Math.Max(1, Mathf.RoundToInt(512f / (Route.Ds * step)));
+            NaturalTerrain.Submit(this, side < 0 ? "RoadsideTerrainLeft" : "RoadsideTerrainRight",
+                _terrainMat, vx, intervals, tileSize, verts, normals, colors, uvs);
         }
     }
 
@@ -866,6 +938,29 @@ public sealed partial class RaceWorld : Node3D
         float rollAmp = flat ? 0.32f : 1.85f * detail;
         float rise = drop * ease + envelope2 * noise * rollAmp;
 
+        // The same height function anchors the ground mesh and scanned forest.
+        // Keep the outer slope clear where another bend approaches this hillside.
+        if ((Def.Theme is TrackTheme.Alpine or TrackTheme.Redwood || Def.IsEndless && st.Theme is TrackTheme.Alpine or TrackTheme.Redwood) && dist > 11f)
+        {
+            float distance = MidgroundKit.RouteDistance(Route, p) - Route.HalfWidth;
+            float mask = Mathf.SmoothStep(12, 68, distance) * (1f - Mathf.SmoothStep(305, 460, dist));
+            float shoulder = Mathf.SmoothStep(12, 95, dist);
+            float foothill = Mathf.SmoothStep(38, 222, dist);
+            float ridge = .5f + .26f * Mathf.Sin(p.X * .0037f + p.Z * .0023f)
+                + .16f * Mathf.Sin(p.Z * .009f - p.X * .006f) + .08f * noise;
+            if (Def.IsEndless)
+            {
+                int z = Route.ZoneAt(s);
+                float local = s - Route.ZoneStart(z);
+                float zlen = Route.ZoneEnd(z) - Route.ZoneStart(z);
+                mask *= Mathf.SmoothStep(0,190,Mathf.Min(local,zlen - local)) * (1f-Mathf.SmoothStep(58,96,dist));
+            }
+            float height = st.Theme == TrackTheme.Alpine ? 59f : 42f;
+            float exposure = Mathf.SmoothStep(19, Def.IsEndless ? 55 : 123, dist);
+            rise += mask * (shoulder * (-drop * .84f + 9f * ridge) + height * foothill * ridge * ridge
+                + exposure * NaturalTerrain.Relief(p, st.Theme));
+        }
+
         // 赤漠路侧：在 96m 地形带内叠加顺路起伏的沙丘脊，让赛道两侧近景就是连绵沙丘而非平地。
         if (st.Theme == TrackTheme.Dune)
         {
@@ -884,6 +979,7 @@ public sealed partial class RaceWorld : Node3D
                 RouteSample smp = Route.Samples[Mathf.Clamp(idx, 0, Route.Samples.Length - 1)];
                 int side = (p - smp.Pos).Dot(smp.Right) >= 0f ? 1 : -1;
                 rise += MidgroundKit.DuneOverlayRise(Route, s, side, dist, p);
+                rise += dEnv * corridorMask * NaturalTerrain.Relief(p, TrackTheme.Dune) * .82f;
             }
         }
 
@@ -1000,7 +1096,10 @@ public sealed partial class RaceWorld : Node3D
 
         if (Def.IsEndless)
         {
-            // 四象九章：按各章节自身中心与范围布置 DEM 远山；都会章节由 CityShellKit
+            // The ranges overlap in world space. One shared horizon follows the viewer.
+            _endlessRange = SurfaceMaterials.CreateMountainMaterial(ZoneStyle(0));
+            UpdateRangePalette(0);
+            // 三境九章：按各章节自身中心与范围布置 DEM 远山；都会章节由 CityShellKit
             // 与 FarShellKit 接续写实天际线，不再以单一都会背景覆盖整张全地形地图。
             for (int zone = 0; zone < Route.ZoneThemes.Length; zone++)
             {
@@ -1008,28 +1107,24 @@ public sealed partial class RaceWorld : Node3D
                 if (theme == TrackTheme.City) continue;
                 (Vector3 zoneCenter, float zoneExtent) = ZoneRouteBounds(zone);
                 var zoneRng = new System.Random(Def.Seed + 991 + zone * 313);
-                if (theme == TrackTheme.Alpine)
-                {
-                    DemMountainKit.PlaceRing(
-                        this, $"EndlessAlpineDem_{zone}", zoneCenter, zoneExtent, zoneRng, MinRouteDistXZ,
-                        12, -14f, 560f, 1180f, 0f, Tau, 1.12f, 1.64f, zone, null,
-                        GameData.Style(TrackTheme.Alpine));
-                }
-                else if (theme == TrackTheme.Redwood)
+                if (theme == TrackTheme.Redwood)
                 {
                     DemMountainKit.PlaceRing(
                         this, $"EndlessRedwoodDem_{zone}", zoneCenter, zoneExtent, zoneRng, MinRouteDistXZ,
-                        12, -14f, 210f, 480f, 0f, Tau, 1.12f, 1.62f, 2 + zone, null,
+                        9, -14f, 210f, 480f, 0f, Tau, 1.12f, 1.62f, 2 + zone, null,
                         GameData.Style(TrackTheme.Redwood));
                 }
                 else if (theme == TrackTheme.Dune)
                 {
                     DemMountainKit.PlaceRing(
                         this, $"EndlessDuneDem_{zone}", zoneCenter, zoneExtent, zoneRng, MinRouteDistXZ,
-                        12, -18f, 170f, 420f, 0f, Tau, 1.12f, 1.60f, 1 + zone, null,
+                        9, -18f, 170f, 420f, 0f, Tau, 1.12f, 1.60f, 1 + zone, null,
                         GameData.Style(TrackTheme.Dune));
                 }
             }
+            foreach (Node child in GetChildren())
+                if (child is MultiMeshInstance3D range && range.Name.ToString().StartsWith("Endless") && range.Name.ToString().Contains("Dem_"))
+                    range.MaterialOverride = _endlessRange;
         }
         else if (Def.Theme == TrackTheme.City)
         {
@@ -1037,24 +1132,37 @@ public sealed partial class RaceWorld : Node3D
         }
         else if (Def.Theme == TrackTheme.Alpine)
         {
-            // 天脊高原：Matterhorn / Eiger / Dolomites / Mont Blanc 真实 DEM 山系环绕。
+            // 工坊雪地：Matterhorn / Eiger / Dolomites / Mont Blanc 真实 DEM 山系环绕。
             DemMountainKit.PlaceRing(
                 this, "AlpineDemRange", center, extent, rng, MinRouteDistXZ,
-                18, -12f, 620f, 1280f, 0f, Tau, 1.0f, 1.42f, 0, null, GameData.Style(TrackTheme.Alpine));
+                14, -26f, 690f, 1430f, 0f, Tau, 1.12f, 1.55f, 0, null, GameData.Style(TrackTheme.Alpine));
         }
         else if (Def.Theme == TrackTheme.Redwood)
         {
             DemMountainKit.PlaceRing(
                 this, "RedwoodDemRange", center, extent, rng, MinRouteDistXZ,
-                20, -14f, 230f, 540f, 0f, Tau, 1.03f, 1.48f, 2, null, GameData.Style(TrackTheme.Redwood));
+                16, -19f, 390f, 840f, 0f, Tau, 1.03f, 1.48f, 2, null, GameData.Style(TrackTheme.Redwood));
         }
         else if (Def.Theme == TrackTheme.Dune)
         {
             DemMountainKit.PlaceRing(
                 this, "DuneDemRange", center, extent, rng, MinRouteDistXZ,
-                20, -18f, 220f, 520f, 0f, Tau, 1.04f, 1.54f, 1, null, GameData.Style(TrackTheme.Dune));
+                16, -18f, 330f, 730f, 0f, Tau, 1.04f, 1.54f, 1, null, GameData.Style(TrackTheme.Dune));
         }
 
+        if (!Def.IsEndless && Def.Theme is TrackTheme.Alpine or TrackTheme.Redwood or TrackTheme.Dune)
+        {
+            // Follow both banks of long open stages, including the middle of the valley.
+            var style = GameData.Style(Def.Theme);
+            for (float station = 700; station < Route.Length; station += 2200)
+            {
+                var sample = Route.Samples[Mathf.RoundToInt(station / Route.Ds)];
+                float angle = Mathf.Atan2(sample.Right.Z, sample.Right.X) + (station % 4400 < 2200 ? 0 : Mathf.Pi);
+                DemMountainKit.PlaceRing(this, $"Spur_{station}", sample.Pos, 1080, rng, MinRouteDistXZ,
+                    1, -18f, 225f, Def.Theme == TrackTheme.Alpine ? 505f : 375f, angle - .19f, .38f, .97f, 1.28f,
+                    (int)(station / 2200), null, style);
+            }
+        }
         towers.Commit(this, "DistantSkyline", MeshBatch.VertexColorMaterial(0.46f, 0.2f), false);
         var st0 = GameData.Style(TrackTheme.City);
         warm.Commit(this, "DistantWindowsWarm", MeshBatch.EmissiveMaterial(st0.WindowWarm, 1.95f), false);
@@ -1067,8 +1175,8 @@ public sealed partial class RaceWorld : Node3D
 
     private (Vector3 Center, float Extent) ZoneRouteBounds(int zone)
     {
-        float s0 = zone * Route.BlockLength;
-        float s1 = Mathf.Min(Route.Length, (zone + 1) * Route.BlockLength);
+        float s0 = Route.ZoneStart(zone);
+        float s1 = Route.ZoneEnd(zone);
         int i0 = Mathf.Clamp(Mathf.FloorToInt(s0 / Route.Ds), 0, Route.Samples.Length - 1);
         int i1 = Mathf.Clamp(Mathf.CeilToInt(s1 / Route.Ds), 0, Route.Samples.Length - 1);
         float minX = float.MaxValue, maxX = float.MinValue;
@@ -1155,8 +1263,18 @@ public sealed partial class RaceWorld : Node3D
             for (int z = 0; z < Route.ZoneThemes.Length; z++)
             {
                 yield return $"构建沿线景观  {z + 1} / {Route.ZoneThemes.Length}";
-                float s0 = z * Route.BlockLength + 16f;
-                float s1 = (z + 1) * Route.BlockLength - 16f;
+                float zStart = Route.ZoneStart(z), zEnd = Route.ZoneEnd(z);
+                float s0 = zStart + 16f, s1 = zEnd - 16f;
+                if (Route.ZoneThemes[z] == TrackTheme.City && Route.EndlessCitySlices.Count > 0)
+                {
+                    var slice = Route.EndlessCitySlices.Find(item => item.ZoneIndex == z);
+                    if (slice != null)
+                    {
+                        yield return $"构建城市切片 {slice.CityId}";
+                        foreach (string stage in EndlessCitySliceKit.BuildStages(this, slice)) yield return stage;
+                        continue;
+                    }
+                }
                 BuildThemeScenery(Route.ZoneThemes[z], s0, s1, z);
             }
         }
@@ -1285,7 +1403,7 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 180 : 1350, new Vector3(0.78f, 0.55f, 0.78f), zone, 3.4f, 0f, false, 300f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/shrub_04/shrub_04_2k.gltf",
             Def.IsEndless ? 300 : 3300, new Vector3(1.4f, 0.62f, 1.4f), zone, 3.4f, 0f, false, 310f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             Def.IsEndless ? 8 : 16, new Vector3(4.2f, 3f, 4.2f), zone, 24f, 6f, false, 520f, false);
     }
 
@@ -1293,13 +1411,13 @@ public sealed partial class RaceWorld : Node3D
     {
         // 赛道两侧 96m 外的高低沙丘脊带：与路侧地形材质共用，远景不再是平地 + 孤山。
         BuildDuneHills(s0, s1, zone);
-        // 真实扫描箭袋树、纳米夸兰悬崖、多肉与灌木，全线均匀铺设并延长可见距离。
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
-            Def.IsEndless ? 8 : 24, new Vector3(26f, 18f, 26f), zone, 34f, 12f, false, 1100f, false);
+        // 真实扫描箭袋树、干旱区岩块、多肉与灌木，全线均匀铺设并延长可见距离。
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
+            Def.IsEndless ? 8 : 24, new Vector3(10f, 5f, 9f), zone, 34f, 12f, false, 1100f, false);
         if (!Def.IsEndless)
         {
-            PlacePolyHavenNearStations(18f, Mathf.Min(168f, s1), "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
-                6, new Vector3(25f, 17f, 25f), zone, 29f, 11f, false, 900f, false, false);
+            PlacePolyHavenNearStations(18f, Mathf.Min(168f, s1), "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
+                6, new Vector3(9f, 4.2f, 8f), zone, 29f, 11f, false, 900f, false, false);
         }
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/quiver_tree_02/quiver_tree_02_2k.gltf",
             Def.IsEndless ? 30 : 88, new Vector3(5.2f, 6.4f, 5.2f), zone, 11.5f, 0f, true, 430f, false, false);
@@ -1311,7 +1429,7 @@ public sealed partial class RaceWorld : Node3D
             Def.IsEndless ? 380 : 2300, new Vector3(2.25f, 1.25f, 2.25f), zone, 3.5f, 0.1f, false, 340f, false);
         PlacePolyHavenNearStations(s0, s1, "res://assets/nature/plants/cheiridopsis_succulent/cheiridopsis_succulent_2k.gltf",
             Def.IsEndless ? 340 : 2100, new Vector3(2f, 1.05f, 2f), zone, 3.5f, 0f, false, 320f, false);
-        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+        PlacePolyHavenNearStations(s0, s1, "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             Def.IsEndless ? 10 : 28, new Vector3(5f, 3.2f, 5f), zone, 24f, 5f, false, 560f, false);
     }
 
@@ -1331,9 +1449,9 @@ public sealed partial class RaceWorld : Node3D
         // 无尽模式蛇形排距约 90m，520m 外围沙丘必然压到相邻路段；只在经典赤漠环线构建。
         if (Def.IsEndless) return;
         var st = GameData.Style(TrackTheme.Dune);
-        const int step = 4;
+        const int step = NaturalTerrain.CanyonStep;
         float halfW = Route.HalfWidth;
-        float[] lats = { 96f, 108f, 122f, 140f, 162f, 188f, 218f, 252f, 292f, 338f, 390f, 450f, 520f };
+        float[] lats = NaturalTerrain.CanyonRows;
         int vx = lats.Length;
         int rings = Mathf.Max(2, Mathf.CeilToInt((s1 - s0) / (Route.Ds * step)) + 1);
         Color sandTint = new Color("#e8ad83");
@@ -1455,16 +1573,8 @@ public sealed partial class RaceWorld : Node3D
                 for (int j = 0; j < vx; j++)
                 {
                     float latBeyond = lats[j];
-                    float u = (latBeyond - lats[0]) / (lats[vx - 1] - lats[0]);
                     Vector3 p = RoadPoint(alongS, side * (halfW + latBeyond));
-                    float env = Mathf.Sin(Mathf.Pow(u, 0.82f) * Mathf.Pi);
-                    env = Mathf.Pow(Mathf.Clamp(env, 0f, 1f), 1.12f);
-                    float phase = alongS * 0.0115f + side * 0.55f + u * 2.1f;
-                    float ridgeA = 0.5f + 0.5f * Mathf.Sin(phase + Mathf.Sin(p.X * 0.0045f + p.Z * 0.0039f) * 1.8f);
-                    float ridgeB = 0.5f + 0.5f * Mathf.Sin(phase * 2.35f + 1.3f + side * 0.9f + u * 1.7f);
-                    float ridgeC = 0.5f + 0.5f * Mathf.Sin(phase * 5.3f + 0.4f + p.X * 0.012f - p.Z * 0.009f);
-                    float crest = Mathf.Pow(ridgeA, 1.65f);
-                    float rawH = env * (crest * 27f + ridgeB * ridgeB * 8.5f + ridgeC * 2.2f + 2.8f);
+                    float rawH = NaturalTerrain.CanyonHeight(p, latBeyond);
                     if (ring == 0 || ring == rings - 1 || j == 0 || j == vx - 1) rawH = 0f;
                     float h = rawH;
                     if (h > 0.01f)
@@ -1589,7 +1699,7 @@ public sealed partial class RaceWorld : Node3D
             totalTris += outVerts.Count / 3;
             totalTrimmed += trimmedTris;
         }
-        GD.Print($"[RaceWorld] dune hills zone={zone} span={s1 - s0:0}m tris={totalTris} trimmed={totalTrimmed} peak=~35m");
+        GD.Print($"[RaceWorld] dune hills zone={zone} span={s1 - s0:0}m tris={totalTris} trimmed={totalTrimmed}");
     }
 
     private void BuildCity(float s0, float s1, int zone)
@@ -1976,7 +2086,7 @@ public sealed partial class RaceWorld : Node3D
             int idx = Mathf.Clamp(Mathf.RoundToInt(s / Route.Ds), 0, Route.Samples.Length - 1);
             ThemeStyle st = StyleAt(s);
             float groundRise = TerrainRiseAt(idx, pos, latDist, flat, st);
-            float sink = Mathf.Min(0.8f, targetSize.Y * 0.14f);
+            float sink = IsRoadsideTreeAsset(resPath) ? .12f : resPath.Contains("boulder") ? targetSize.Y * .23f : Mathf.Min(.08f, targetSize.Y * .04f);
             inst.Position = new Vector3(pos.X, pos.Y - 0.06f + groundRise - sink, pos.Z);
             inst.Rotation = new Vector3(0f, Mathf.Atan2(RoadTangent(s).X, RoadTangent(s).Z) + (float)rng.NextDouble() * Tau, 0f);
             if (IsRoadsideTreeAsset(resPath))
@@ -2105,15 +2215,16 @@ public enum RenderQualityMode
 public static class RenderQuality
 {
     public static RenderQualityMode Mode { get; private set; } = RenderQualityMode.Balanced;
+    private static bool _endlessSoloCity;
     public static bool IsShowcase => Mode == RenderQualityMode.Showcase;
     public static bool IsMultiplayerLite => Mode == RenderQualityMode.MultiplayerLite;
 
     public static float SceneScale => Mode switch
     {
-        RenderQualityMode.HarbourNight => .9f,
+        RenderQualityMode.HarbourNight => 1f,
         RenderQualityMode.Showcase => 1.0f,
-        RenderQualityMode.MultiplayerLite => 0.55f,
-        _ => 0.65f,
+        RenderQualityMode.MultiplayerLite => _endlessSoloCity ? 0.72f : 0.55f,
+        _ => 0.90f,
     };
     public static float OutdoorShadowDistance => Mode switch
     {
@@ -2139,7 +2250,7 @@ public static class RenderQuality
     {
         RenderQualityMode.Showcase => 1.0f,
         RenderQualityMode.MultiplayerLite => 0.58f,
-        _ => 0.65f,
+        _ => 0.90f,
     };
     public static float MidgroundDensityRelief => Mode switch
     {
@@ -2162,6 +2273,8 @@ public static class RenderQuality
 
     public static void SetMode(RenderQualityMode mode) => Mode = mode;
 
+    public static void SetEndlessSoloCity(bool enabled) => _endlessSoloCity = enabled;
+
     public static void SetMultiplayerLite(bool enabled, bool showcaseRequested = false)
     {
         Mode = showcaseRequested
@@ -2177,14 +2290,15 @@ public static class RenderQuality
         viewport.Msaa3D = Mode switch
         {
             RenderQualityMode.Showcase => Viewport.Msaa.Msaa4X,
-            RenderQualityMode.MultiplayerLite or RenderQualityMode.HarbourNight => Viewport.Msaa.Disabled,
+            RenderQualityMode.MultiplayerLite => Viewport.Msaa.Disabled,
             _ => Viewport.Msaa.Msaa2X,
         };
-        viewport.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
+        viewport.ScreenSpaceAA = SceneScale >= .89f ? Viewport.ScreenSpaceAAEnum.Disabled : Viewport.ScreenSpaceAAEnum.Fxaa;
         viewport.UseDebanding = true;
+        viewport.TextureMipmapBias = Mode == RenderQualityMode.HarbourNight ? -.32f : 0f;
         RenderingServer.ViewportSetAnisotropicFilteringLevel(
             viewport.GetViewportRid(),
-            Mode == RenderQualityMode.Showcase
+            Mode is RenderQualityMode.Showcase or RenderQualityMode.HarbourNight
                 ? RenderingServer.ViewportAnisotropicFiltering.Anisotropy8X
                 : RenderingServer.ViewportAnisotropicFiltering.Anisotropy4X);
         RenderingServer.DirectionalShadowAtlasSetSize(

@@ -59,15 +59,25 @@ REQUIRED = {
     "engine/scripts/SettingsWheelSelector.cs",
     "engine/scripts/CityTreeKit.cs",
     "engine/scripts/ExteriorWallMaterial.cs",
+    "engine/scripts/PbrMaterialLibrary.cs",
+    "engine/scripts/GenevaRoofMaterial.cs",
     EXPORT + "assets/materials/exterior_wall/exterior_wall_manifest.json",
     *(
         EXPORT + f"assets/materials/exterior_wall/{key}_{kind}.{ext}"
         for key in ("plaster", "stucco", "limestone", "rusticated", "brick",
-                    "concrete", "board_concrete", "rubble")
+                    "concrete", "board_concrete", "rubble",
+                    "white_brick", "buff_brick", "pale_concrete", "cream_tile")
         for kind, ext in (("albedo", "jpg"), ("normal", "png"), ("orm", "jpg"))
     ),
+    EXPORT + "assets/materials/roof/roof_manifest.json",
+    *(
+        EXPORT + f"assets/materials/roof/{key}_{kind}.{ext}"
+        for key in ("terracotta_clay_roof", "dark_clay_roof_tiles", "alpine_slate_roof")
+        for kind, ext in (("albedo", "jpg"), ("normal", "png"), ("orm", "jpg"))
+    ),
+    EXPORT + "assets/materials/pbr_library/catalog.json",
     "engine/project.godot",
-    "docs/TECHNICAL_ARCHITECTURE.md",
+    "docs/architecture/TECHNICAL_ARCHITECTURE.md",
     "engine/scripts/GameRootModes.cs",
     "engine/scripts/GenevaCircuit.cs",
     "engine/scripts/GenevaPavement.cs",

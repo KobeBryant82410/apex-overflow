@@ -1,4 +1,4 @@
-"""Bake Zürich from a local data extract in .tmp-z (see docs/TECHNICAL_ARCHITECTURE.md)."""
+"""Bake Zürich from a local data extract in .tmp-z (see docs/architecture/TECHNICAL_ARCHITECTURE.md)."""
 import struct, shutil
 from build_geneva import polygons, read_circuit
 from build_geneva_grass import candidates

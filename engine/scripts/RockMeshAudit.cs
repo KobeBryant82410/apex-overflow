@@ -47,6 +47,8 @@ public static class RockMeshAudit
     private static readonly ConditionalWeakTable<Mesh, RockMeshClosure> Cache = new();
     private static readonly string[] RequiredAssets =
     {
+        "res://assets/nature/scans/boulder_01/boulder_01_1k.gltf",
+        "res://assets/nature/scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
         "res://assets/nature/rocks/mountainside/mountainside_solid_2k.gltf",
         "res://assets/nature/rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
         "res://assets/nature/rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",

@@ -2,7 +2,7 @@
 
 HORIZONS 的 Windows 原生桌面实现。场景、车辆、天气、音频、物理、HUD、首页、设置与存档全部由 Godot 4.8（Forward+ / Vulkan）与 C# 运行，不依赖浏览器、WebView2、Node.js 或在线服务。
 
-完整架构、赛道数据、构建参数与 QA 约定见 [`../docs/TECHNICAL_ARCHITECTURE.md`](../docs/TECHNICAL_ARCHITECTURE.md)。
+完整架构、赛道数据、构建参数与 QA 约定见 [`../docs/architecture/TECHNICAL_ARCHITECTURE.md`](../docs/architecture/TECHNICAL_ARCHITECTURE.md)。
 
 ## 目录与资源边界
 
@@ -14,11 +14,11 @@ HORIZONS 的 Windows 原生桌面实现。场景、车辆、天气、音频、�
 | `tools/` | `rebuild_engine_banks.py`（当前引擎声重建）与 `audio-sources/` 原始采样输入 |
 | `assets/` | **仅构建时暂存**：从 `../release/godot/assets/` 镜像而来，Git 忽略，不长期保存 |
 
-唯一运行时资源库是仓库根目录的 `release/godot/assets/`（约 2.85 GiB）。引擎目录只跟踪源码、场景、配置和工具，不跟踪大体积二进制资源。资源解析由 `scripts/RuntimeAssets.cs` 负责：优先读取可执行文件同级的外部 `assets/`，不存在时再回退到 PCK 内嵌资源；glTF/GLB 使用 `GltfDocument` 在运行期解析并缓存模板。
+唯一运行时资源库是仓库根目录的 `release/godot/assets/`（约 6.08 GiB）。引擎目录只跟踪源码、场景、配置和工具，不跟踪大体积二进制资源。资源解析由 `scripts/RuntimeAssets.cs` 负责：优先读取可执行文件同级的外部 `assets/`，不存在时再回退到 PCK 内嵌资源；glTF/GLB 使用 `GltfDocument` 在运行期解析并缓存模板。
 
 ## 构建与导出
 
-在仓库根目录执行完整步骤（包括先镜像 `release/godot/assets/` 到 `engine/assets/`、再构建导出并同步回外置资源库），命令见根目录 [README.md](../README.md#从源码构建与重新打包) 或 [TECHNICAL_ARCHITECTURE.md](../docs/TECHNICAL_ARCHITECTURE.md#7-构建导出与打包)。
+在仓库根目录执行完整步骤（包括先镜像 `release/godot/assets/` 到 `engine/assets/`、再构建导出并同步回外置资源库），命令见根目录 [README.md](../README.md#从源码构建与重新打包) 或 [TECHNICAL_ARCHITECTURE.md](../docs/architecture/TECHNICAL_ARCHITECTURE.md#7-构建导出与打包)。
 
 本机验证环境：
 

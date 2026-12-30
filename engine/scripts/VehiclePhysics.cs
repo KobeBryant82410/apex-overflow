@@ -249,7 +249,7 @@ public sealed class VehiclePhysics
         RailLateralOffset = route.Def.Layout switch
         {
             "city-vision" => 0.22f,
-            "geneva" or "zurich" => GenevaCircuit.Shoulder,
+            "geneva" or "zurich" or "lausanne" => GenevaCircuit.Shoulder,
             "hongkong" => route.Def.Id == "hongkong" ? .65f : HongKongCircuit.Shoulder,
             _ => DefaultRailLateralOffset,
         };

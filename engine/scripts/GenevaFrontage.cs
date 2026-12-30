@@ -5,11 +5,29 @@ using System.Text.Json;
 
 namespace ApexOverflowNative;
 
+internal static class SwissDistrict
+{
+    internal static bool GenevaOldTown(Vector2 point) => point.X is >= -60 and <= 780 && point.Y is >= -220 and <= 820;
+    internal static bool Nations(Vector2 point) => point.X is > -1300 and < 900 && point.Y < -1250;
+    internal static bool Altstadt(Vector2 point) => point.X is >= -20 and <= 720 && point.Y is >= -40 and <= 660;
+    internal static bool ZurichWest(Vector2 point) => point.X is >= -1950 and <= -680 && point.Y is >= -1900 and <= -550;
+    internal static bool Ouchy(Vector2 point) => point.X is > -800 and < 650 && point.Y > 800;
+    internal static bool Cite(Vector2 point) => point.X is >= 40 and <= 1050 && point.Y is >= -1220 and <= -420;
+    internal static bool Flon(Vector2 point) => point.X is >= -560 and <= -60 && point.Y is >= -900 and <= -220;
+}
+
 /// <summary>Street-facing detail in the same 3.2 m bays as FacadeBatch.StreetWall.</summary>
 internal sealed class GenevaFrontage
 {
-    private const float BaseY = 4.7f;
-    private const float Bay = 3.2f;
+    internal const float BaseY = 4.7f;
+    internal const float Bay = 3.2f;
+
+    internal static (int Count, float Margin) Layout(float length)
+    {
+        int count = Mathf.FloorToInt(length / Bay);
+        return (count, (length - count * Bay) * 0.5f);
+    }
+
     private const float SearchCell = 60f;
     private const float BlockSize = 160f;
     private enum Part { Shop, Window, Balcony, Awning, Cornice, ShopSign, HangingSign, Notice, FlowerBox, Chimney }
@@ -22,7 +40,7 @@ internal sealed class GenevaFrontage
     private readonly float _reach = RenderQuality.IsShowcase ? 42f
         : RenderQuality.IsMultiplayerLite ? 26f : 32f;
 
-    internal readonly record struct FacadeStyle(int Type, float Glazing, float Texture, float ShopChance)
+    internal readonly record struct FacadeStyle(int Type, float Glazing, float Texture, float ShopChance, float Seed = 0f)
     {
         // Same dimensions drive the real window surrounds and the openings in the shader.
         public Vector3 Opening
@@ -106,7 +124,7 @@ internal sealed class GenevaFrontage
         return new(tiles.ToArray(), buildings);
     }
 
-    private static Finish LocalFinish(Vector2[] ring, int index, Color fallback)
+    private static Finish LocalFinish(Vector2[] ring, int index, Color fallback, float height)
     {
         if (Data.Value.Buildings.TryGetValue(index, out var building)) return building;
         // Only unmatched footprints sample the nearest Swiss tile's palette.
@@ -125,13 +143,45 @@ internal sealed class GenevaFrontage
         if (palette == null) return new(fallback, new FacadeStyle(index % 6, 0.25f, 0.16f, 0.75f), Bay);
         uint key = unchecked((uint)Mathf.RoundToInt(center.X * 10) * 73856093u ^
                              (uint)Mathf.RoundToInt(center.Y * 10) * 19349663u);
-        return palette[key % palette.Length];
+        int first = (int)(key % palette.Length);
+        if (height <= 0f) return palette[first];
+        for (int offset = 0; offset < palette.Length; offset++)
+        {
+            var candidate = palette[(first + offset) % palette.Length];
+            float floors = height / candidate.Storey;
+            if (Mathf.Abs(floors - Mathf.Round(floors)) < .2f) return candidate;
+        }
+        return palette[first];
     }
 
-    public static (Color Tint, FacadeStyle Style, float Storey) Appearance(Vector2[] ring, int index, Color fallback)
+    private static readonly Color[] VieilleVille =
     {
-        var finish = LocalFinish(ring, index, fallback);
-        return (finish.Tint, finish.Style, finish.Storey);
+        new("#efe7d6"), new("#ebe0ca"), new("#e2d2b5"), new("#e5d9c4"), new("#e3c48f"), new("#e9d2c2"), new("#d3d8c8"),
+    };
+    private static readonly Color[] Plainpalais =
+    {
+        new("#e9e1d1"), new("#ede3cc"), new("#e2c796"), new("#e6cdb6"), new("#dedbd2"), new("#e8cfc0"),
+    };
+    private static readonly Color[] EauxVives = { new("#f2ece0"), new("#efe7d5"), new("#ece0c4"), new("#f4efe6") };
+    private static readonly Color[] Nations = { new("#e2dfd6"), new("#d6d7d3"), new("#ece8de"), new("#ddd7c9") };
+
+    public static (Color Tint, FacadeStyle Style, float Storey) Appearance(Vector2[] ring, int index, Color fallback, float height = 0f)
+    {
+        var finish = LocalFinish(ring, index, fallback, height);
+        Vector2 anchor = ring[0];
+        uint key = Hash(index, finish.Style.Type, 29);
+        Color tint;
+        if (SwissDistrict.GenevaOldTown(anchor))
+        {
+            int tone = (key % 100) switch { < 15 => 4, < 27 => 5, < 33 => 6, _ => (int)(key >> 8) % 4 };
+            tint = VieilleVille[tone];
+        }
+        else if (SwissDistrict.Nations(anchor)) tint = Nations[key % Nations.Length];
+        else if (anchor.X > 1050 && anchor.Y is >= -800 and <= 700) tint = EauxVives[key % EauxVives.Length];
+        else if (finish.Style.Type is 2 or 4) tint = Nations[key % Nations.Length];
+        else tint = Plainpalais[key % Plainpalais.Length];
+        float seed = ExteriorWallMaterial.Hash01(index, anchor, 0x8355A9F1u);
+        return (tint.Lerp(finish.Tint, .08f), finish.Style with { Seed = seed }, finish.Storey);
     }
 
     private static readonly Color[] Canvas =
@@ -198,21 +248,48 @@ internal sealed class GenevaFrontage
         instances.Add(new(new Transform3D(basis, origin), tint));
     }
 
-    private static Finish ZurichFinish(Vector2 anchor, float height, int index)
+    private static readonly Color[] Ouchy = { new("#f2ecdf"), new("#efe5d0"), new("#f4efe4"), new("#eadfce") };
+    private static readonly Color[] Cite =
     {
-        var (color, style, storey) = ZurichCircuit.Appearance(anchor, height, index);
-        return new(color, style, storey);
+        new("#e8c992"), new("#e4c084"), new("#efe2c6"), new("#dfc392"), new("#ead4ad"), new("#e5c3aa"),
+    };
+    private static readonly Color[] Flon = { new("#c9b5a8"), new("#d3cfc6"), new("#b9b5ac"), new("#d4bcae") };
+    private static readonly Color[] Residential = { new("#eadfc8"), new("#e6d2ad"), new("#d5d9cb"), new("#e8d3c5") };
+    private static readonly Color[] LausanneCanvas = { new("#153d56"), new("#6e2637"), new("#275950") };
+
+    internal static (Color Tint, FacadeStyle Style, float Storey) LausanneAppearance(Vector2 p, float height, int index)
+    {
+        uint key = Hash(index, 31, 13);
+        float seed = ExteriorWallMaterial.Hash01(index, p, 0x8355A9F1u);
+        if (SwissDistrict.Ouchy(p))
+            return (Ouchy[key % Ouchy.Length], new(index % 2, .30f, .13f, .55f, seed), 3.45f);
+        if (SwissDistrict.Cite(p))
+        {
+            int tone = key % 100 < 12 ? 5 : (int)(key >> 8) % 5;
+            return (Cite[tone], new(index % 3 == 0 ? 1 : 5, .24f, .24f, .72f, seed), 3.08f);
+        }
+        if (SwissDistrict.Flon(p))
+            return (Flon[key % Flon.Length], new(index % 5 == 0 ? 0 : 3 + index % 2, .42f, .23f, .38f, seed), 3.55f);
+        if (height > 31 || (p.X < -850 && index % 4 == 0))
+            return (new("#d1d3d2"), new(2, .64f, .16f, .15f, seed), 3.62f);
+        return (Residential[key % Residential.Length], new(index % 2 == 0 ? 0 : 3, .33f, .15f, .19f, seed), 3.2f);
     }
 
-    public void Add(Vector2[] ring, float height, int index, Color tint)
+    public void Add(Vector2[] ring, float height, int index, Color tint, FacadeStyle facade, float storey)
     {
-        if (height < 3.1f) return;
-        var finish = _world.Def.Id == "zurich" ? ZurichFinish(ring[0], height, index) : LocalFinish(ring, index, tint);
-        int style = finish.Style.Type;
-        float storey = finish.Storey;
-        Vector3 opening = finish.Style.Opening;
+        if (height < 3.1f || height < 0.95f * storey) return;
+        int style = facade.Type;
+        bool lausanne = _world.Def.Id == "lausanne";
+        bool ouchy = lausanne && SwissDistrict.Ouchy(ring[0]);
+        bool cite = lausanne && SwissDistrict.Cite(ring[0]);
+        bool genevaStone = _world.Def.Id == "geneva" && style is 1 or 5;
+        bool industrial = (_world.Def.Id == "zurich" && SwissDistrict.ZurichWest(ring[0])) || (lausanne && SwissDistrict.Flon(ring[0]));
+        bool storefront = style != 2 && index * 37 % 100 < facade.ShopChance * 100;
+        Vector3 opening = facade.Opening;
         float width = opening.X, bottom = opening.Y, top = opening.Z;
-        var trim = tint.Lightened(0.38f);
+        Color trim = cite ? tint.Lerp(new Color("#4b4d4f"), .55f)
+            : industrial ? tint.Lerp(new Color("#d4d3cd"), .66f)
+            : tint.Lightened(genevaStone ? .28f : .18f).Lerp(new Color("#f5efdf"), .38f);
         for (int i = 0; i < ring.Length; i++)
         {
             Vector2 edge = ring[(i + 1) % ring.Length] - ring[i];
@@ -232,23 +309,25 @@ internal sealed class GenevaFrontage
             Vector3 middle = start + along * (length / 2f);
             Place(Part.Cornice, middle + Vector3.Up * height, span, trim);
             if (height > 4f) Place(Part.Cornice, middle + Vector3.Up * storey, span, trim);
+            if (genevaStone && height > 11f)
+                Place(Part.Cornice, middle + Vector3.Up * (height - .64f), span, trim);
             var frame = new Basis(-along * (width * Bay), Vector3.Up * ((top - bottom) * storey), front);
             var unit = new Basis(-along, Vector3.Up, front);
-            int bays = Mathf.FloorToInt(length / Bay);
+            var (bays, margin) = Layout(length);
             for (int j = 0; j < bays; j++)
             {
-                Vector3 center = start + along * ((j + 0.5f) * Bay);
+                Vector3 center = start + along * (margin + (j + 0.5f) * Bay);
                 Place(Part.Shop, center, axes, tint);
                 uint key = Hash(index, j, i);
-                if ((key & (_showcase ? 3u : _lite ? 7u : 1u)) == 0u)
+                if (storefront && (key & (_showcase ? 1u : _lite ? 7u : 3u)) == 0u)
                     Place(Part.ShopSign, center, axes, SignPanels[(int)((key >> 3) % (uint)SignPanels.Length)]);
-                if ((key & 31u) is 2u or 7u or 14u or 22u)
+                if (storefront && (key & 31u) is 2u or 7u or 14u or 22u)
                     Place(Part.HangingSign, center + Vector3.Up * (storey * 0.91f), unit,
                         SignPanels[(int)((key >> 6) % (uint)SignPanels.Length)]);
                 if (_showcase ? (key & 63u) is 5u or 13u or 29u or 45u : !_lite && (key & 63u) is 5u or 29u)
                     Place(Part.Notice, center + Vector3.Up * 1.48f, unit, Colors.White);
-                if (style != 2 && index * 37 % 100 < finish.Style.ShopChance * 100 && (j + index) % 5 != 0)
-                    Place(Part.Awning, center, axes, _world.Def.Id == "zurich" ? ZurichCircuit.Canvas(index) : Canvas[index % Canvas.Length]);
+                if (storefront && (j + index) % 5 != 0)
+                    Place(Part.Awning, center, axes, _world.Def.Id == "zurich" ? ZurichCircuit.Canvas(index) : ouchy ? LausanneCanvas[index % LausanneCanvas.Length] : Canvas[index % Canvas.Length]);
                 if (style == 2) continue;
                 for (int floor = 1; floor <= 10 && (floor + top) * storey + 0.3f < height; floor++)
                 {
@@ -260,17 +339,17 @@ internal sealed class GenevaFrontage
                     if (floor <= flowerFloor && (windowKey & flowerMask) == 0u)
                         Place(Part.FlowerBox, sill, frame, Colors.White);
                     int balconyFloor = _showcase ? 4 : _lite ? 2 : 3;
-                    if (style is 0 or 1 or 5 && floor <= balconyFloor && (j + index + floor) % 3 == 0)
+                    if (!industrial && style is 0 or 1 or 5 && floor <= balconyFloor && (ouchy ? floor <= 2 : (j + index + floor) % 3 == 0))
                         Place(Part.Balcony, sill, axes, tint);
                 }
             }
             uint chimneyMask = _showcase ? 1u : _lite ? 7u : 3u;
             if (height > 6f && length > 8.5f && (Hash(index, i, 173) & chimneyMask) == 0u)
-                Place(Part.Chimney, middle - front * 1.15f + Vector3.Up * (height + 0.72f), unit, Colors.White);
+                Place(Part.Chimney, middle - front * 1.15f + Vector3.Up * (height + 0.20f), unit, Colors.White);
         }
     }
 
-    public static ShaderMaterial CreateMaterial()
+    public static ShaderMaterial CreateMaterial(string cityId)
     {
         var material = new ShaderMaterial
         {
@@ -278,6 +357,7 @@ internal sealed class GenevaFrontage
             Shader = new Shader { Code = GenevaFacade.Code },
         };
         ExteriorWallMaterial.Bind(material);
+        material.SetShaderParameter("city_kind", cityId switch { "zurich" => 1, "lausanne" => 2, _ => 0 });
         return material;
     }
 
@@ -423,9 +503,11 @@ internal sealed class GenevaFrontage
 
     public void Commit()
     {
-        var masonry = MeshBatch.VertexColorMaterial(0.82f, 0.02f);
-        var paperMaterial = MeshBatch.VertexColorMaterial(0.93f, 0.0f);
-        var foliageMaterial = MeshBatch.VertexColorMaterial(0.84f, 0.0f);
+        var masonry = PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
+        var wood = PbrMaterialLibrary.StreetFinish("natural_oak_grain");
+        var metal = PbrMaterialLibrary.StreetFinish("satin_brushed_metal", .36f);
+        var brick = PbrMaterialLibrary.StreetFinish("grey_clinker_brick");
+        var ceramic = PbrMaterialLibrary.StreetFinish("aged_square_ceramic");
         var prototypes = new Dictionary<Part, Mesh>();
         int total = 0;
         foreach (var (key, instances) in _blocks)
@@ -455,8 +537,14 @@ internal sealed class GenevaFrontage
             {
                 Name = $"Geneva{key.Part}_{key.Cell.X}_{key.Cell.Y}",
                 Multimesh = batch,
-                MaterialOverride = key.Part == Part.Notice ? paperMaterial
-                    : key.Part == Part.FlowerBox ? foliageMaterial : masonry,
+                MaterialOverride = key.Part switch
+                {
+                    Part.Chimney => brick,
+                    Part.ShopSign or Part.Notice => wood,
+                    Part.FlowerBox => ceramic,
+                    Part.Cornice or Part.Balcony or Part.Shop or Part.Window => masonry,
+                    _ => metal,
+                },
                 VisibilityRangeEnd = SceneLayerPolicy.ActorVisibility(authoredRange),
                 VisibilityRangeEndMargin = SceneLayerPolicy.ActorFade(SceneLayerPolicy.ActorVisibility(authoredRange)),
                 CastShadow = key.Part is Part.Awning or Part.Balcony or Part.Cornice or Part.Chimney or Part.HangingSign

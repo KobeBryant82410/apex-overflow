@@ -18,8 +18,7 @@ public struct WorkshopRunSpec
 }
 
 /// <summary>
-/// 创意工坊随机赛道：以单调极角为骨架，叠加随机谐波、角向摆动与局部高斯尖峰/深湾，
-/// 在保证闭合、无自交、最小曲率半径和非相邻净距的前提下生成夸张且可玩的闭环。
+/// 工坊按种子选择点对点穿越或闭合路线。
 /// 同 seed + theme + length + halfWidth 的结果完全确定。
 /// </summary>
 public static class WorkshopRoute
@@ -36,6 +35,29 @@ public static class WorkshopRoute
     private static long _runSerial;
     private static int _lastFreshSeed;
     private static int _lastRolledTheme = -1;
+
+    public static bool IsSprint(int seed) => (MixSeed(seed, 0x874B31AFu) & 1) != 0;
+
+    // Heading stays inside a forward cone so non-local sections cannot cross.
+    private static List<Vector2> BuildSprint(int seed, int theme, float length)
+    {
+        var rng = new Rng(MixSeed(seed, (uint)theme + 0x3C51D72Bu));
+        var points = new List<Vector2> { Vector2.Zero };
+        int n = Mathf.RoundToInt(length / 3f);
+        float a = rng.NextFloat() * Tau, b = rng.NextFloat() * Tau;
+        float pace = .004f + rng.NextFloat() * .002f;
+        for (int i = 0; i < n; i++)
+        {
+            float d = length * i / n;
+            float bend = .69f * MathF.Sin(d * .0011f + a) + .42f * MathF.Sin(d * pace + b)
+                + .23f * MathF.Sin(d * .014f + .94f * MathF.Sin(d * .0041f + a) + b);
+            float apron = Mathf.SmoothStep(0,1,Mathf.Clamp((Mathf.Min(d,length-d)-170)/420,0,1));
+            points.Add(points[^1] + Vector2.FromAngle(bend * apron - .72f) * (length / n));
+        }
+        Vector2 center = points[^1] * .5f;
+        for (int i=0; i<points.Count; i++) points[i] -= center;
+        return points;
+    }
 
     public static WorkshopRunSpec RollRunSpec(int? forcedSeed = null, int? forcedTheme = null)
     {
@@ -66,7 +88,7 @@ public static class WorkshopRoute
         float elevationAmp = 15f + 9f * rng.NextFloat();
         float referenceSpeed = 9f + 2f * rng.NextFloat();
         float targetTime = Math.Clamp(length / referenceSpeed, 300f, 1200f);
-        float worldHalf = MathF.Ceiling((length * 0.23f + 1200f) / 100f) * 100f;
+        float worldHalf = IsSprint(seed) ? length * .55f + 550f : MathF.Ceiling((length * 0.23f + 1200f) / 100f) * 100f;
         return new WorkshopRunSpec
         {
             Seed = seed,
@@ -83,6 +105,7 @@ public static class WorkshopRoute
     {
         int themeIndex = NormalizeTheme(theme);
         float length = Math.Clamp(lengthMeters, 8000f, 32000f);
+        if (IsSprint(seed)) return BuildSprint(seed, themeIndex, length);
         float width = Math.Clamp(halfWidth, 8f, 16f);
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
@@ -167,7 +190,7 @@ public static class WorkshopRoute
                 ShortName = "创意工坊",
                 En = "CREATIVE WORKSHOP",
                 Region = "随机世界",
-                Mode = "lap",
+                Mode = IsSprint(spec.Seed) ? "sprint" : "lap",
                 Layout = "workshop",
                 Theme = spec.Theme,
                 LengthMeters = spec.LengthMeters,
@@ -184,7 +207,7 @@ public static class WorkshopRoute
             float lengthError = MathF.Abs(route.Length - spec.LengthMeters);
             worstLengthError = MathF.Max(worstLengthError, lengthError);
             bool ok = true;
-            if (!route.Closed)
+            if (route.Closed == IsSprint(spec.Seed))
             {
                 ok = false;
                 reasons.Add($"seed{seed}:open");
@@ -204,7 +227,7 @@ public static class WorkshopRoute
             worstGrade = MathF.Max(worstGrade, maxGrade);
             minElevation = MathF.Min(minElevation, localMinY);
             maxElevation = MathF.Max(maxElevation, localMaxY);
-            worstClosureGap = MathF.Max(worstClosureGap, closureGap);
+            if (route.Closed) worstClosureGap = MathF.Max(worstClosureGap, closureGap);
 
             float requiredClearance = 4f * spec.HalfWidth + 30f;
             if (minRadius < ProbeMinRadius)
@@ -222,7 +245,7 @@ public static class WorkshopRoute
                 ok = false;
                 reasons.Add($"seed{seed}:crossings={intersections}");
             }
-            if (closureGap > route.Ds * 2.5f)
+            if (route.Closed ? closureGap > route.Ds * 2.5f : closureGap < 2000f)
             {
                 ok = false;
                 reasons.Add($"seed{seed}:closure={closureGap:0.0}");
@@ -284,7 +307,7 @@ public static class WorkshopRoute
         for (int i = 0; i < n; i++)
         {
             RouteSample a = samples[i];
-            RouteSample b = samples[(i + 1) % n];
+            RouteSample b = samples[route.Closed ? (i + 1) % n : Math.Min(n - 1, i + 1)];
             maxK = MathF.Max(maxK, MathF.Abs(a.Curvature));
             minY = MathF.Min(minY, a.Pos.Y);
             maxY = MathF.Max(maxY, a.Pos.Y);
@@ -310,8 +333,8 @@ public static class WorkshopRoute
         float adjacentArc = MathF.Max(clear * 2f, HairpinAdjacencyArc);
         float searchRadius = MathF.Max(clear * 2.5f, adjacentArc + 40f);
         Vector2[] q2 = q;
-        minClearance = MeasureClearance(q2, length, stride * ds, adjacentArc, searchRadius);
-        intersections = CountIntersections(q2);
+        minClearance = MeasureClearance(q2, route.Closed ? length : float.PositiveInfinity, stride * ds, adjacentArc, searchRadius);
+        intersections = CountIntersections(q2, route.Closed);
     }
 
     private static float MeasureClearance(Vector2[] q, float length, float arcPer, float adjacentArc, float searchRadius)
@@ -354,16 +377,16 @@ public static class WorkshopRoute
         return minDist;
     }
 
-    private static int CountIntersections(Vector2[] q)
+    private static int CountIntersections(Vector2[] q, bool closed = true)
     {
-        int segCount = q.Length;
+        int segCount = closed ? q.Length : q.Length - 1;
         if (segCount < 4) return 0;
         const float cellSize = 36f;
         var cells = new Dictionary<long, List<int>>(segCount * 2);
         for (int i = 0; i < segCount; i++)
         {
             Vector2 a = q[i];
-            Vector2 b = q[(i + 1) % segCount];
+            Vector2 b = q[(i + 1) % q.Length];
             int minX = Mathf.FloorToInt(MathF.Min(a.X, b.X) / cellSize);
             int maxX = Mathf.FloorToInt(MathF.Max(a.X, b.X) / cellSize);
             int minZ = Mathf.FloorToInt(MathF.Min(a.Y, b.Y) / cellSize);
@@ -387,15 +410,15 @@ public static class WorkshopRoute
             {
                 int sa = bucket[x];
                 Vector2 a0 = q[sa];
-                Vector2 a1 = q[(sa + 1) % segCount];
+                Vector2 a1 = q[(sa + 1) % q.Length];
                 for (int y = x + 1; y < bucket.Count; y++)
                 {
                     int sb = bucket[y];
                     int gap = Math.Abs(sa - sb);
-                    gap = Math.Min(gap, segCount - gap);
+                    if (closed) gap = Math.Min(gap, segCount - gap);
                     if (gap <= 1) continue;
                     Vector2 b0 = q[sb];
-                    Vector2 b1 = q[(sb + 1) % segCount];
+                    Vector2 b1 = q[(sb + 1) % q.Length];
                     if (SegmentsIntersect(a0, a1, b0, b1)) crossings++;
                 }
             }

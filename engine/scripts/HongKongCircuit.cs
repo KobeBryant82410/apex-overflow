@@ -13,21 +13,30 @@ internal static class HongKongCircuit
     internal static TrackDef[] CatalogueTracks()
     {
         if (!RuntimeAssets.Exists(RouteFile) || !RuntimeAssets.Exists(Root + "routes/night-district.bin") || !RuntimeAssets.Exists(Root + "routes/night-road.csv")) return [];
-        const float length = 19722.29f;
+        const float length = Length;
         return [new TrackDef
         {
             Id = "hongkong", Layout = "hongkong", Theme = TrackTheme.City,
-            Name = "香港维多利亚港环线", ShortName = "香港", En = "HONG KONG · VICTORIA HARBOUR",
-            Tagline = "中环海滨 · 尖沙咀 · 西九龙", Region = "中国香港",
-            Description = "从龙和道沿维港驶向湾仔，穿过红隧，经尖沙咀、旺角与西九龙，再由西隧返回中环码头。",
+            Name = "香港 · 中环穿城", ShortName = "香港", En = "HONG KONG · CENTRAL",
+            Tagline = "遮打道 · 金钟 · 维港两岸", Region = "中国香港",
+            Description = "从民耀街出发，经德辅道中、遮打道（工作日）和金钟道前往湾仔，由红隧到尖沙咀，再经西九龙和西隧返回中环。",
             LengthMeters = length, WorldHalf = 4200f, TargetTimeSeconds = length / 29f,
-            HalfWidth = 3.3f, ElevationAmp = 0f, Seed = 852, Difficulty = 4,
-            Tags = ["维港", "海滨直道", "街道赛"],
-            CheckpointNames = ["湾仔海旁", "梳士巴利道", "广东道", "卫理道", "亚皆老街", "西九龙公路", "中环码头"],
-            CheckpointStations = [1620f, 5330f, 6710f, 9130f, 10520f, 13800f, 18820f],
+            HalfWidth = 5.25f, ElevationAmp = 0f, Seed = 852, Difficulty = 4,
+            Tags = ["维港", "中环", "街道赛"],
+            CheckpointNames = ["遮打道", "轩尼诗道", "会议道", "漆咸道南", "广东道", "樱桃街", "西九龙公路"],
+            CheckpointStations = [1680f, 3040f, 4150f, 8460f, 11980f, 13980f, 15200f],
         }];
     }
 
+    // Station intervals with clearance for the rail and shoulder. Taper within each end.
+    private static readonly Vector2[] Widening = [
+        new(30,256), new(586,1034), new(1108,1582), new(1642,2236),
+        new(2344,2976), new(3018,3132), new(3286,3406), new(3884,5102),
+        new(7150,7652), new(7692,7842), new(7950,8136), new(8266,9108),
+        new(9416,9730), new(9776,9924), new(9966,10270), new(10600,11058),
+        new(11422,11648), new(11698,12196), new(12232,12358), new(12516,12704),
+        new(13386,14620), new(14940,16134), new(18318,18786),
+    ];
     private static readonly System.Lazy<Vector2[]> Profile = new(() =>
     {
         var rows = new List<Vector2>();
@@ -37,26 +46,91 @@ internal static class HongKongCircuit
             var row = file.GetCsvLine();
             if (row.Length == 3) rows.Add(new Vector2(float.Parse(row[1], System.Globalization.CultureInfo.InvariantCulture), int.Parse(row[2])));
         }
+        for (int i = 0; i < rows.Count; i++)
+        {
+            float station = Length * i / rows.Count;
+            foreach (var span in Widening)
+            {
+                if (station < span.X) break;
+                if (station > span.Y) continue;
+                float edge = Mathf.Min(station - span.X, span.Y - station);
+                rows[i] += Vector2.Right * (.5f * Mathf.SmoothStep(0f, 38f, edge));
+                break;
+            }
+        }
         return rows.ToArray();
     });
     private static Vector2 Road(float s)
     {
         var rows = Profile.Value;
-        float index = Mathf.PosMod(s,19722.29f) * rows.Length / 19722.29f;
+        float index = Mathf.PosMod(s,Length) * rows.Length / Length;
         int i = Mathf.FloorToInt(index);
         return rows[i % rows.Length].Lerp(rows[(i+1) % rows.Length],index-i);
     }
-    internal static float HalfWidth(float s) => Road(s).X;
-    internal static int Lanes(float s) => Mathf.RoundToInt(Road(s).Y);
+    // Carriageway only. Kerbs, service walks and lining are outside this profile.
+    internal static float HalfWidth(float s)
+    {
+        float half=Road(s).X;
+        foreach(var t in Structures.Value)
+        {
+            if(t.Rise>=0)continue;
+            float distance=Mathf.Max(t.Start-s,s-t.End);
+            if(distance>=85)continue;
+            float bore=t.End-t.Start<500?5.25f:t.Name.StartsWith("西")?5.5f:3.65f;
+            return Mathf.Lerp(bore,half,Mathf.SmoothStep(0,85,Mathf.Max(0,distance)));
+        }
+        return half;
+    }
+    internal static bool OnTunnelApproachOrInside(float s)
+    {
+        foreach(var t in Structures.Value)if(t.Rise<0 && s>=t.Start-(t.End-t.Start>500?58:0) && s<=t.End)return true;
+        return false;
+    }
+    internal static int Lanes(float s)
+    {
+        foreach(var t in Structures.Value)
+            if(t.Rise<0 && s>=t.Start-35 && s<=t.End+35)return t.Name.StartsWith("西")?3:2;
+        return Mathf.RoundToInt(Road(s).Y);
+    }
+    internal const float Length = 20790.214f;
+    private static readonly System.Lazy<List<Vector2>> Concrete = new(() =>
+    {
+        var spans = new List<Vector2>();
+        foreach (var row in HongKongWorkshop.Rows("routes/road-surface.csv"))
+            if (row[2] == "1") spans.Add(new(row[0].ToFloat(),row[1].ToFloat()));
+        return spans;
+    });
+    internal static bool IsConcrete(float s)
+    {
+        foreach (var span in Concrete.Value) if (s>=span.X && s<span.Y) return true;
+        return false;
+    }
+    internal record struct Structure(float Start, float End, float Rise, float Ramp, string Name);
+    internal static readonly System.Lazy<List<Structure>> Structures = new(() =>
+    {
+        var result = new List<Structure>();
+        using var file = FileAccess.Open(RuntimeAssets.Resolve(Root + "routes/central-structures.csv"), FileAccess.ModeFlags.Read);
+        while (file.GetPosition() < file.GetLength())
+        {
+            var row = file.GetCsvLine();
+            if (row.Length == 5) result.Add(new(row[0].ToFloat(),row[1].ToFloat(),row[2].ToFloat(),row[3].ToFloat(),row[4]));
+        }
+        return result;
+    });
+    internal static bool NearStructure(float s)
+    {
+        foreach (var section in Structures.Value)
+            if (s >= section.Start-20 && s <= section.End+20) return true;
+        return false;
+    }
     internal static float DeckHeight(float s)
     {
-        // Hoi Fai Road is grade-separated. The flat district datum is 4.78 m.
-        float ramp = Mathf.Clamp(Mathf.Min(s-11980f,12238f-s)/87f,0f,1f);
-        // ELEVATION is a level code. Crossing depths and gradients are designed.
-        static float Bore(float station,float a,float b) =>
-            Mathf.SmoothStep(0,1,Mathf.Clamp(Mathf.Min(station-a,b-station)/340f,0f,1f));
-        return 5f + 5.8f * Mathf.SmoothStep(0,1,ramp)
-            - 23f * (Bore(s,2199,4046) + Bore(s,14541,16503));
+        foreach (var section in Structures.Value)
+        {
+            float d = Mathf.Min(s-section.Start, section.End-s);
+            if (d >= 0) return 5f + section.Rise * Mathf.SmoothStep(0,1,Mathf.Min(1,d/(section.Rise < -10 ? Mathf.Min(section.Ramp,145f) : section.Ramp)));
+        }
+        return 5f;
     }
 
     internal static WeatherPreset Weather(int variant) => variant switch
@@ -83,7 +157,7 @@ internal static class HongKongCircuit
             Stripe(side * (halfWidth - 0.14f), 0.10f, yellow, side*(endWidth-halfWidth));
             Stripe(side * (halfWidth - 0.34f), 0.10f, yellow, side*(endWidth-halfWidth));
         }
-        if (from.S % 10f >= 4f) return;
+        if (from.S % 10f >= 4f && !OnTunnelApproachOrInside(from.S)) return;
         int lanes = official ? Lanes(from.S) : 2;
         for (int i=1; i<lanes; i++)
         {

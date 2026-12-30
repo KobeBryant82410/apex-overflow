@@ -105,6 +105,49 @@ internal static class GenevaBackdrop
             indices.Add(a); indices.Add(a + 1); indices.Add(b);
             indices.Add(b); indices.Add(a + 1); indices.Add(b + 1);
         }
+        // Tile real foothill geometry so frustum culling and the 1.8 km scene audit
+        // see local ridges, not a single landscape-sized bounding box.
+        if (!far)
+        {
+            int stride = Math.Max(1,(int)(700f/step));
+            var tiles = new Dictionary<(int x,int z),List<int>>();
+            for (int k=0;k<indices.Count;k+=6)
+            {
+                int a=indices[k];
+                var key=((a%columns)/stride,(a/columns)/stride);
+                if (!tiles.TryGetValue(key,out var list)) tiles[key]=list=new();
+                for(int t=0;t<6;t++) list.Add(indices[k+t]);
+            }
+            // Hold the optional native arguments alive across the full upload loop.
+            var blendShapes = new Godot.Collections.Array<Godot.Collections.Array>();
+            using var lods = new Godot.Collections.Dictionary();
+            using var tile = new Godot.Collections.Array();
+            tile.Resize((int)Mesh.ArrayType.Max);
+            foreach(var (cell,faces) in tiles)
+            {
+                var vertices=new List<Vector3>(); var directions=new List<Vector3>();
+                var remap=new Dictionary<int,int>();
+                for(int k=0;k<faces.Count;k++)
+                {
+                    int source=faces[k];
+                    if(!remap.TryGetValue(source,out int target))
+                    {
+                        remap[source]=target=vertices.Count;
+                        vertices.Add(positions[source]); directions.Add(normals[source]);
+                    }
+                    faces[k]=target;
+                }
+                tile[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
+                tile[(int)Mesh.ArrayType.Normal] = directions.ToArray();
+                tile[(int)Mesh.ArrayType.Index] = faces.ToArray();
+                var patch = new ArrayMesh();
+                patch.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, tile, blendShapes, lods);
+                world.AddChild(new MeshInstance3D {Name=$"GenevaFoothills_{cell.x}_{cell.z}", Mesh=patch,
+                    MaterialOverride=material,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,IgnoreOcclusionCulling=true});
+            }
+            GC.KeepAlive(blendShapes);
+            return indices.Count/3;
+        }
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = positions;

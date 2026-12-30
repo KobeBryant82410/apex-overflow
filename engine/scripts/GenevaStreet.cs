@@ -16,9 +16,9 @@ internal static class GenevaStreet
     public static void Build(RaceWorld world)
     {
         TrackRoute route = world.Route;
-        var fittings = MeshBatch.VertexColorMaterial(0.43f, 0.32f);
+        var fittings = PbrMaterialLibrary.StreetFinish("satin_brushed_metal", .36f);
         var lenses = MeshBatch.EmissiveMaterial(new Color("#fff1cf"), 1.35f);
-        var paving = MeshBatch.VertexColorMaterial(0.87f);
+        var paving = PbrMaterialLibrary.StreetFinish(world.Def.Id == "lausanne" ? "historic_fan_cobble" : "modern_granite_paving");
         var random = new System.Random(world.Def.Seed);
         int chunkSize = Mathf.RoundToInt(210f / route.Ds);
         int lamps = 0, arrows = 0;

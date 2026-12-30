@@ -79,14 +79,14 @@ public static class FarShellKit
 
     private static readonly FarTier[] TreeTiers =
     {
-        new(3, 900f, 0f, 900f, 0f, 0f),
-        new(4, 900f, 900f, 1900f, 0f, 0f),
+        new(3, 360f, 0f, 900f, 0f, 0f),
+        new(4, 360f, 900f, 1900f, 0f, 0f),
     };
 
     private static readonly FarTier[] RockTiers =
     {
-        new(3, 1000f, 0f, 1100f, 0f, 0f),
-        new(4, 1000f, 1100f, 2300f, 0f, 0f),
+        new(3, 400f, 0f, 1100f, 0f, 0f),
+        new(4, 400f, 1100f, 2300f, 0f, 0f),
     };
 
     private static readonly Dictionary<FarAssetId, FarAsset?> AssetCache = new();
@@ -104,14 +104,13 @@ public static class FarShellKit
         var stats = new FarShellStats();
         var placements = new List<Placement>();
         int zoneCount = route.ZoneThemes.Length;
-        float block = def.IsEndless ? route.BlockLength : route.Length;
         for (int zone = 0; zone < zoneCount; zone++)
         {
             TrackTheme theme = route.ZoneThemes[zone];
-            float s0 = zone * block + 8f;
-            float s1 = zone * block + block - 8f;
+            float s0 = route.ZoneStart(zone) + 8f;
+            float s1 = route.ZoneEnd(zone) - 8f;
             int salt = def.Seed + zone * 977 + (int)theme * 71;
-            if (theme == TrackTheme.City)
+            if (theme == TrackTheme.City && !def.IsEndless)
             {
                 // 云湾都会外圈用真实高模岛树/冷杉形成远山林带，遮住天际线塔楼之间的远向缺口。
                 PlaceHorizonTreeWall(route, theme, s0, s1, salt ^ 0x3D19, minRouteDist, placements);
@@ -577,6 +576,13 @@ public static class FarShellKit
         // 联机节能档只轻度抽稀远景带，仍保留完整 2.3km 轮廓闭环与所有主题。
         float density = RenderQuality.FarDensityScale;
         if (density < 0.999f && rng.NextDouble() > density) return;
+        // Avoid exposing the closed underside of photogrammetry cliffs above ground.
+        if (kind == FarShellKind.Rock)
+        {
+            height = Mathf.Min(height * .54f, theme == TrackTheme.Dune ? 16f : 9f);
+            aspect = Mathf.Min(aspect, 1.10f);
+            position.Y -= height * .29f;
+        }
         output.Add(new Placement
         {
             Asset = asset,
@@ -745,10 +751,10 @@ public static class FarShellKit
             NatureRoot + "plants/quiver_tree_02/quiver_tree_02_2k.gltf",
             FarShellKind.Tree);
         LoadAsset(FarAssetId.CliffMesa,
-            NatureRoot + "rocks/namaqualand_cliff_02/namaqualand_cliff_02_solid_2k.gltf",
+            NatureRoot + "scans/boulder_01/boulder_01_1k.gltf",
             FarShellKind.Rock);
         LoadAsset(FarAssetId.RockFace,
-            NatureRoot + "rocks/namaqualand_cliff_01/namaqualand_cliff_01_solid_2k.gltf",
+            NatureRoot + "scans/rock_boulder_dry/rock_boulder_dry_1k.gltf",
             FarShellKind.Rock);
         LoadAsset(FarAssetId.ScatterRocks,
             NatureRoot + "rocks/namaqualand_rocks_01/namaqualand_rocks_01_2k.gltf",
