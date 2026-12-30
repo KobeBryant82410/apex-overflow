@@ -14,9 +14,7 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 ![Renderer](https://img.shields.io/badge/Renderer-Vulkan%20Forward%2B-EF6C00)
 ![Offline](https://img.shields.io/badge/Play-Offline%20Single--Player-2F855A)
 
-[开玩指南](PACKAGE-INFO.md) · [实机画面](#实机画面) · [技术架构](#技术架构) · [已知边界](#已知边界) · [第三方许可](THIRD_PARTY_NOTICES.md)
-
-![HORIZONS 3D 展厅大厅](docs/screenshots/v23/lobby-final.png)
+[开玩指南](PACKAGE-INFO.md) · [技术架构](#技术架构) · [已知边界](#已知边界) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 </div>
 
@@ -45,20 +43,6 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 | 快捷方式 | 运行 `创建桌面快捷方式.bat`。移动游戏目录后重新运行一次 |
 
 > Git 仓库存放源码、工具与文档。完整地图、车辆和音频在发行包的 `release/godot/assets/` 下，启动时请保留整个目录结构。
-
-## 实机画面
-
-| v23 重做首页：五车列表、紧凑字号与高饱和展台 | C7 Grand Sport 实车展示 |
-| --- | --- |
-| ![v23 重做首页](docs/screenshots/v23/lobby-final.png) | ![C7 Grand Sport 首页展示](docs/screenshots/v23/lobby-c7-grand-sport.png) |
-| **云湾都会 · 起点门架与看台** | **云湾都会 · 林荫大道完整树冠** |
-| ![云湾都会起点](docs/screenshots/city-v21/city-start-v21.png) | ![云湾都会行驶](docs/screenshots/city-v21/city-auto-v21.png) |
-| **天脊大奖赛 · 雪峰高原** | **落日峡谷 · 红岩晚霞** |
-| ![天脊大奖赛雪峰高原](docs/screenshots/godot-weather-alpine.png) | ![落日峡谷红岩晚霞](docs/screenshots/godot-weather-dune.png) |
-| **赤杉拉力 · 雨中冲线** | **冲线结算 · 个人最佳自动写入** |
-| ![赤杉拉力雨中冲线](docs/screenshots/godot-redwood-finish.png) | ![冲线结算](docs/screenshots/ui-v20/08-results.png) |
-
-> 上图为 v23 经典地图与车库的历史实机画面。
 
 ## 核心亮点
 
@@ -157,7 +141,7 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 
 **环境要求：** Windows x64、Godot 4.8 stable Mono（含 Windows Desktop 导出模板）、.NET 10 SDK、Python 3（仅重新打包需要；本机已验证 3.11.7）。
 
-源码重建需要与本版本匹配的完整包。将 `release/godot/assets/` 复制到 `engine/ApexOverflow/assets/`，保持原有子目录结构。
+源码重建需要与本版本匹配的完整包。将 `release/godot/assets/` 复制到 `engine/assets/`，保持原有子目录结构。
 
 ```powershell
 # 从仓库根目录执行，按本机安装位置设置 Godot 与 .NET 路径
@@ -166,11 +150,11 @@ $Dotnet = 'D:\Tools\dotnet\dotnet.exe'
 $Godot  = 'D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
 
 # 0. 暂存运行时资源到引擎目录（大体积副本，不提交）
-robocopy "$Repo\release\godot\assets" "$Repo\engine\ApexOverflow\assets" /MIR /XF *.import
+robocopy "$Repo\release\godot\assets" "$Repo\engine\assets" /MIR /XF *.import
 if ($LASTEXITCODE -ge 8) { throw "Asset staging failed" }
 
 # 1. 构建 C# 工程
-Set-Location engine\ApexOverflow
+Set-Location engine
 & $Dotnet restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
 & $Dotnet build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
 
@@ -181,12 +165,12 @@ Set-Location engine\ApexOverflow
 robocopy .\assets "$Repo\release\godot\assets" /E /XF *.import
 if ($LASTEXITCODE -ge 8) { throw "Asset copy failed" }
 Set-Location $Repo
-python tools/package_native_zip.py
+python tools/01_delivery/package_native_zip.py
 ```
 
 - 导出后需确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll` 已更新，且 `assets/` 已完整镜像；否则 4K 天空、城市高模与音频会缺失。
-- `tools/package_native_zip.py` 写入临时 ZIP64 文件，校验所有条目及 CRC 后替换 `release/Horizons-v1.0-win64.zip`。执行 `python tools/package_native_zip.py --check-only` 可预检文件清单。复核压缩包时运行 `python tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip`。
-- 修改扫描树、中景或远景参数后直接重新构建导出，运行期会即时生成几何 LOD，无需额外烘焙步骤。完整目录边界、赛道数据、CLI 探针与已知限制见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/ApexOverflow/README.md](engine/ApexOverflow/README.md)。
+- `tools/01_delivery/package_native_zip.py` 写入临时 ZIP64 文件，校验所有条目及 CRC 后替换 `release/Horizons-v1.0-win64.zip`。执行 `python tools/01_delivery/package_native_zip.py --check-only` 可预检文件清单。复核压缩包时运行 `python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip`。
+- 修改扫描树、中景或远景参数后直接重新构建导出，运行期会即时生成几何 LOD，无需额外烘焙步骤。完整目录边界、赛道数据、CLI 探针与已知限制见 [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) 与 [engine/README.md](engine/README.md)。
 
 ## 本地自检
 

@@ -39,13 +39,13 @@
 
 ```powershell
 # 检查当前导出目录的资源清单
-python tools/package_native_zip.py --check-only
+python tools/01_delivery/package_native_zip.py --check-only
 
 # 创建 ZIP64 包并逐项复核 CRC
-python tools/package_native_zip.py
+python tools/01_delivery/package_native_zip.py
 
 # 单独复查已有压缩包
-python tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
+python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
 ```
 
 校验脚本检查文件清单、地图分块和压缩包完整性。帧率、驾驶手感与跨机器联机效果需要在目标设备上确认。

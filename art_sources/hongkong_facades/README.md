@@ -15,7 +15,7 @@
 | 机器台账 | `bake_manifest.json`，记录每套材质的来源图及 SHA-256、裁区、标定参数、贴图通道统计、逐文件字节数与 SHA-256 |
 | 体积 | 不含本说明的烘焙产物共 46,170,979 bytes，其中 27 张成品贴图共 32,007,246 bytes |
 
-最终一轮烘焙日志在 `logs/tools/hongkong_facades_bake.log`。该轮 9 套材质的采图、节点构建、27 次 Cycles 烘焙、材质库保存和预览渲染合计 19.61 s，不含便携 Blender 的下载与解压时间。
+最终一轮 9 套材质的采图、节点构建、27 次 Cycles 烘焙、材质库保存和预览渲染合计 19.61 s，不含便携 Blender 的下载与解压时间。历史烘焙日志已随本机 `logs/` 临时目录一并清理；重新烘焙时会重新生成日志。
 
 ```text
 art_sources/hongkong_facades/
@@ -63,18 +63,19 @@ Bump 距离的单位是 Blender 米，以一平方米 UV 平铺为基准。若�
 
 ## 4　复现命令
 
-从仓库根目录执行。便携工具和缓存均在本机工作区内，脚本不会导入网格或修改游戏资源。
+从仓库根目录执行。原 `logs/` 下的便携 Blender 已随临时目录清理，重烘前需自行准备 Blender 4.5.9 LTS，并把下面的 `$Blender` 改成实际路径。脚本不会导入网格或修改游戏资源。
 
 ```powershell
-& D:\Horizons\logs\tools\blender-4.5.9\blender-4.5.9-windows-x64\blender.exe `
+$Blender = "D:\Tools\blender-4.5.9\blender-4.5.9-windows-x64\blender.exe"
+& $Blender `
   --background --factory-startup `
-  --python D:\Horizons\tools\blender\bake_hongkong_facades.py -- `
+  --python D:\Horizons\tools\03_materials\hongkong_facades\bake_hongkong_facades.py -- `
   --source-root D:\Horizons\release\godot\assets\models\hongkong\workshop `
   --output D:\Horizons\art_sources\hongkong_facades `
   --size 1024
 ```
 
-只试烘一套时可追加 `--only hk_red_brick`，并改用独立输出目录和较小尺寸，例如 `--size 256 --output D:\Horizons\logs\tools\testbake`。正式重烘会覆盖同名输出。
+只试烘一套时可追加 `--only hk_red_brick`，并改用独立输出目录和较小尺寸，例如 `--size 256 --output "$env:TEMP\hk-facade-testbake"`。正式重烘会覆盖同名输出。
 
 ## 5　文件校验
 
@@ -82,7 +83,7 @@ Bump 距离的单位是 Blender 米，以一平方米 UV 平铺为基准。若�
 
 | 文件 | SHA-256 |
 |---|---|
-| `tools/blender/bake_hongkong_facades.py` | `bce4af798a523878e69c1fc0a9e0b75d078ddbc62ff2ff3874475900ddd21257` |
+| `tools/03_materials/hongkong_facades/bake_hongkong_facades.py` | `ca769d5aa014a1a1676baf45e79f993d731cc1c256a04828d7574045a2985349` |
 | `art_sources/hongkong_facades/HongKongFacadeMaterials.blend` | `c576bfb6c16de21c60183be070e8eaab60852461f51e7adaf0716f2818f5b323` |
 | `art_sources/hongkong_facades/previews/material_board.png` | `f0e70b87c0bf8797d9a55087dfed2065bd8a9c5d7c46fb7fe568bf8d7605c7c8` |
 | `art_sources/hongkong_facades/bake_manifest.json` | `a3d6cd67b8989e2d56235128fc30fc72338d00557453bfd5feb0bcca62c8f8e1` |

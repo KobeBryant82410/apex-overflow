@@ -1,6 +1,6 @@
 # HORIZONS 技术架构（v23）
 
-本文描述当前工作树中的实际实现。赛道长度、资源路径和运行参数来自 `engine/ApexOverflow/` 源码与 `release/godot/assets/` 资源库，不沿用历史 SOP 或旧版界面数字。
+本文描述当前工作树中的实际实现。赛道长度、资源路径和运行参数来自 `engine/` 源码与 `release/godot/assets/` 资源库，不沿用历史 SOP 或旧版界面数字。
 
 ## 1. 技术栈
 
@@ -8,27 +8,27 @@
 | --- | --- |
 | 引擎 | Godot 4.8 stable Mono，Forward+（Vulkan） |
 | 语言与运行时 | C# 12，`net10.0`，`Nullable=enable`，程序集 `ApexOverflowNative` |
-| 工程文件 | `engine/ApexOverflow/ApexOverflowNative.csproj` 使用 `Godot.NET.Sdk/4.8.0` |
+| 工程文件 | `engine/` 下的 `ApexOverflowNative.csproj` 使用 `Godot.NET.Sdk/4.8.0` |
 | 场景入口 | `res://scenes/Main.tscn`；窗口基准 1600×900，`canvas_items` 拉伸 |
 | 平台 | Windows x64，自包含导出，不依赖浏览器、WebView2 或在线服务 |
-| 导出配置 | `engine/ApexOverflow/export_presets.cfg` 的 `Windows Desktop` 预设，输出 `release/godot/Horizons.exe` |
+| 导出配置 | `engine/export_presets.cfg` 的 `Windows Desktop` 预设，输出 `release/godot/Horizons.exe` |
 
 ## 2. 仓库与资源边界
 
-核心原则：**引擎工程与运行时资源仓库分开放置**。`engine/ApexOverflow/` 只跟踪代码、场景、配置和工具脚本；完整资源只保留在 `release/godot/assets/`。
+核心原则：**根目录按职责分区，引擎工程与运行时资源仓库分开放置**。`engine/` 直接作为 Godot 工程根目录，只跟踪代码、场景、配置和工具脚本；完整资源只保留在 `release/godot/assets/`。
 
 | 路径 | 职责 | 是否进入 Git |
 | --- | --- | --- |
-| `engine/ApexOverflow/` | Godot 工程、C# 源码、场景、引擎侧工具 | 是 |
+| `engine/` | Godot 工程根：`project.godot`、`scripts/`、`scenes/`、`tools/`、C# 工程文件 | 是 |
+| `tools/` | 开发脚本仓库：`01_delivery/`、`02_maps/`、`03_materials/`、`04_shared/`、`99_legacy/` | 是 |
 | `art_sources/` | 离线美术源文件：Blender 材质库、烘焙输入、预览与台账 | 是 |
-| `release/godot/` | 可直接运行的交付目录：`Horizons.exe`、`Horizons.pck`、`data_ApexOverflowNative_windows_x86_64/`、`assets/` | 否 |
-| `release/godot/assets/` | 唯一运行时资源库，约 2.85 GiB、1,763 个文件 | 否 |
-| `tools/` | 地图生成、数据烘焙、审计和 ZIP64 打包脚本 | 是 |
-| `logs/` | 本机日志、原始数据缓存、临时截图与测试结果 | 否 |
-| `.tools/` | 本机 Blender/bpy 等便携构建环境 | 否 |
+| `docs/` | 当前技术架构、文档索引；`THIRD_PARTY_NOTICES.md` 等根目录说明与之一同纳入交付 | 是 |
+| `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 2.85 GiB、1,763 个文件 | 否 |
+| `logs/` | 本机临时工作区（原始数据缓存、烘焙中间结果、探针输出），当前已删除，运行相关脚本时会自动重建 | 否 |
+| `.tools/` | 本机 Blender/bpy 等便携构建环境，隐藏目录 | 否 |
 | `Horizons-source-lite.zip` | 根目录遗留的本地轻量源码归档 | 否 |
 
-`.gitignore` 排除了 `release/`、`engine/ApexOverflow/assets/`、`logs/`、`.tools/`、构建缓存与临时文件。不要在引擎目录保留一份长期资产副本：只有从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/ApexOverflow/assets/`，导出和生成完成后把结果同步回 `release/godot/assets/`。
+`.gitignore` 排除了 `release/`、`engine/assets/`、`logs/`、`.tools/`、构建缓存与临时文件。不要在引擎目录保留一份长期资产副本：只有从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`，导出和生成完成后把结果同步回 `release/godot/assets/`。
 
 ### 2.1 运行时资源库
 
@@ -49,7 +49,7 @@
 `art_sources/` 当前保留：
 
 - `art_sources/hongkong_facades/`：9 套香港外墙材质的 27 张 1024×1024 PNG、输入照片、Blender 库、预览和 `bake_manifest.json`；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，加载时缩到 512 并为法线生成 mipmap。
-- `art_sources/exterior_wall/exterior_wall_library.blend`：瑞士外墙材质库源文件；运行时贴图位于 `release/godot/assets/materials/exterior_wall/`，预览见 `docs/screenshots/exterior-wall-library.png`。
+- `art_sources/exterior_wall/exterior_wall_library.blend`：瑞士外墙材质库源文件；运行时贴图位于 `release/godot/assets/materials/exterior_wall/`。
 
 ## 3. 启动与运行时资源解析
 
@@ -77,7 +77,7 @@
 
 ### 4.1 香港维多利亚港环线
 
-- 定义：`engine/ApexOverflow/scripts/HongKongCircuit.cs`。代码常量长度 `19722.29 m`，`WorldHalf=4200 m`，路宽基准 `3.3 m`；实际路宽/车道取自 `routes/night-road.csv`，路径点取自 `routes/victoria-harbour.path`。
+- 定义：`engine/scripts/HongKongCircuit.cs`。代码常量长度 `19722.29 m`，`WorldHalf=4200 m`，路宽基准 `3.3 m`；实际路宽/车道取自 `routes/night-road.csv`，路径点取自 `routes/victoria-harbour.path`。
 - 路线：龙和道 → 湾仔 → 红隧 → 尖沙咀 → 广东道 → 卫理道 → 旺角 → 大角咀 → 西九龙 → 西隧 → 中环码头。检查点顺序：湾仔海旁、梳士巴利道、广东道、卫理道、亚皆老街、西九龙公路、中环码头；桩号 `1620 / 5330 / 6710 / 9130 / 10520 / 13800 / 18820 m`。
 - 高程：`DeckHeight(s)` 基准 5 m；海辉道高架在 11,980–12,238 m 抬升 5.8 m，87 m 过渡；红隧 2,199–4,046 m、西隧 14,541–16,503 m 设计下沉 23 m，340 m 过渡；城市平面基准 4.78 m。
 - 天气：`Weather(variant)` 提供 `0=维港晴空`、`1=港岛积云`、`2=维港骤雨`。
@@ -89,7 +89,7 @@
 
 - **日内瓦**：`GenevaCircuit.cs` 及 `Geneva*.cs` 生成程序化街区、道路、湖面、草地、屋顶与背景；`release/godot/assets/models/geneva/` 共 20 个文件、约 26.8 MiB，含 `circuit.path`、`district.bin`、`grass.bin`、`roadway.bin`、`roadmarks.bin`、`roofs.bin`、`streetlights.bin`、`surroundings.bin`、`facades.json`、`matches.json`、`swiss-index.json` 与 8 条工坊路径。
 - **苏黎世**：`ZurichCircuit.cs` 与 `ZurichMarkings.cs` 复用日内瓦城市管道；`release/godot/assets/models/zurich/` 共 8 个文件、约 127.6 MiB，含 `circuit.path`、`district.bin`、`roofs.bin`（约 102 MiB）、`grass.bin`、`water.bin`（约 21.6 MiB）、`surroundings.bin`。`Installed` 仅在上述 6 个数据文件全部存在时为真。
-- **瑞士外墙 PBR**：`ExteriorWallMaterial.cs` 接入日内瓦、苏黎世沿街立面；8 套材质为 `plaster`、`stucco`、`limestone`、`rusticated`、`brick`、`concrete`、`board_concrete`、`rubble`，每套提供 albedo、normal、ORM 三张 1024 贴图。离线重建脚本为 `tools/build_exterior_wall_materials.py`。
+- **瑞士外墙 PBR**：`ExteriorWallMaterial.cs` 接入日内瓦、苏黎世沿街立面；8 套材质为 `plaster`、`stucco`、`limestone`、`rusticated`、`brick`、`concrete`、`board_concrete`、`rubble`，每套提供 albedo、normal、ORM 三张 1024 贴图。离线重建脚本为 `tools/03_materials/exterior_wall/build_exterior_wall_materials.py`。
 
 ## 5. 核心运行时系统
 
@@ -130,10 +130,10 @@ $Repo   = (Resolve-Path .).Path
 $Dotnet = 'D:\Tools\dotnet\dotnet.exe'
 $Godot  = 'D:\Tools\Godot\4.8-stable-mono\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
 
-robocopy "$Repo\release\godot\assets" "$Repo\engine\ApexOverflow\assets" /MIR /XF *.import
+robocopy "$Repo\release\godot\assets" "$Repo\engine\assets" /MIR /XF *.import
 if ($LASTEXITCODE -ge 8) { throw 'Asset staging failed' }
 
-Set-Location "$Repo\engine\ApexOverflow"
+Set-Location "$Repo\engine"
 & $Dotnet restore .\ApexOverflowNative.csproj --ignore-failed-sources --nologo
 & $Dotnet build .\ApexOverflowNative.csproj -c Release --no-restore --nologo
 & $Godot --path . --export-release 'Windows Desktop' "$Repo\release\godot\Horizons.exe"
@@ -145,21 +145,21 @@ Set-Location $Repo
 
 - 导出使用 Godot 窗口版/控制台包装器，不使用 headless 模式执行 Mono 导出。
 - 导出后确认 `release/godot/data_ApexOverflowNative_windows_x86_64/ApexOverflowNative.dll`、`release/godot/Horizons.pck` 和外部 `assets/` 均已更新。
-- 多数生成器脚本以 `engine/ApexOverflow/assets/` 为读写暂存目录，运行前先完成上述镜像；生成后同步回唯一运行时资源库。
+- 多数生成器脚本以 `engine/assets/` 为读写暂存目录，运行前先完成上述镜像；生成后同步回唯一运行时资源库。
 
 ### 7.3 打包与校验
 
-`tools/package_native_zip.py` 收集根目录入口文件、引擎源码/配置、工具、文档和 `release/godot/`，输出 `release/Horizons-v1.0-win64.zip`（ZIP64，逐项校验 CRC），并排除 `.import`、`.lnk`、旧香港图幅、树 LOD 烘焙目录、纸片替身和临时文件。
+`tools/01_delivery/package_native_zip.py` 收集根目录入口文件、引擎源码/配置、分类后的工具脚本、文档和 `release/godot/`，输出 `release/Horizons-v1.0-win64.zip`（ZIP64，逐项校验 CRC），并排除 `.import`、`.lnk`、旧香港图幅、树 LOD 烘焙目录、纸片替身和临时文件。
 
 ```powershell
 # 只检查导出与资源清单，不写压缩包
-python tools/package_native_zip.py --check-only
+python tools/01_delivery/package_native_zip.py --check-only
 
 # 生成完整 ZIP64
-python tools/package_native_zip.py
+python tools/01_delivery/package_native_zip.py
 
 # 校验已有压缩包
-python tools/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
+python tools/01_delivery/package_native_zip.py --verify release/Horizons-v1.0-win64.zip
 ```
 
 如果只需要本机运行，直接双击 `启动游戏.bat` 即可，无需重新打包。
@@ -191,7 +191,7 @@ $p.ExitCode
 ## 9. 已知边界与维护注意
 
 - 仅在 RTX 4060 Laptop + Vulkan Forward+ 环境做过性能验证，尚未覆盖低配 GPU 或多分辨率基准；运行期几何 LOD 的实际帧耗随赛道、天气和视角变化。
-- `engine/ApexOverflow/scripts/GameRootModes.cs` 中香港卡片仍显示旧文案 `10.00 KM`，与当前实际数据 `19,722.29 m` 不一致；正确值以 `HongKongCircuit.cs`、`victoria-harbour.path` 和本文档为准，后续修改 UI 文案需重建导出。
+- `engine/scripts/GameRootModes.cs` 中香港卡片仍显示旧文案 `10.00 KM`，与当前实际数据 `19,722.29 m` 不一致；正确值以 `HongKongCircuit.cs`、`victoria-harbour.path` 和本文档为准，后续修改 UI 文案需重建导出。
 - 车辆物理是街机/半模拟模型，不等价于完整轮胎热力学或悬架仿真；Rocketbox 观众为静态烘焙姿态；部分第三方 glTF 存在 UV 通道差异警告，但面数与加载正常。
 - 地图数据经过赛道净空、路宽、标高与落地适配，属于游戏场景改编，不代表现场测量；第三方署名与许可见 `THIRD_PARTY_NOTICES.md`，模型/照片/音频再分发前先核对该文件。
 - 修改扫描树、中景或远景参数后直接重新构建导出，运行期会即时生成几何 LOD，不需要也不应重新引入离线 `baked/`、`impostor.png` 或 `impostor.json`。

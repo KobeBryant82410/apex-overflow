@@ -1,13 +1,13 @@
 # Third-Party Notices
 
-> Windows 原生版 `Horizons-v1.0-win64.zip` 的运行资源位于 `release/godot/assets/`。文中以 `engine/ApexOverflow/assets/` 开头的路径指同一批资源在源码工程中的位置。涉及 `public/`、`src/`、`.collab/` 的条目用于历史溯源。
+> Windows 原生版 `Horizons-v1.0-win64.zip` 的运行资源位于 `release/godot/assets/`。文中 `engine/assets/` 指同一批资源在源码工程中的临时暂存位置；`engine/` 本身只跟踪代码、场景与配置。涉及 `public/`、`src/`、`.collab/` 的条目用于历史溯源。
 
 ## 香港世界地图及工坊 / Hong Kong circuit and workshop
 
 © The Government of the Hong Kong Special Administrative Region. The Government and the relevant organisations retain their intellectual property rights in the source data and copies. Data supplied by the Lands Department, Transport Department and Civil Engineering and Development Department via [DATA.GOV.HK](https://data.gov.hk/), [Open3Dhk](https://3d.map.gov.hk/) and the [CSDI Portal](https://portal.csdi.gov.hk/). Retain these acknowledgements with copies. [DATA.GOV.HK Terms and Conditions](https://data.gov.hk/en/terms-and-conditions)
 
 - **Map from Lands Department. Aerial Photograph from Lands Department.** The Victoria Harbour circuit uses 6,705 reference models obtained from the public Open3Dhk Download API: 6,614 are merged without photographic textures and 91 retain their source textures. The workshop uses selected landmark models from sheets `11-SW-9A` and `11-SW-4D`. The importer translates HK80 coordinates to the local game origin and updates texture format metadata. Original glTF mesh buffers and textures are retained for the textured models. For closed-course clearance and grounding, 68 models were shifted or narrowed along the facade normal, and lower-support geometry was supplemented beneath 398 elevated components. Facade shading, neon sign geometry, racing surfaces, water, railings, windows and street furniture are game adaptations; the original files are not altered. The Open3Dhk Download API conditions specify the Lands Department logo and copyright notice for Map API use in map applications. [3D Visualisation Map (Individualised models)](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-3d-visualisation-map-individualised-models) · [Open3Dhk Download API and conditions](https://3d.map.gov.hk/mapviewer/app/download-api?l=en-US)
-- **© OpenStreetMap contributors — workshop district, base streets and public realm**. Building outlines, streets, parks and shoreline in `workshop/district.bin` were selected, projected into local coordinates and adapted for race clearance. The circuit derives its pavement, waterfront edge, base parks and street layout from that database; new paving, benches and lighting are procedural game content. The resulting database `assets/models/hongkong/workshop/district.bin` is included under the Open Database License 1.0. [Geofabrik Hong Kong extract](https://download.geofabrik.de/asia/china/hong-kong.html) · [OpenStreetMap copyright](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · [Conversion script](tools/hongkong_district.py)
+- **© OpenStreetMap contributors — workshop district, base streets and public realm**. Building outlines, streets, parks and shoreline in `workshop/district.bin` were selected, projected into local coordinates and adapted for race clearance. The circuit derives its pavement, waterfront edge, base parks and street layout from that database; new paving, benches and lighting are procedural game content. The resulting database `assets/models/hongkong/workshop/district.bin` is included under the Open Database License 1.0. [Geofabrik Hong Kong extract](https://download.geofabrik.de/asia/china/hong-kong.html) · [OpenStreetMap copyright](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · [Conversion script](tools/02_maps/hongkong/workshop/hongkong_district.py)
 - **Transport Department.** The circuit and Hong Kong workshop routes adapt road centre lines from the [Road Network (2nd Generation)](https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2), [CENTERLINE.kmz](https://static.data.gov.hk/td/road-network-v2/CENTERLINE.kmz). The game selects, joins and smooths road segments for closed-course racing. Route adjustments, racing surfaces, tunnel interiors and checkpoint placements are game adaptations. The data are supplied as is. The Government provides no warranty of accuracy, completeness or suitability for navigation.
 - **Lands Department and Civil Engineering and Development Department — world map.** The circuit adapts the Lands Department's [5 m Digital Terrain Model](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-5m-grid-dtm) and Open3Dhk terrain and infrastructure meshes, supplemented where available by the Civil Engineering and Development Department's [LiDAR Data](https://data.gov.hk/en-data/dataset/hk-cedd-csu-lidar) (2020 digital terrain model). The road profile is smoothed and tunnel depths are designed for gameplay, not survey measurements. Photogrammetry studies use the Lands Department's [3D Visualisation Map (Tile-based models)](https://data.gov.hk/en-data/dataset/hk-landsd-openmap-3d-visualisation-map-tile-based-models).
 
@@ -18,7 +18,7 @@ The Geneva map is built from texture-free procedural geometry and materials. Sup
 The upstream software uses the [MIT license](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/LICENSE).
 No photogrammetry mesh, orthophoto, water mask or photo texture from that upstream project is redistributed. The following credits and terms apply to the geographic data.
 
-- **© OpenStreetMap contributors**. Roads, water and building outlines are derived from OpenStreetMap. The adapted database `district.bin` is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The game includes the database in its assets directory. The source inputs, filtering, geometry edits and binary layout are documented in [the rebuild script](tools/build_geneva.py). [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
+- **© OpenStreetMap contributors**. Roads, water and building outlines are derived from OpenStreetMap. The adapted database `district.bin` is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The game includes the database in its assets directory. The source inputs, filtering, geometry edits and binary layout are documented in [the rebuild script](tools/02_maps/switzerland/build_geneva.py). [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
 - **SITG, État de Genève, OCAN**. Inventaire cantonal des arbres isolés. We selected tree locations along the circuit, adjusted heights and instantiated game vegetation there. [Tree inventory](https://opendata.swiss/en/dataset/inventaire-cantonal-des-arbres-isoles)
 - **SITG, État de Genève**. The surveyed street surfaces, islands and road markings use CAD_DOMROUTIER_OBJETS_NIV0, OTC_MARQUAGE_LIGNE and OTC_MARQUAGE_SURFACE. The game uses the upstream binary extracts for the Geneva city centre. [Street surveys](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/fetch-sitg-roadway.mjs)
 - **OFS, Registre fédéral des bâtiments et des logements (RegBL), canton de Genève**. The upstream facade palette combines building age, type and storeys from RegBL with numeric facade archetypes derived from SITG Photomaillage 3D 2019. Only those non-image parameters are used to drive procedural geometry and shaders. [Federal register](https://www.housing-stat.ch/) · [Facade processing](https://github.com/emmanpi/slop-geneva/blob/94f8819bc6c75e99938b831f8d5fde7e1db13457/tools/build-geneva-facades.mjs)
@@ -26,9 +26,9 @@ No photogrammetry mesh, orthophoto, water mask or photo texture from that upstre
 
 ## 大厅目的地背景 / Lobby destination backdrops
 
-- `engine/ApexOverflow/assets/ui/lobby/geneva.jpg` — Geneva lakeside backdrop retained from the project's earlier lobby UI.
-- `engine/ApexOverflow/assets/ui/lobby/hongkong.jpg` — Victoria Harbour panorama supplied by the project owner for the Hong Kong destination preview.
-- `engine/ApexOverflow/assets/ui/lobby/zurich.jpg` — Zurich Limmat panorama from Quaibrücke (*Zürich view Quaibrücke 20200702*), downloaded from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Z%C3%BCrich_view_Quaibr%C3%BCcke_20200702.jpg), photograph by **Daniel Kraft**, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Adapted by resizing to 2560×1331 JPEG; the adapted image is shared under the same CC BY-SA 3.0 license.
+- `engine/assets/ui/lobby/geneva.jpg` — Geneva lakeside backdrop retained from the project's earlier lobby UI.
+- `engine/assets/ui/lobby/hongkong.jpg` — Victoria Harbour panorama supplied by the project owner for the Hong Kong destination preview.
+- `engine/assets/ui/lobby/zurich.jpg` — Zurich Limmat panorama from Quaibrücke (*Zürich view Quaibrücke 20200702*), downloaded from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Z%C3%BCrich_view_Quaibr%C3%BCcke_20200702.jpg), photograph by **Daniel Kraft**, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Adapted by resizing to 2560×1331 JPEG; the adapted image is shared under the same CC BY-SA 3.0 license.
 
 ## 历史网页工程依赖（不随 Godot 原生包分发）
 
@@ -48,7 +48,7 @@ No photogrammetry mesh, orthophoto, water mask or photo texture from that upstre
 ## three.js example model — Ferrari 458 Italia (CC-BY-4.0)
 
 - Asset: 历史网页 `public/models/ferrari.glb`；Godot 原生包使用
-  `engine/ApexOverflow/assets/models/ferrari_decoded.glb`（**Ferrari 458 Italia**，
+  `engine/assets/models/ferrari_decoded.glb`（**Ferrari 458 Italia**，
   实测 358,788 三角面），作为 `apex-gt` 的完整高模视觉。
 - Author: **vicent091036** (as credited by the three.js project).
 - Upstream file: https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb
@@ -65,7 +65,7 @@ No photogrammetry mesh, orthophoto, water mask or photo texture from that upstre
 
 ## Poly Haven — sky HDRIs (CC0-1.0)
 
-The four 4K Pure Sky HDRIs in `engine/ApexOverflow/assets/sky/` are redistributed under Poly Haven's
+The four 4K Pure Sky HDRIs in `engine/assets/sky/` are redistributed under Poly Haven's
 CC0-1.0 dedication (https://polyhaven.com/license):
 `kloofendal_48d_partly_cloudy_puresky_1k.hdr`,
 `kloofendal_overcast_puresky_1k.hdr`, `qwantani_night_puresky_1k.hdr` and
@@ -139,7 +139,7 @@ and authors are retained here and in each asset's `asset.json`.
 - `flower_ursinia` — Jenelle van Heerden, Rico Cilliers — https://polyhaven.com/a/flower_ursinia
 - `flower_gazania` — James Ray Cock, Jenelle van Heerden — https://polyhaven.com/a/flower_gazania
 
-Current native copies live under `engine/ApexOverflow/assets/nature/plants/<id>/`.
+Current native copies live under `engine/assets/nature/plants/<id>/`.
 Historical web source files lived in `public/models/nature/plants/<id>/` (`<id>_2k.gltf`,
 `<id>.bin`, 2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyNatureKit.js`
 only normalizes scale/pivot, splits already-separated plants into instanced variants,
@@ -159,7 +159,7 @@ CC0-1.0 and carry their own `asset.json` metadata in their asset folders.
 
 - **Mountainside** — 153,472 tris, 2K PBR. Authors: Dario Barresi, Rico Cilliers.
   Source: https://polyhaven.com/a/mountainside — CC0-1.0. Current native asset:
-  `engine/ApexOverflow/assets/nature/rocks/mountainside/`.
+  `engine/assets/nature/rocks/mountainside/`.
 
 The following 2K glTF + PBR texture sets are redistributed unmodified as geometry
 and textures from Poly Haven under the **CC0-1.0** public-domain dedication
@@ -177,7 +177,7 @@ and remains in Git history.
 - `rock_face_01` — Dario Barresi — https://polyhaven.com/a/rock_face_01
 - `rock_face_02` — Dario Barresi, Rico Cilliers — https://polyhaven.com/a/rock_face_02
 
-Current native copies live under `engine/ApexOverflow/assets/nature/rocks/<id>/`.
+Current native copies live under `engine/assets/nature/rocks/<id>/`.
 Historical web source files lived in `public/models/nature/rocks/<id>/`
 (`<id>_2k.gltf`, `<id>.bin`, 2K diffuse/normal/ARM textures, and `asset.json`). `src/world/HighPolyTerrainKit.js`
 loads the native meshes, normalizes scale/pivot to a 1 m tall base-centered form,
@@ -195,7 +195,7 @@ The following native high-poly GLB models are redistributed under the
 (https://creativecommons.org/licenses/by/4.0/legalcode). Attribution and change
 notices:
 
-- `engine/ApexOverflow/assets/models/gr_supra.glb` — **Toyota GR Supra** by **thelightning**
+- `engine/assets/models/gr_supra.glb` — **Toyota GR Supra** by **thelightning**
   - Source: https://sketchfab.com/3d-models/toyota-gr-supra-9231f2d5e71a43dd87603dc0b339d99d
   - Objaverse 1.0 mirror path: `glbs/000-033/9231f2d5e71a43dd87603dc0b339d99d.glb`
     (https://objaverse.allenai.org/)
@@ -210,7 +210,7 @@ notices:
     all seven embedded textures are preserved. No decimation is applied: all
     1,443,726 source triangles remain.
 
-- `engine/ApexOverflow/assets/models/corvette_c7.glb` — **Chevrolet Corvette (C7)**
+- `engine/assets/models/corvette_c7.glb` — **Chevrolet Corvette (C7)**
   by **Martin Trafas (TinoD2)**
   - Source: https://sketchfab.com/3d-models/chevrolet-corvette-c7-2b509d1bce104224b147c81757f6f43a
   - Objaverse 1.0 mirror path: `glbs/000-000/2b509d1bce104224b147c81757f6f43a.glb`
@@ -223,7 +223,7 @@ notices:
     lamps, interior and all 1,070,389 source triangles are preserved with no
     decimation. SHA-256: `C7221F111744EFC688CBDC67B8833D4CC5D7933B790BC2239AE51B6A81561F65`.
 
-- `engine/ApexOverflow/assets/models/camaro_ls.glb` — **Chevrolet Camaro LS-DC**
+- `engine/assets/models/camaro_ls.glb` — **Chevrolet Camaro LS-DC**
   by **SDC PERFORMANCE**
   - Source: https://sketchfab.com/3d-models/camaro-ls-dctm-e9c677d1c6a3454ebb4746a160129386
   - Objaverse 1.0 mirror path: `glbs/000-025/e9c677d1c6a3454ebb4746a160129386.glb`
@@ -236,7 +236,7 @@ notices:
     wheels, interior and all 627,042 source triangles are preserved with no
     decimation. SHA-256: `A7DB996F3C73144C8B5B9B307DC4FE361A5889AE334D8EAEF5D2F79D44A804D9`.
 
-- `engine/ApexOverflow/assets/models/audi_a90.glb` — **Audi A90** by **Tiaan.Pretorius**
+- `engine/assets/models/audi_a90.glb` — **Audi A90** by **Tiaan.Pretorius**
   - Source: https://sketchfab.com/3d-models/audi-a90-3c21f5beb34345bc834227d708e4d830
   - Objaverse 1.0 mirror path: `glbs/000-028/3c21f5beb34345bc834227d708e4d830.glb`
     (https://objaverse.allenai.org/)
@@ -256,7 +256,7 @@ notices:
     Interior, roll cage, carbon details, lights, brakes, rims and suspension
     geometry are preserved. No decimation is applied: all 199,748 triangles remain.
 
-- `engine/ApexOverflow/assets/models/mclaren_p1.glb` — **McLaren P1** by **hartwelkisaka**
+- `engine/assets/models/mclaren_p1.glb` — **McLaren P1** by **hartwelkisaka**
   - Source: https://sketchfab.com/3d-models/mclaren-p1-e791b5aee5c6497c83994f4e5f1db84b
   - Objaverse 1.0 mirror path: `glbs/000-037/e791b5aee5c6497c83994f4e5f1db84b.glb`
     (https://objaverse.allenai.org/)
@@ -310,7 +310,7 @@ notices:
 - `bmw_m3_e46.glb` — **BMW M3 E46** by **Márcio Meireles** (846,922 tris)
   — https://sketchfab.com/3d-models/bmw-m3-e46-f1b00ff37d504629b10031da32bc7497
 
-`engine/ApexOverflow/scripts/VehicleModel.cs` is the current native adapter for
+`engine/scripts/VehicleModel.cs` is the current native adapter for
 these assets; it handles orientation, wheel extraction, physics dimension matching
 and runtime livery materials without altering the original source geometry.
 
@@ -355,17 +355,17 @@ the MIT License (https://github.com/ch-bas/rocketbox-threejs/blob/main/LICENSE).
 - Source repository: https://github.com/ch-bas/rocketbox-threejs
 - Upstream library: https://github.com/microsoft/Microsoft-Rocketbox
 - Live reference demo: https://ch-bas.github.io/rocketbox-threejs/
-- Current native licence and credits: `engine/ApexOverflow/assets/crowd/LICENSE-ROCKETBOX.md`,
-  `engine/ApexOverflow/assets/crowd/CREDITS.md`
+- Current native licence and credits: `engine/assets/crowd/LICENSE-ROCKETBOX.md`,
+  `engine/assets/crowd/CREDITS.md`
 - Historical npm package: `rocketbox-threejs@0.1.5` (MIT; Web workflow removed)
 
 Files added:
 
-- `engine/ApexOverflow/assets/crowd/<Avatar>.mid.glb` — 12 selected variant files, 1024 px
+- `engine/assets/crowd/<Avatar>.mid.glb` — 12 selected variant files, 1024 px
   textures, full source triangle counts (6,434–9,208 triangles per avatar).
-- `engine/ApexOverflow/assets/crowd/<Avatar>.low.glb` — the matching 12 simplified LOD
+- `engine/assets/crowd/<Avatar>.low.glb` — the matching 12 simplified LOD
   files, 512 px textures, 50–75% of the source triangles retained.
-- `engine/ApexOverflow/assets/crowd/animations/rocketbox-anims-{female,male}.glb` — the two
+- `engine/assets/crowd/animations/rocketbox-anims-{female,male}.glb` — the two
   shared animation sets used only to bake natural idle/gesture poses at load time.
 
 Selected avatar IDs:
@@ -382,7 +382,7 @@ the `mid` files (their triangle counts match the library's `high` meshes); the
 `low` files are the library's own crowd LODs. The old procedural capsule/sphere
 crowd and Canvas impostor atlas are removed from `src/world/Crowd.js`.
 
-Godot migration note: `engine/ApexOverflow/assets/crowd/` contains the
+Godot migration note: `engine/assets/crowd/` contains the
 12 corresponding baked-pose crowd GLBs and the two upstream Rocketbox animation
 sets (`rocketbox-anims-{female,male}.glb`) under the same Microsoft Rocketbox /
 rocketbox-threejs MIT terms described above. The Godot project does not play
@@ -390,7 +390,7 @@ these clips at runtime; it uses statically baked poses.
 
 ## Mapzen / AWS Open Data Terrain Tiles — Godot DEM mountains
 
-The Godot 4.8 native migration (`engine/ApexOverflow/assets/nature/mountains/`)
+The Godot 4.8 native migration (`engine/assets/nature/mountains/`)
 ships four procedurally assembled heightfield mountains (`matterhorn`, `eiger`,
 `dolomites`, `montblanc`), each a 512 × 320 quad grid (327,680 triangles) with
 512 px baked albedo/height textures. They were generated from zoom-13 **Mapzen /
@@ -399,7 +399,7 @@ AWS Open Data Terrain Tiles** in Terrarium encoding:
 - Registry: https://registry.opendata.aws/terrain-tiles/
 - Tile URLs: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
 - Attribution source: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
-- Local provenance: `engine/ApexOverflow/assets/nature/mountains/index.json`
+- Local provenance: `engine/assets/nature/mountains/index.json`
   and each `<site>/meta.json` (source, attribution URL, 3 × 3 source tile IDs,
   center coordinates, crop pixel origin/size, valley-floor percentile, base /
   summit elevations, height encoding and grid topology).
@@ -447,7 +447,7 @@ to all of those providers.
 
 - Source: https://github.com/kS222138/TCA_Weather_System
 - License: MIT
-- Use: `engine/ApexOverflow/scripts/WeatherSystem.cs` references only the
+- Use: `engine/scripts/WeatherSystem.cs` references only the
   upstream preset decomposition (double-layer cloud cover, cloud speed, fog
   density, rain intensity) when defining its own C# `WeatherPreset` fields. No
   GDScript, shader, scene, texture or other upstream file is bundled or
@@ -469,14 +469,14 @@ metadata for future cloud-density work.
 
 ## Godot Engine
 
-`release/godot/Horizons.exe` and `engine/ApexOverflow/` are built with
+`release/godot/Horizons.exe` and `engine/` are built with
 **Godot Engine 4.8** (MIT — https://godotengine.org/license). Godot's own license
 and third-party notices are bundled by its export templates.
 
 ## Freesound engine recordings — shipped engine sample banks (CC0-1.0)
 
 The high-poly vehicle engine banks at
-`engine/ApexOverflow/assets/audio/engines/*.gab.gz` are offline-sliced,
+`engine/assets/audio/engines/*.gab.gz` are offline-sliced,
 pitch-resampled and loop-crossfaded derivatives of the following **CC0-1.0**
 public-domain recordings on Freesound (https://freesound.org/help/faq/#licenses).
 CC0 does not require attribution; authors and source URLs are documented in
@@ -490,17 +490,17 @@ CC0 does not require attribution; authors and source URLs are documented in
 - `857147` — jtvdb, “Ferrari_motor_idle”
 - `536281` — eklensounds, “Rally Bohemia V2 / Opel Ascona passby”
 
-The legacy generator `engine/ApexOverflow/tools/legacy/render_engine_audio_bank.cjs` and
+The legacy generator `engine/tools/legacy/render_engine_audio_bank.cjs` and
 the superseded Python generator reference
 `rawcommit-dev/engine-sound-synth` (MIT); it is not used to build the shipped
 banks. All runtime resampling, load blending and event mixing code in
-`engine/ApexOverflow/scripts/GameAudio.cs` and `engine/ApexOverflow/scripts/EngineSampleBank.cs` is original to this
+`engine/scripts/GameAudio.cs` and `engine/scripts/EngineSampleBank.cs` is original to this
 project.
 
 ## Background music — Scott Buckley (CC-BY 4.0)
 
 Three unmodified official MP3 mixes are bundled at
-`engine/ApexOverflow/assets/audio/music/` for lobby and race background
+`engine/assets/audio/music/` for lobby and race background
 music. They are licensed under **Creative Commons Attribution 4.0
 International** (https://creativecommons.org/licenses/by/4.0/) and are credited
 as requested by the composer:
@@ -513,7 +513,7 @@ as requested by the composer:
   www.scottbuckley.com.au — https://www.scottbuckley.com.au/library/terminus/
 
 File-level provenance, download links, sizes and SHA-256 hashes are recorded in
-`engine/ApexOverflow/assets/audio/music/SOURCES.md`.
+`engine/assets/audio/music/SOURCES.md`.
 
 The fourth playlist entry, `huanghou_dadao_dong.mp3` (“皇后大道东”), was
 extracted from a video file supplied locally by the user at their request. It
@@ -523,4 +523,4 @@ redistribution license is asserted here.
 
 ## 苏黎世双河环线 / Zürich
 
-Geographic extracts via [Slop Zürich](https://github.com/colorfield/slop-zurich/tree/d5957fd1ba081e0fa3835cca4b442f201e6a9506). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for roads, railways, parks, water and footprints. The adapted OSM database under assets/models/zurich is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © [swisstopo](https://www.swisstopo.admin.ch/) for swissBUILDINGS3D 3.0 and swissALTIRegio. [Stadt Zürich](https://data.stadt-zuerich.ch/dataset/geo_baumkataster) Baumkataster, open government data. Adaptations include clipping, smoothing, roof fitting, tree selection and water tessellation. Local reconstruction scripts are tools/build_zurich.py and tools/zurich_water.py.
+Geographic extracts via [Slop Zürich](https://github.com/colorfield/slop-zurich/tree/d5957fd1ba081e0fa3835cca4b442f201e6a9506). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for roads, railways, parks, water and footprints. The adapted OSM database under assets/models/zurich is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © [swisstopo](https://www.swisstopo.admin.ch/) for swissBUILDINGS3D 3.0 and swissALTIRegio. [Stadt Zürich](https://data.stadt-zuerich.ch/dataset/geo_baumkataster) Baumkataster, open government data. Adaptations include clipping, smoothing, roof fitting, tree selection and water tessellation. Local reconstruction scripts are tools/02_maps/switzerland/build_zurich.py and tools/02_maps/switzerland/zurich_water.py.
