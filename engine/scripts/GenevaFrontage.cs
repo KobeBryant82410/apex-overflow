@@ -275,15 +275,16 @@ internal sealed class GenevaFrontage
         return (Residential[key % Residential.Length], new(index % 2 == 0 ? 0 : 3, .33f, .15f, .19f, seed), 3.2f);
     }
 
-    public void Add(Vector2[] ring, float height, int index, Color tint, FacadeStyle facade, float storey)
+    public void Add(Vector2[] ring, float height, int index, Color tint, FacadeStyle facade, float storey, float baseY = BaseY, string? cityId = null)
     {
         if (height < 3.1f || height < 0.95f * storey) return;
+        string city = cityId ?? _world.Def.Id;
         int style = facade.Type;
-        bool lausanne = _world.Def.Id == "lausanne";
+        bool lausanne = city == "lausanne";
         bool ouchy = lausanne && SwissDistrict.Ouchy(ring[0]);
         bool cite = lausanne && SwissDistrict.Cite(ring[0]);
-        bool genevaStone = _world.Def.Id == "geneva" && style is 1 or 5;
-        bool industrial = (_world.Def.Id == "zurich" && SwissDistrict.ZurichWest(ring[0])) || (lausanne && SwissDistrict.Flon(ring[0]));
+        bool genevaStone = city == "geneva" && style is 1 or 5;
+        bool industrial = (city == "zurich" && SwissDistrict.ZurichWest(ring[0])) || (lausanne && SwissDistrict.Flon(ring[0]));
         bool storefront = style != 2 && index * 37 % 100 < facade.ShopChance * 100;
         Vector3 opening = facade.Opening;
         float width = opening.X, bottom = opening.Y, top = opening.Z;
@@ -301,7 +302,7 @@ internal sealed class GenevaFrontage
 
             // Local +Z points into the street. Limit relief to 0.78 m in the
             // 1 m strip between the 7.7 m building setback and the 6.7 m rail.
-            Vector3 start = new(ring[i].X, BaseY, ring[i].Y);
+            Vector3 start = new(ring[i].X, baseY, ring[i].Y);
             Vector3 along = new(dir.X, 0f, dir.Y);
             Vector3 front = new(normal.X, 0f, normal.Y);
             var axes = new Basis(-along, Vector3.Up * (storey / Bay), front);
@@ -327,7 +328,7 @@ internal sealed class GenevaFrontage
                 if (_showcase ? (key & 63u) is 5u or 13u or 29u or 45u : !_lite && (key & 63u) is 5u or 29u)
                     Place(Part.Notice, center + Vector3.Up * 1.48f, unit, Colors.White);
                 if (storefront && (j + index) % 5 != 0)
-                    Place(Part.Awning, center, axes, _world.Def.Id == "zurich" ? ZurichCircuit.Canvas(index) : ouchy ? LausanneCanvas[index % LausanneCanvas.Length] : Canvas[index % Canvas.Length]);
+                    Place(Part.Awning, center, axes, city == "zurich" ? ZurichCircuit.Canvas(index) : ouchy ? LausanneCanvas[index % LausanneCanvas.Length] : Canvas[index % Canvas.Length]);
                 if (style == 2) continue;
                 for (int floor = 1; floor <= 10 && (floor + top) * storey + 0.3f < height; floor++)
                 {
@@ -349,12 +350,15 @@ internal sealed class GenevaFrontage
         }
     }
 
+    private static Shader? _facadeShader;
+
     public static ShaderMaterial CreateMaterial(string cityId)
     {
+        _facadeShader ??= new Shader { Code = GenevaFacade.Code };
         var material = new ShaderMaterial
         {
             ResourceName = "GenevaFacades",
-            Shader = new Shader { Code = GenevaFacade.Code },
+            Shader = _facadeShader,
         };
         ExteriorWallMaterial.Bind(material);
         material.SetShaderParameter("city_kind", cityId switch { "zurich" => 1, "lausanne" => 2, _ => 0 });
@@ -501,7 +505,7 @@ internal sealed class GenevaFrontage
         return mesh.BuildMesh(part.ToString());
     }
 
-    public void Commit()
+    public void Commit(Node? targetParent = null)
     {
         var masonry = PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
         var wood = PbrMaterialLibrary.StreetFinish("natural_oak_grain");
@@ -533,7 +537,14 @@ internal sealed class GenevaFrontage
                 _ => 600f,
             };
             authoredRange *= rangeScale * (_world.Def.Id == "zurich" ? .43f : 1f);
-            _world.AddChild(new MultiMeshInstance3D
+            float visibilityEnd = SceneLayerPolicy.ActorVisibility(authoredRange);
+            float visibilityMargin = SceneLayerPolicy.ActorFade(visibilityEnd);
+            if (targetParent != null)
+            {
+                visibilityEnd = Mathf.Clamp(authoredRange * 0.65f, 220f, 560f);
+                visibilityMargin = 24f;
+            }
+            (targetParent ?? _world).AddChild(new MultiMeshInstance3D
             {
                 Name = $"Geneva{key.Part}_{key.Cell.X}_{key.Cell.Y}",
                 Multimesh = batch,
@@ -545,8 +556,9 @@ internal sealed class GenevaFrontage
                     Part.Cornice or Part.Balcony or Part.Shop or Part.Window => masonry,
                     _ => metal,
                 },
-                VisibilityRangeEnd = SceneLayerPolicy.ActorVisibility(authoredRange),
-                VisibilityRangeEndMargin = SceneLayerPolicy.ActorFade(SceneLayerPolicy.ActorVisibility(authoredRange)),
+                VisibilityRangeEnd = visibilityEnd,
+                VisibilityRangeEndMargin = visibilityMargin,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                 CastShadow = key.Part is Part.Awning or Part.Balcony or Part.Cornice or Part.Chimney or Part.HangingSign
                     ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
             });

@@ -29,9 +29,11 @@ internal static class GenevaLake
         }
     }
 
+    private static Shader? _lakeShader;
+
     public static ShaderMaterial CreateMaterial() => new()
     {
-        Shader = new Shader { Code = """
+        Shader = _lakeShader ??= new Shader { Code = """
             shader_type spatial;
             render_mode cull_disabled, specular_schlick_ggx;
             uniform float rain = 0.0;

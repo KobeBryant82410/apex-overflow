@@ -311,6 +311,8 @@ internal sealed class FacadeBatch
 {
     private readonly SurfaceTool _st = new();
     private bool _streetChannels;
+    private int _vertCount;
+    public bool IsEmpty => _vertCount == 0;
 
     public FacadeBatch() => _st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -325,6 +327,7 @@ internal sealed class FacadeBatch
 
     private void Vert(Vector3 world, Vector3 normal, Vector2 uv, Color color)
     {
+        _vertCount++;
         _st.SetColor(color);
         _st.SetNormal(normal);
         _st.SetUV(uv);
@@ -418,7 +421,7 @@ internal sealed class FacadeBatch
         Vert(wa, n, ua, color); Vert(wb, n, ub, color); Vert(wc, n, uc, color);
     }
 
-    public MeshInstance3D Commit(Node parent, ShaderMaterial? material = null)
+    public MeshInstance3D Commit(Node parent, ShaderMaterial? material = null, bool castShadow = true)
     {
         ArrayMesh mesh = _st.Commit();
         if (material == null)
@@ -435,7 +438,7 @@ internal sealed class FacadeBatch
             Name = material.ResourceName == "VisionFacadeMaterial" ? "VisionCityFacades" : material.ResourceName,
             Mesh = mesh,
             MaterialOverride = material,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+            CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
         };
         parent.AddChild(mi);
         return mi;

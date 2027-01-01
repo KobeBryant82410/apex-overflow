@@ -31,6 +31,8 @@ public static class DemMountainKit
         public string Id = "";
         public string Label = "";
         public ArrayMesh Mesh = null!;
+        public ArrayMesh FarMesh = null!;
+        public int FarTriangles;
         public int Triangles;
         public int Vertices;
         public float PeakY;
@@ -266,12 +268,53 @@ public static class DemMountainKit
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.ResourceName = $"DemMountain_{id}";
 
+        const int farGrid = 128;
+        int farStride = GridX / farGrid;
+        int farVx = farGrid + 1;
+        var farVerts = new Vector3[farVx * farVx];
+        var farNormals = new Vector3[farVx * farVx];
+        var farColors = new Color[farVx * farVx];
+        var farUvs = new Vector2[farVx * farVx];
+        for (int j = 0; j <= farGrid; j++)
+        for (int i = 0; i <= farGrid; i++)
+        {
+            int srcIdx = j * farStride * vx + i * farStride;
+            int dstIdx = j * farVx + i;
+            farVerts[dstIdx] = vertices[srcIdx];
+            farNormals[dstIdx] = normals[srcIdx];
+            farColors[dstIdx] = colors[srcIdx];
+            farUvs[dstIdx] = uvs[srcIdx];
+        }
+        var farIndices = new int[farGrid * farGrid * 6];
+        int farPtr = 0;
+        for (int j = 0; j < farGrid; j++)
+        for (int i = 0; i < farGrid; i++)
+        {
+            int a = j * farVx + i;
+            int b = a + farVx;
+            int c = a + 1;
+            int d = c + farVx;
+            farIndices[farPtr++] = a; farIndices[farPtr++] = c; farIndices[farPtr++] = b;
+            farIndices[farPtr++] = b; farIndices[farPtr++] = c; farIndices[farPtr++] = d;
+        }
+        var farArrays = new Godot.Collections.Array();
+        farArrays.Resize((int)Mesh.ArrayType.Max);
+        farArrays[(int)Mesh.ArrayType.Vertex] = farVerts;
+        farArrays[(int)Mesh.ArrayType.Normal] = farNormals;
+        farArrays[(int)Mesh.ArrayType.Color] = farColors;
+        farArrays[(int)Mesh.ArrayType.TexUV] = farUvs;
+        farArrays[(int)Mesh.ArrayType.Index] = farIndices;
+        var farMesh = new ArrayMesh { ResourceName = $"DemMountainFar_{id}" };
+        farMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, farArrays);
+
         int tris = indices.Length / 3;
         var asset = new Asset
         {
             Id = id,
             Label = Array.IndexOf(VariantIds, id) is int idx && idx >= 0 ? VariantLabels[idx] : id,
             Mesh = mesh,
+            FarMesh = farMesh,
+            FarTriangles = farIndices.Length / 3,
             Triangles = tris,
             Vertices = vertexCount,
             PeakY = maxHeight,
@@ -351,19 +394,24 @@ public static class DemMountainKit
             // Give each a culling box so looking ahead does not submit the whole ring.
             for (int k = 0; k < list.Count; k++)
             {
+                Transform3D placement = list[k];
+                var localPlacement = new Transform3D(placement.Basis, Vector3.Zero);
                 var mm = new MultiMesh
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                    Mesh = asset.Mesh, InstanceCount = 1
+                    Mesh = asset.FarMesh, InstanceCount = 1
                 };
-                mm.SetInstanceTransform(0, list[k]);
+                mm.SetInstanceTransform(0, localPlacement);
                 parent.AddChild(new MultiMeshInstance3D
                 {
-                    Name = $"{namePrefix}_{asset.Id}_{k}", Multimesh = mm, MaterialOverride = material,
+                    Name = $"{namePrefix}_{asset.Id}_{k}", Position = placement.Origin,
+                    Multimesh = mm, MaterialOverride = material,
+                    VisibilityRangeEnd = 5000f, VisibilityRangeEndMargin = 300f,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
                     CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
                 });
             }
-            AddPlacementStats(list.Count, asset.Triangles);
+            AddPlacementStats(list.Count, asset.FarTriangles);
         }
     }
 

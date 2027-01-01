@@ -21,6 +21,14 @@ public sealed partial class TrackInspectionTour : Node3D
     private string[] _modes = { "chase", "elevated", "left", "right" };
 
     private static readonly string[] KnownModes = { "chase", "elevated", "left", "right", "overhead" };
+    private bool _flyEnabled;
+    private float _flyS;
+    private float _flyEnd;
+    private float _flySpeed = 30f;
+    private float _flyBack = 10.5f;
+    private float _flyHeight = 5.2f;
+    private Camera3D? _flyCam;
+    private Vector3? _flyFocus;
 
     public override void _Ready()
     {
@@ -72,6 +80,64 @@ public sealed partial class TrackInspectionTour : Node3D
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             }
             camera.Current = true;
+            string fly = OS.GetEnvironment("APEX_TRACK_FLYTHROUGH");
+            if (!string.IsNullOrEmpty(fly))
+            {
+                string[] f = fly.Split(',');
+                if (f.Length >= 2)
+                {
+                    float Inv(string s, float def) => float.TryParse(s, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : def;
+                    _flyS = Inv(f[0], 0f);
+                    _flyEnd = Inv(f[1], Route.Length * 0.1f);
+                    _flySpeed = Inv(OS.GetEnvironment("APEX_TRACK_FLYTHROUGH_SPEED"), 30f);
+                    _flyBack = Inv(OS.GetEnvironment("APEX_TRACK_FLYTHROUGH_BACK"), 10.5f);
+                    _flyHeight = Inv(OS.GetEnvironment("APEX_TRACK_FLYTHROUGH_HEIGHT"), 5.2f);
+                    string focus = OS.GetEnvironment("APEX_TRACK_FLYTHROUGH_FOCUS");
+                    if (!string.IsNullOrEmpty(focus))
+                    {
+                        string[] fc = focus.Split(',');
+                        if (fc.Length >= 3)
+                            _flyFocus = new Vector3(Inv(fc[0], 0f), Inv(fc[1], 20f), Inv(fc[2], 0f));
+                    }
+                    _flyCam = camera;
+                    camera.Fov = 60f;
+                    HideRaceHud();
+                    _flyEnabled = true;
+                    GD.Print($"[TrackInspectionTour] flythrough start={_flyS:0} end={_flyEnd:0} speed={_flySpeed:0.0}m/s");
+                    return;
+                }
+            }
+            string cameraFile = OS.GetEnvironment("APEX_TRACK_TOUR_CAMERA_FILE");
+            if (!string.IsNullOrEmpty(cameraFile) && File.Exists(cameraFile))
+            {
+                var lines = File.ReadAllLines(cameraFile);
+                int customShot = 0;
+                foreach (string raw in lines)
+                {
+                    if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith('#')) continue;
+                    string[] f = raw.Split(',');
+                    if (f.Length < 8) continue;
+                    float V(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture);
+                    camera.Fov = V(7);
+                    camera.GlobalPosition = new Vector3(V(1), V(2), V(3));
+                    camera.LookAt(new Vector3(V(4), V(5), V(6)), Vector3.Up);
+                    camera.Current = true;
+                    HideRaceHud();
+                    for (int frame = 0; frame < Math.Max(_settleFrames, 6); frame++)
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    HideRaceHud();
+                    string label = f[0].Trim().Replace(' ', '_');
+                    string file = Path.Combine(OutDir, $"{Prefix}_{label}.png");
+                    using var image = GetViewport().GetTexture().GetImage();
+                    Error err = image.SavePng(file);
+                    customShot++;
+                    GD.Print($"[TrackInspectionTour] custom shot={customShot} label={label} err={err} path={file}");
+                }
+                GD.Print($"[TrackInspectionTour] DONE custom={customShot} dir={OutDir}");
+                GetTree().Quit(0);
+                return;
+            }
             var hongKong = GetParent().GetNodeOrNull<HongKongScenery>("HongKongOpen3Dhk");
 
             int count = Route.Samples.Length;
@@ -89,8 +155,10 @@ public sealed partial class TrackInspectionTour : Node3D
                 {
                     Pose(camera, p, s, mode, count);
                     camera.Current = true;
+                    HideRaceHud();
                     for (int f = 0; f < _settleFrames; f++)
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    HideRaceHud();
                     if (hongKong != null)
                     {
                         ulong deadline = Time.GetTicksMsec() + 2800;
@@ -112,6 +180,36 @@ public sealed partial class TrackInspectionTour : Node3D
             GD.PrintErr($"[TrackInspectionTour] FAILED {ex}");
         }
         GetTree().Quit(0);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_flyEnabled || _flyCam == null) return;
+        HideRaceHud();
+        _flyS += (float)delta * _flySpeed;
+        if (_flyS > _flyEnd)
+        {
+            _flyEnabled = false;
+            GD.Print("[TrackInspectionTour] flythrough DONE");
+            GetTree().Quit(0);
+            return;
+        }
+        Vector3 p = Route.SamplePosition(_flyS);
+        Vector3 tan = Route.SampleTangent(_flyS).Normalized();
+        Vector3 target = Route.SamplePosition(_flyS + 28f) + Vector3.Up * 1.6f;
+        if (_flyFocus is Vector3 focus)
+            target = target.Lerp(focus, 0.42f);
+        Vector3 eye = p - tan * _flyBack + Vector3.Up * _flyHeight;
+        _flyCam.GlobalPosition = eye;
+        _flyCam.LookAt(target, Vector3.Up);
+    }
+
+    private void HideRaceHud()
+    {
+        foreach (Node node in GetTree().GetNodesInGroup("hud"))
+            if (node is CanvasItem item) item.Visible = false;
+        Node? hud = GetTree().Root.FindChild("RaceHUD", true, false);
+        if (hud is CanvasItem ci) ci.Visible = false;
     }
 
     private RouteSample SampleAt(float s, int count)

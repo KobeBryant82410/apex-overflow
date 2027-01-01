@@ -130,10 +130,6 @@ public sealed class TrackRoute
         {
             ctrl = HongKongCircuit.BuildPath();
         }
-        else if (def.CityRouteNumber > 0)
-        {
-            ctrl = CityWorkshop.Read(def.Layout, def.CityRouteNumber);
-        }
         else if (def.Layout == "lausanne") ctrl = GenevaCircuit.BuildPath(GenevaCircuit.LausanneRoot);
         else if (def.Layout == "zurich") ctrl = GenevaCircuit.BuildPath(ZurichCircuit.Root);
         else if (def.Layout == "geneva")

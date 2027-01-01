@@ -77,7 +77,7 @@ internal static class HongKongWorkshop
             var foot = Point(reader, Ground);
             if (sprint) continue; // Only use sites validated against the new pedestrian layers.
             if (clearance != null && (foot.X < -1200 || foot.X > 2650 || foot.Z < -250 || foot.Z > 2000 || clearance.Distance(foot) < 9f)) continue;
-            trees.Add(new(foot, 6.7f + i * 17 % 5, 0.85f, i * 2.4f, CityTreeKit.TreeSpecies.Oak, 0));
+            trees.Add(new(foot, 6.7f + i * 17 % 5, 0.85f, i * 2.4f, CityTreeKit.TreeSpecies.Banyan, 0));
         }
         if (sprint)
         {
@@ -88,7 +88,7 @@ internal static class HongKongWorkshop
                 float X(int n) => float.Parse(fields[n], CultureInfo.InvariantCulture);
                 var foot = new Vector3(X(0), Ground + .1f, X(1));
                 if (clearance!.Distance(foot) < 9.5f || trees.Exists(tree => tree.BasePosition.DistanceSquaredTo(foot) < 9f)) continue;
-                trees.Add(new(foot, X(2), X(3), X(4) * .71f, CityTreeKit.TreeSpecies.Oak, planted & 1));
+                trees.Add(new(foot, X(2), X(3), X(4) * .71f, CityTreeKit.TreeSpecies.Banyan, planted & 1));
                 planted++;
             }
             if (survey && RuntimeAssets.Exists(Root+"routes/pavement-infill.csv"))
@@ -98,7 +98,7 @@ internal static class HongKongWorkshop
                     if (f[4].ToFloat()<.5f) continue;
                     float key=f[5].ToFloat();
                     var foot=new Vector3(f[0].ToFloat(),4.92f,f[1].ToFloat());
-                    var tree=new CityTreeKit.TreeSpec(foot,4.6f+key%2.1f,.65f,key*.53f,CityTreeKit.TreeSpecies.Oak,0);
+                    var tree=new CityTreeKit.TreeSpec(foot,4.6f+key%2.1f,.65f,key*.53f,CityTreeKit.TreeSpecies.Banyan,0);
                     if(clearance!.Distance(foot)<world.Route.HalfWidthAt(key)+CityTreeKit.HarbourCrown(tree)+.8f)continue;
                     trees.Add(tree);
                     planted++;
@@ -130,6 +130,8 @@ internal static class HongKongWorkshop
             CityTreeKit.BuildHarbourTrees(trees,world);
             HarbourPublicSpace.Build(world,trees);
             HarbourRoadPaint.Build(world);
+            HongKongOfficeLobbies.Build(world);
+            HongKongEmptyLotKit.Build(world);
         }
         else CityTreeKit.BuildLayered(CityTreeKit.TreeLod.Street, trees, world);
         if (!sprint) foreach (var fields in Rows("routes/tunnels.csv"))
@@ -171,11 +173,14 @@ internal static class HongKongWorkshop
         {
             for (int i=0;i<mesh.GetSurfaceCount();i++)
             {
-                if (instance.GetActiveMaterial(i) is not StandardMaterial3D { AlbedoTexture: {} photo } source) continue;
+                if (instance.GetActiveMaterial(i) is not StandardMaterial3D source) continue;
                 var mat=(StandardMaterial3D)source.Duplicate();
+                // Open photogrammetry shells with CULL_BACK show see-through holes on
+                // reversed/missing triangles; render both sides on scanned facades.
+                mat.CullMode=BaseMaterial3D.CullModeEnum.Disabled;
                 mat.Metallic=Mathf.Min(.075f,mat.Metallic);
                 mat.Roughness=Mathf.Clamp(mat.Roughness,.46f,.86f);
-                if (!mat.EmissionEnabled)
+                if (source.AlbedoTexture is {} photo && !mat.EmissionEnabled)
                 {
                     mat.EmissionEnabled=true;
                     mat.EmissionOperator=BaseMaterial3D.EmissionOperatorEnum.Multiply;
@@ -283,6 +288,8 @@ internal static class HongKongWorkshop
             bool flat=Mathf.Abs(a.Y-b.Y)+Mathf.Abs(a.Y-c.Y)<.001f;
             mesh.Tri(a,b,c,flat?coping.Darkened(.32f):coping,flat?Vector3.Up:null);
         }
+        // Close the 4-edge bottom loop (0,4,14,10) of the service-room shell.
+        mesh.Quad(points[0],points[4],points[14],points[10],coping.Darkened(.39f),Vector3.Down);
         var basePoint=origin+Vector3.Up*(3.968f*(.54f+.25f*seed));
         var axis=rotation*new Basis(Vector3.Up,.408f);
         Vector3 Plant(float x,float y,float z)=>basePoint+axis*new Vector3(x,y,z);

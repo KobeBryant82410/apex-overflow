@@ -13,15 +13,22 @@ public sealed partial class RaceWorld
 
     private void BuildMidground()
     {
+        foreach (string _ in BuildMidgroundStages()) { }
+    }
+
+    private System.Collections.Generic.IEnumerable<string> BuildMidgroundStages()
+    {
         var root = new Node3D { Name = "MidgroundHighPoly" };
         AddChild(root);
         if (System.Environment.GetEnvironmentVariable("APEX_NO_MIDGROUND") == "1")
         {
             MidgroundSummary = "disabled-by-qa";
-            return;
+            yield break;
         }
-        MidgroundBuildStats stats = MidgroundKit.BuildAll(
-            root, Route, Def, StyleAt, MinRouteDistXZ, TerrainRiseAt, _terrainMat, true);
+        var stats = new MidgroundBuildStats();
+        foreach (string step in MidgroundKit.BuildAllStages(
+            root, Route, Def, StyleAt, TerrainRiseAt, _terrainMat, true, stats))
+            yield return step;
         MidgroundInstances = stats.Instances;
         MidgroundTriangles = stats.Triangles;
         MidgroundChunks = stats.Chunks;
@@ -31,11 +38,13 @@ public sealed partial class RaceWorld
         GD.Print($"[RaceWorld] midground high-poly {MidgroundSummary}");
     }
 
-    private void BuildFarShell()
+    private System.Collections.Generic.IEnumerable<string> BuildFarShellStages()
     {
         if (Def.Theme != TrackTheme.City || Def.IsEndless)
         {
-            FarShellStats stats = FarShellKit.Build(this, Route, Def, StyleAt, MinRouteDistXZ);
+            var stats = new FarShellStats();
+            foreach (string step in FarShellKit.BuildStages(this, Route, Def, StyleAt, MinRouteDistXZ, stats))
+                yield return step;
             GD.Print($"[RaceWorld] far shell closed {stats.Summary}");
         }
     }

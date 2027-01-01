@@ -52,14 +52,15 @@ public sealed partial class NetworkRaceOverlay : Control
     }
 
     /// <summary>AI 陪跑单人发车沿用同一套倒计时视觉，但不显示联机双端握手文案。</summary>
-    public void UpdateSolo(string trackName, string playerCar, int fieldSize, float remaining, bool go, float goRemaining)
+    public void UpdateSolo(string trackName, string playerCar, int fieldSize, float remaining, bool go, float goRemaining,
+        float duration = NetworkRaceSession.CountdownSeconds)
     {
         _soloMode = true;
         _state = NetworkRaceState.Racing;
         _countdownStarted = true;
         _raceRunning = go;
         _remaining = Mathf.Max(0f, remaining);
-        _total = Mathf.Max(0.5f, NetworkRaceSession.CountdownSeconds);
+        _total = Mathf.Max(0.5f, duration);
         _goRemaining = Mathf.Max(0f, goRemaining);
         _trackName = trackName;
         _hostCar = playerCar;
@@ -144,6 +145,28 @@ public sealed partial class NetworkRaceOverlay : Control
                 DrawCircle(p+offset,2.05f,offset.LengthSquared() < 410 ? core : rim,true,-1,true);
             }
             DrawArc(p,36,3.75f,5.42f,24,Ink(on ? "#ffb68b" : "#51525a",.68f),1.5f,true);
+        }
+
+        // 倒计时数字与发车字样：把"灯灭"翻译成玩家可读的指令。
+        if (_display != null)
+        {
+            string headline = _raceRunning ? "GO"
+                : _countdownStarted ? Mathf.Clamp(Mathf.CeilToInt(_remaining), 1, 99).ToString()
+                : "";
+            if (!string.IsNullOrEmpty(headline))
+            {
+                DrawStringOutline(_display, new Vector2(-260, 232), headline, HorizontalAlignment.Center, 520, 84, 8,
+                    Ink("#04070b", .72f));
+                DrawString(_display, new Vector2(-260, 232), headline, HorizontalAlignment.Center, 520, 84,
+                    Ink(_raceRunning ? "#6dffb4" : "#ffffff"));
+            }
+            if (_bold != null && !string.IsNullOrEmpty(_trackName))
+            {
+                string info = $"{_trackName}   ·   {_hostCar}   ·   {_guestCar}";
+                DrawStringOutline(_bold, new Vector2(-420, 272), info, HorizontalAlignment.Center, 840, 17, 5,
+                    Ink("#04070b", .72f));
+                DrawString(_bold, new Vector2(-420, 272), info, HorizontalAlignment.Center, 840, 17, Ink("#cfe2f4"));
+            }
         }
     }
 }

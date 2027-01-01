@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 namespace ApexOverflowNative;
 
@@ -23,33 +24,29 @@ public static class CityTowerKit
         public readonly MeshBatch Furniture = new();
 
         public void Commit(Node parent, int zone, ThemeStyle st, bool castShadow = true,
-            bool daylight = false, float visibilityEnd = 0f)
+            bool daylight = false, float visibilityEnd = 0f, Material? bodyMaterial = null)
         {
-            MeshInstance3D body = Body.Commit(parent, $"CityTowerBodies_{zone}",
-                MeshBatch.VertexColorMaterial(daylight ? 0.70f : 0.37f, daylight ? 0.04f : 0.42f), castShadow);
-            MeshInstance3D warm = Warm.Commit(parent, $"CityWindowsWarm_{zone}",
-                MeshBatch.EmissiveMaterial(st.WindowWarm, daylight ? 0.06f : 1.90f), false);
-            MeshInstance3D warmDim = WarmDim.Commit(parent, $"CityWindowsWarmDim_{zone}",
-                MeshBatch.EmissiveMaterial(st.WindowWarm, daylight ? 0.025f : 0.95f), false);
-            MeshInstance3D cool = Cool.Commit(parent, $"CityWindowsCool_{zone}",
-                MeshBatch.EmissiveMaterial(st.WindowCool, daylight ? 0.08f : 2.20f), false);
-            MeshInstance3D coolDim = CoolDim.Commit(parent, $"CityWindowsCoolDim_{zone}",
-                MeshBatch.EmissiveMaterial(st.WindowCool, daylight ? 0.035f : 1.10f), false);
-            MeshInstance3D accentA = NeonA.Commit(parent, $"CityArchitecturalWarm_{zone}",
+            var created = new List<MeshInstance3D>();
+            void Emit(MeshBatch batch, string name, Material mat, bool shadow)
+            {
+                if (!batch.IsEmpty) created.Add(batch.Commit(parent, name, mat, shadow));
+            }
+            Material bodyMat = bodyMaterial ?? MeshBatch.VertexColorMaterial(daylight ? 0.70f : 0.37f, daylight ? 0.04f : 0.42f);
+            Emit(Body, $"CityTowerBodies_{zone}", bodyMat, castShadow);
+            Emit(Warm, $"CityWindowsWarm_{zone}", MeshBatch.EmissiveMaterial(st.WindowWarm, daylight ? 0.06f : 1.90f), false);
+            Emit(WarmDim, $"CityWindowsWarmDim_{zone}", MeshBatch.EmissiveMaterial(st.WindowWarm, daylight ? 0.025f : 0.95f), false);
+            Emit(Cool, $"CityWindowsCool_{zone}", MeshBatch.EmissiveMaterial(st.WindowCool, daylight ? 0.08f : 2.20f), false);
+            Emit(CoolDim, $"CityWindowsCoolDim_{zone}", MeshBatch.EmissiveMaterial(st.WindowCool, daylight ? 0.035f : 1.10f), false);
+            Emit(NeonA, $"CityArchitecturalWarm_{zone}",
                 daylight ? MeshBatch.SolidMaterial(new Color("#b8ac98"), 0.58f, 0.12f)
                     : MeshBatch.EmissiveMaterial(new Color("#efc384"), 1.08f), false);
-            MeshInstance3D accentB = NeonB.Commit(parent, $"CityArchitecturalCool_{zone}",
+            Emit(NeonB, $"CityArchitecturalCool_{zone}",
                 daylight ? MeshBatch.SolidMaterial(new Color("#9fadb4"), 0.56f, 0.16f)
                     : MeshBatch.EmissiveMaterial(new Color("#c7dbe3"), 1.00f), false);
-            MeshInstance3D furniture = Furniture.Commit(parent, $"CityRoadFurniture_{zone}",
-                MeshBatch.VertexColorMaterial(0.5f, 0.42f), castShadow);
+            Emit(Furniture, $"CityRoadFurniture_{zone}", MeshBatch.VertexColorMaterial(0.5f, 0.42f), castShadow);
             if (visibilityEnd > 0f)
             {
-                MeshInstance3D[] nodes =
-                {
-                    body, warm, warmDim, cool, coolDim, accentA, accentB, furniture,
-                };
-                foreach (MeshInstance3D node in nodes)
+                foreach (MeshInstance3D node in created)
                 {
                     node.VisibilityRangeEnd = visibilityEnd;
                     node.VisibilityRangeEndMargin = 48f;

@@ -29,6 +29,7 @@ node_modules/
 .ruff_cache/
 
 # Local scratch workspace
+/.qa-runtime/
 /logs/hk-*/
 /logs/hk-start.png
 .preview-tmp/

@@ -103,15 +103,9 @@ public sealed partial class NetworkRaceSession : Node
 
 	public float CountdownRemaining => (float)Math.Max(0.0, _countdownRemaining);
 
-	// Keep v3 RPC signatures and ordinary track IDs intact. A city workshop
-	// route needs a positive acknowledgement before the host can start it.
-	private const string CityRoutePrefix = "workshop:";
-	private bool _cityRouteConfirmed;
+	// Keep v3 RPC signatures and track IDs intact.
 	public TrackDef LobbyTrack { get; private set; } = GameData.Tracks[0];
-	public string LobbyTrackId => LobbyTrack.CityRouteNumber > 0
-		? $"{CityRoutePrefix}{LobbyTrack.Layout}:{LobbyTrack.CityRouteNumber}"
-		: LobbyTrack.Id;
-	public bool WaitingForCityRoute => IsHost && LobbyTrack.CityRouteNumber > 0 && !_cityRouteConfirmed;
+	public string LobbyTrackId => LobbyTrack.Id;
 
 	public int LobbyWeather { get; private set; }
 
@@ -235,8 +229,6 @@ public sealed partial class NetworkRaceSession : Node
 
 	public void UpdateLobbySelection(TrackDef track, int weather, string hostVehicleId)
 	{
-		if (track.Layout != LobbyTrack.Layout || track.CityRouteNumber != LobbyTrack.CityRouteNumber)
-			_cityRouteConfirmed = false;
 		LobbyTrack = track;
 		LobbyWeather = Mathf.Clamp(weather, 0, 2);
 		HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
@@ -289,7 +281,7 @@ public sealed partial class NetworkRaceSession : Node
 
 	public bool BeginRace(NetworkRaceStart start)
 	{
-		if (!IsHost || State != NetworkRaceState.Lobby || RemotePeerId == 0 || WaitingForCityRoute)
+		if (!IsHost || State != NetworkRaceState.Lobby || RemotePeerId == 0)
 		{
 			return false;
 		}
@@ -357,7 +349,6 @@ public sealed partial class NetworkRaceSession : Node
 		_countdownStarted = false;
 		_countdownRemaining = 0.0;
 		LobbyTrack = GameData.Tracks[0];
-		_cityRouteConfirmed = false;
 		LobbyWeather = 0;
 		HostVehicleId = GameData.Vehicles[0].Id;
 		_lastAddress = "";
@@ -414,7 +405,6 @@ public sealed partial class NetworkRaceSession : Node
 			else
 			{
 				State = NetworkRaceState.Hosting;
-				_cityRouteConfirmed = false;
 				_localLoaded = false;
 				_remoteLoaded = false;
 				_reconnectDeadlineMsec = 0;
@@ -760,18 +750,6 @@ public sealed partial class NetworkRaceSession : Node
 	{
 		if (IsHost && State == NetworkRaceState.Lobby && Multiplayer.GetRemoteSenderId() == RemotePeerId)
 		{
-			// v3 already carries reliable guest selections on this channel. A
-			// delayed route confirmation must never replace the guest's vehicle.
-			if (vehicleId.StartsWith(CityRoutePrefix, StringComparison.Ordinal))
-			{
-				if (WaitingForCityRoute && vehicleId == LobbyTrackId)
-				{
-					_cityRouteConfirmed = true;
-					GD.Print($"[Network] guest confirmed route={LobbyTrackId}");
-					LobbyChanged?.Invoke();
-				}
-				return;
-			}
 			RemoteVehicleId = GameData.Vehicle(vehicleId).Id;
 			LobbyChanged?.Invoke();
 			GD.Print($"[Network] guest vehicle updated vehicle={RemoteVehicleId}");
@@ -780,26 +758,8 @@ public sealed partial class NetworkRaceSession : Node
 
 	private bool SelectLobbyTrack(string trackId)
 	{
-		if (!trackId.StartsWith(CityRoutePrefix, StringComparison.Ordinal))
-		{
-			LobbyTrack = GameData.Track(trackId);
-			return LobbyTrack.Id == trackId;
-		}
-		if (trackId == LobbyTrackId) return true;
-		string[] fields = trackId.Split(':');
-		if (fields.Length != 3 || fields[1] is not ("geneva" or "hongkong") ||
-			!int.TryParse(fields[2], out int number) || number is < 1 or > 99 || !CityWorkshop.IsAvailable(fields[1]))
-			return false;
-		try
-		{
-			LobbyTrack = CityWorkshop.Create(fields[1], number);
-			return LobbyTrackId == trackId;
-		}
-		catch (Exception error)
-		{
-			GD.Print($"[Network] unavailable route={trackId} reason={error.Message}");
-			return false;
-		}
+		LobbyTrack = GameData.Track(trackId);
+		return LobbyTrack.Id == trackId;
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -813,7 +773,6 @@ public sealed partial class NetworkRaceSession : Node
 			return;
 		}
 		if (trackId == "workshop") GameData.PrepareWorkshopRun(seed, theme);
-        if (LobbyTrack.CityRouteNumber > 0) RpcId(1L, "ReceiveVehicle", trackId);
 		LobbyWeather = Mathf.Clamp(weather, 0, 2);
 		HostVehicleId = GameData.Vehicle(hostVehicleId).Id;
 		LobbyChanged?.Invoke();

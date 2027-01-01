@@ -13,7 +13,7 @@ import soundfile as sf
 from scipy import ndimage, signal
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = Path(os.environ.get("APEX_AUDIO_SRC_DIR", ROOT / "tools" / "audio-sources"))
+SRC_DIR = Path(os.environ.get("APEX_AUDIO_SRC_DIR", ROOT.parent / "art_sources" / "audio_sources"))
 OUT_DIR = ROOT / "assets" / "audio" / "engines"
 SR = 44100
 

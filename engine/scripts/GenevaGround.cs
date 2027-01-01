@@ -7,7 +7,7 @@ internal static class GenevaGround
 {
     private const string ShaderCode = """
         shader_type spatial;
-        render_mode diffuse_burley, specular_schlick_ggx;
+        render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
         uniform sampler2D grass_mask : filter_linear_mipmap, repeat_disable;
         uniform vec4 grass_bounds = vec4(-1300.0, -2200.0, 0.0003, 0.00028);
@@ -103,14 +103,17 @@ internal static class GenevaGround
         }
         """;
 
-    public static void Build(RaceWorld world, Texture2D? grassCoverage = null, Vector4 grassBounds = default)
+    private static Shader? _groundShader;
+
+    internal static ShaderMaterial CreateMaterial(string pavingKey, Texture2D? grassCoverage = null, Vector4 grassBounds = default)
     {
+        _groundShader ??= new Shader { Code = ShaderCode };
         var material = new ShaderMaterial
         {
             ResourceName = "GenevaProceduralPaving",
-            Shader = new Shader { Code = ShaderCode },
+            Shader = _groundShader,
         };
-        string key = world.Def.Id == "zurich" ? "modern_granite_paving" : "historic_fan_cobble";
+        string key = pavingKey;
         var paving = PbrMaterialLibrary.CreateWorld(key);
         if (paving != null)
         {
@@ -126,6 +129,13 @@ internal static class GenevaGround
             material.SetShaderParameter("grass_bounds", grassBounds);
             material.SetShaderParameter("grass_enabled", true);
         }
+        return material;
+    }
+
+    public static void Build(RaceWorld world, Texture2D? grassCoverage = null, Vector4 grassBounds = default)
+    {
+        string key = world.Def.Id == "zurich" ? "modern_granite_paving" : "historic_fan_cobble";
+        Material material = CreateMaterial(key, grassCoverage, grassBounds);
         world.AddChild(new MeshInstance3D
         {
             Name = "GenevaProceduralGround",

@@ -86,7 +86,7 @@ internal static class HarbourRoadPaint
         {
             if(!int.TryParse(file.GetLine(),out int s)) continue;
             float w=Mathf.Min(road.HalfWidthAt(s),road.HalfWidthAt(s+10))-.56f;
-            bool busy=s is >850 and <3550 or >7880 and <12600 or >13400 and <14300;
+            bool busy=s is >575 and <3239 or >7508 and <12170 or >12968 and <13861;
             if(busy)
             {
                 Junction(s,w);
@@ -115,7 +115,7 @@ internal static class HarbourRoadPaint
         }
         for(int s=76;s<road.Length-20;s+=56)
         {
-            if(reserved.Exists(j=>s>j-22 && s<j+21) || s is 132 or 1476 or 2708 or 5116 or 7972 or 11556 or 16204)continue;
+            if(reserved.Exists(j=>s>j-22 && s<j+21) || s is 20924 or 1193 or 2418 or 4747 or 7600 or 11145 or 15763)continue;
             bool tunnel=world.IsInsideTunnel(s);
             int lanes=HongKongCircuit.Lanes(s);
             float w=road.HalfWidthAt(s);
@@ -132,7 +132,7 @@ internal static class HarbourRoadPaint
             }
         }
         // Flush tram rails on the two island tram corridors. No collision geometry.
-        foreach(var (start,end) in new[]{(890,1490),(2150,3460)})
+        foreach(var (start,end) in new[]{(613,1207),(1862,3164)})
             for(int s=start;s<end;s+=5)foreach(float axis in new[]{-1.5f,1.5f})foreach(float offset in new[]{-.5335f,.5335f})
             {
                 var b=Batch(s);float x=axis+offset;
@@ -140,7 +140,7 @@ internal static class HarbourRoadPaint
                 b.Quad(Rail(s,-.073f),Rail(s,.073f),Rail(s+5,.073f),Rail(s+5,-.073f),new("#333738"),Vector3.Up);
                 b.Quad(Rail(s,-.035f)+Vector3.Up*.005f,Rail(s,.024f)+Vector3.Up*.005f,Rail(s+5,.024f)+Vector3.Up*.005f,Rail(s+5,-.035f)+Vector3.Up*.005f,new("#aeb2af"),Vector3.Up);
             }
-        foreach(var (s,zh,en) in new[]{(110,"中環","CENTRAL"),(1480,"金鐘","ADMIRALTY"),(2730,"灣仔","WAN CHAI"),(5140,"紅隧","CHT"),(7960,"尖沙咀","TSIM SHA TSUI"),(11590,"西九龍","W KOWLOON"),(16195,"西隧","WHC")})
+        foreach(var (s,zh,en) in new[]{(20905,"中環","CENTRAL"),(1197,"金鐘","ADMIRALTY"),(2440,"灣仔","WAN CHAI"),(4771,"紅隧","CHT"),(7588,"尖沙咀","TSIM SHA TSUI"),(11179,"西九龍","W KOWLOON"),(15754,"西隧","WHC")})
         {
             float x=road.HalfWidthAt(s)*.46f;
             Words(s-2.4f,x,zh,.92f); Words(s+.5f,x,en,.43f);

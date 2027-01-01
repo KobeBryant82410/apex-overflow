@@ -37,11 +37,10 @@ public static class MidgroundLod
             int surfaceCount = source.GetSurfaceCount();
             if (importer.GetSurfaceCount() != surfaceCount) return source;
 
+            var candidates = new List<(int Level, int Tris)>();
             int maxLods = 0;
             for (int s = 0; s < surfaceCount; s++)
                 maxLods = Math.Max(maxLods, importer.GetSurfaceLodCount(s));
-            int chosenLevel = 0;
-            int chosenTriangles = triangles;
             for (int li = 0; li < maxLods; li++)
             {
                 int levelTris = 0;
@@ -52,38 +51,24 @@ public static class MidgroundLod
                     int lodIndex = Math.Min(li, lodCount - 1);
                     levelTris += importer.GetSurfaceLodIndices(s, lodIndex).Length / 3;
                 }
-                if (levelTris >= minTriangles && levelTris < chosenTriangles)
-                {
-                    chosenTriangles = levelTris;
-                    chosenLevel = li + 1;
-                }
+                if (levelTris >= minTriangles && levelTris < triangles)
+                    candidates.Add((li + 1, levelTris));
             }
-            if (chosenLevel <= 0) return source;
-            ArrayMesh? reduced = BuildExplicitLodMesh(source, importer, chosenLevel, out int builtTriangles);
-            if (reduced != null && builtTriangles >= minTriangles)
+            candidates.Sort((a, b) => a.Tris.CompareTo(b.Tris));
+            foreach ((int candidateLevel, int candidateTris) in candidates)
             {
-                if (requireClosed)
+                ArrayMesh? candidateMesh = BuildExplicitLodMesh(source, importer, candidateLevel, out int builtTriangles);
+                if (candidateMesh == null || builtTriangles < minTriangles) continue;
+                if (requireClosed && !RockMeshAudit.Analyze(candidateMesh).Closed)
                 {
-                    RockMeshClosure closure = RockMeshAudit.Analyze(reduced);
-                    if (!closure.Closed)
-                    {
-                        GD.Print($"[MidgroundLod] rejected non-solid LOD {reduced.ResourceName} tris={builtTriangles:N0} " +
-                                 $"boundary={closure.BoundaryEdges} nonManifold={closure.NonManifoldEdges} " +
-                                 $"inconsistent={closure.InconsistentEdges}; keeping closed full mesh {triangles:N0}");
-                        reduced = null;
-                    }
-                    else
-                    {
-                        GD.Print($"[MidgroundLod] solid LOD {reduced.ResourceName} tris={builtTriangles:N0} boundary=0 nonManifold=0");
-                    }
+                    GD.Print($"[MidgroundLod] rejected non-solid LOD {candidateMesh.ResourceName} tris={builtTriangles:N0}");
+                    continue;
                 }
-                if (reduced != null)
-                {
-                    triangles = builtTriangles;
-                    ReducedCache[cacheKey] = (reduced, builtTriangles);
-                    return reduced;
-                }
+                triangles = builtTriangles;
+                ReducedCache[cacheKey] = (candidateMesh, builtTriangles);
+                return candidateMesh;
             }
+            return source;
         }
         catch (Exception ex)
         {

@@ -21,12 +21,12 @@
 | --- | --- | --- |
 | `engine/` | Godot 工程根：`project.godot`、`scripts/`、`scenes/`、`tools/`、C# 工程文件 | 是 |
 | `tools/` | 开发脚本仓库：`01_delivery/`、`02_maps/`、`03_materials/`、`04_shared/` | 是 |
-| `art_sources/` | 离线美术源文件：Blender 材质库、烘焙输入、预览与台账 | 是 |
+| `art_sources/` | 离线资源库：Blender 材质库、烘焙输入、香港几何参考缓存、引擎声原始采样、预览与台账 | 是 |
 | `docs/` | 当前技术架构、文档索引；`THIRD_PARTY_NOTICES.md` 等根目录说明与之一同纳入交付 | 是 |
 | `release/` | 可直接运行的交付目录；其中 `release/godot/assets/` 是唯一运行时资源库，约 6.08 GiB、2,813 个文件 | 否 |
 | `logs/` | 本机临时工作区（原始数据缓存、烘焙中间结果、探针输出），当前已删除，运行相关脚本时会自动重建 | 否 |
 | `.tools/` | 本机 Blender/bpy 等便携构建环境，隐藏目录 | 否 |
-| `Horizons-source-lite.zip` | 根目录轻量源码归档：源码、工具、文档、美术源与 `release/godot/assets/` 资源；不含可执行文件、缓存、`logs/`、`.tools/` | 否 |
+| `Horizons-source-lite.zip` | 按需运行 `package_source_lite.py` 生成的轻量源码归档（仓库默认不保留压缩包成品）；含源码、工具、文档、美术源与运行时资源，不含可执行文件、`logs/`、`.tools/` | 否 |
 
 `.gitignore` 排除了 `release/`、`engine/assets/`、`logs/`、`.tools/`、构建缓存与临时文件。不要在引擎目录保留一份长期资产副本：只有从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`，导出和生成完成后把结果同步回 `release/godot/assets/`。
 
@@ -52,8 +52,10 @@
 - `art_sources/hongkong_facades/`：9 套香港外墙材质的 27 张 1024×1024 PNG、输入照片、Blender 库、预览和 `bake_manifest.json`；运行时副本位于 `release/godot/assets/models/hongkong/routes/facades/`，加载时缩到 512 并为法线生成 mipmap。
 - `art_sources/exterior_wall/exterior_wall_library.blend`：瑞士外墙材质库源文件；运行时贴图位于 `release/godot/assets/materials/exterior_wall/`。
 - `art_sources/material_library/`：统一材质总库 `HorizonsMaterialLibrary.blend`（38 个已标记 Asset Browser 资产，11 个目录分类）、`blender_assets.cats.txt`、`library_manifest.json`、ambientCG 17 套 1K 原图与 `sources.json` 哈希台账、预览板与接入说明 `README.md`。
+- `art_sources/audio_sources/`：引擎声重建的 7 段 CC0 原始采样 MP3（自 `engine/tools/` 迁入，避免随 Godot 工程打包进 PCK）。
+- `art_sources/hongkong_reference/`：香港离线生成脚本共用的几何参考缓存（`district_geom.pkl`、`kowloon_hulls.pkl`、`landmark_exact_footprints.pkl`、`landmark_runtime_truth.csv`），自 `logs/hk-audit/` 迁入并纳入 Git。
 
-轻量源码包只收录上述三类 `art_sources/` 和九类 `release/godot/assets/`。截图、探针输出、测试工作区、日志、缓存和临时压缩包不属于资源分类，打包清单会直接跳过或拒绝。
+轻量源码包收录上述五类 `art_sources/` 和九类 `release/godot/assets/`。截图、探针输出、测试工作区、日志、缓存和临时压缩包不属于资源分类，打包清单会直接跳过或拒绝。
 
 ## 3. 启动与运行时资源解析
 
@@ -77,7 +79,7 @@
 | `dune-canyon` | 落日峡谷冲刺 | 23,500 m | 闭环 | Dune |
 | `neon-metropolis` | 云湾都会环线 | 18,600 m | 闭环 | City |
 | `endless-horizon` | 无尽地平线（四城九境：日内瓦/香港/苏黎世/洛桑代表切片与冷杉、赤漠过渡段交替，双倍油箱） | 54,000 m | 开放向前 `endless` | Endless |
-| `workshop` | 创意工坊 | 默认 18,000 m；随机 10,000–26,000 m（100 m 步进） | 闭环 | 四主题随机；支持日内瓦/香港路网 |
+| `workshop` | 创意工坊 | 默认 18,000 m；随机 10,000–26,000 m（100 m 步进） | 闭环 / 点对点 | 四主题随机地貌；由 `WorkshopRoute` 生成经典随机路线 |
 
 ### 4.1 香港维多利亚港环线
 
@@ -87,11 +89,11 @@
 - 天气：`Weather(variant)` 提供 `0=维港晴空`、`1=港岛积云`、`2=维港骤雨`。
 - 资源：`release/godot/assets/models/hongkong/routes/` 约 915 MiB、171 个文件，包含路径、夜景路宽/分区、九龙合批网格 `kowloon.bin`、维港海面 `harbour.bin`、铺装/立面/树阵/隧道/路口/室内等数据，以及 `01.path`–`08.path` 和 `tsim-sha-tsui.path`。`routes/night-v1/` 保存夜景地标 `.scn` 与 `oak.res`，由 `HongKongWorkshop.LoadNightResource()` 读取。
 - 夜景立面：9 套材质（`charcoal_strip_tile`、`cream_mosaic`、`granite_panel`、`ivory_stone_panel`、`ochre_masonry`、`red_brick`、`taupe_mosaic`、`terracotta_mosaic`、`warm_render`）各含 BaseColor/Normal/Roughness 三张图；`KowloonMesh.BindFacades()` 载入为 `Texture2DArray`，缺图时回退到程序化立面，可用 `--hk-no-facades` 关闭。
-- 香港工坊：`release/godot/assets/models/hongkong/workshop/` 约 348 MiB、709 个文件，存放路网 `district.bin`、地标台账 `landmarks.csv` 与选定官方地标 GLTF/贴图；八条路线对应 `routes/01.path`–`08.path`。主赛道与工坊共用 `HongKongWorkshop`、`KowloonMesh`、`HarbourFrontage`、`HongKongRailings`、`HarbourTextures` 等模块。
+- 香港官方地标与场景模块：`release/godot/assets/models/hongkong/workshop/` 约 348 MiB、709 个文件，存放 `district.bin`、地标台账与选定官方地标 GLTF/贴图（其中路网与 `routes/01.path`–`08.path` 为原城市工坊遗留资源，不再作为创意工坊路线来源）。香港固定主赛道从该目录读取官方地标 GLTF，并复用 `HongKongWorkshop`、`KowloonMesh`、`HarbourFrontage`、`HongKongRailings`、`HarbourTextures` 等模块；创意工坊仅保留经典四主题随机路线。
 
 ### 4.2 日内瓦、苏黎世与外墙材质
 
-- **日内瓦**：`GenevaCircuit.cs` 及 `Geneva*.cs` 生成程序化街区、道路、湖面、草地、屋顶与背景；`release/godot/assets/models/geneva/` 共 20 个文件、约 26.8 MiB，含 `circuit.path`、`district.bin`、`grass.bin`、`roadway.bin`、`roadmarks.bin`、`roofs.bin`、`streetlights.bin`、`surroundings.bin`、`facades.json`、`matches.json`、`swiss-index.json` 与 8 条工坊路径。
+- **日内瓦**：`GenevaCircuit.cs` 及 `Geneva*.cs` 生成程序化街区、道路、湖面、草地、屋顶与背景；`release/godot/assets/models/geneva/` 共 20 个文件、约 26.8 MiB，含 `circuit.path`、`district.bin`、`grass.bin`、`roadway.bin`、`roadmarks.bin`、`roofs.bin`、`streetlights.bin`、`surroundings.bin`、`facades.json`、`matches.json`、`swiss-index.json` （另有不再用于创意工坊的历史路线文件）。
 - **苏黎世**：`ZurichCircuit.cs` 与 `ZurichMarkings.cs` 复用日内瓦城市管道；`release/godot/assets/models/zurich/` 共 8 个文件、约 127.6 MiB，含 `circuit.path`、`district.bin`、`roofs.bin`（约 102 MiB）、`grass.bin`、`water.bin`（约 21.6 MiB）、`surroundings.bin`。`Installed` 仅在上述 6 个数据文件全部存在时为真。
 - **瑞士外墙 PBR（12 层）**：`ExteriorWallMaterial.cs` 接入日内瓦、苏黎世沿街立面；Layer 0–7 为 8 套程序化材质 `plaster`、`stucco`、`limestone`、`rusticated`、`brick`、`concrete`、`board_concrete`、`rubble`，Layer 8–11 新增 ambientCG CC0 立面 `white_brick`、`buff_brick`、`pale_concrete`、`cream_tile`；每套提供 albedo、normal、ORM 贴图，非方形材质（`1.1×0.55 m`）通过 manifest 的 `tile_size_xy` 与二维 UV 尺度处理，着色器含宏观噪声抗平铺重复。离线重建脚本为 `tools/03_materials/exterior_wall/build_exterior_wall_materials.py` 和 `tools/03_materials/library/export_godot_materials.py`。
 - **斜屋面 PBR（3 层）**：`GenevaRoofMaterial.cs` 由 `GenevaRoofs.Commit()` 挂载 3 张 `Texture2DArray`（暖陶土 `terracotta_clay_roof`、深陶土 `dark_clay_roof_tiles`、灰板岩 `alpine_slate_roof`），世界空间坡度补偿 UV 并按原屋面色调选层；贴图缺失回退原程序化瓦片。

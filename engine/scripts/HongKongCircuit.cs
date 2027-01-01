@@ -1,5 +1,7 @@
 using Godot;
 using System.Collections.Generic;
+using System.IO;
+using FileAccess = Godot.FileAccess;
 
 namespace ApexOverflowNative;
 
@@ -8,7 +10,24 @@ internal static class HongKongCircuit
     internal const string Root = "res://assets/models/hongkong/";
     internal const float Shoulder = 1.1f;
     private const string RouteFile = Root + "routes/victoria-harbour.path";
-    internal static List<Vector2> BuildPath() => CityWorkshop.ReadPath(RouteFile);
+    internal static List<Vector2> BuildPath() => ReadPath(RouteFile);
+
+    private static List<Vector2> ReadPath(string asset)
+    {
+        using var file = FileAccess.Open(RuntimeAssets.Resolve(asset), FileAccess.ModeFlags.Read)
+            ?? throw new FileNotFoundException(asset);
+        var points = new List<Vector2>();
+        while (file.GetPosition() < file.GetLength())
+        {
+            string[] fields = file.GetCsvLine();
+            if (fields.Length == 1 && fields[0].Length == 0) continue;
+            if (fields.Length != 2 || !fields[0].IsValidFloat() || !fields[1].IsValidFloat())
+                throw new InvalidDataException(asset);
+            points.Add(new(fields[0].ToFloat(), fields[1].ToFloat()));
+        }
+        if (points.Count < 16) throw new InvalidDataException(asset);
+        return points;
+    }
 
     internal static TrackDef[] CatalogueTracks()
     {
@@ -24,18 +43,18 @@ internal static class HongKongCircuit
             HalfWidth = 5.25f, ElevationAmp = 0f, Seed = 852, Difficulty = 4,
             Tags = ["维港", "中环", "街道赛"],
             CheckpointNames = ["遮打道", "轩尼诗道", "会议道", "漆咸道南", "广东道", "樱桃街", "西九龙公路"],
-            CheckpointStations = [1680f, 3040f, 4150f, 8460f, 11980f, 13980f, 15200f],
+            CheckpointStations = [1395.7f, 2748.8f, 3919.8f, 8083.1f, 11562.4f, 13542.5f, 14759.3f],
         }];
     }
 
     // Station intervals with clearance for the rail and shoulder. Taper within each end.
     private static readonly Vector2[] Widening = [
-        new(30,256), new(586,1034), new(1108,1582), new(1642,2236),
-        new(2344,2976), new(3018,3132), new(3286,3406), new(3884,5102),
-        new(7150,7652), new(7692,7842), new(7950,8136), new(8266,9108),
-        new(9416,9730), new(9776,9924), new(9966,10270), new(10600,11058),
-        new(11422,11648), new(11698,12196), new(12232,12358), new(12516,12704),
-        new(13386,14620), new(14940,16134), new(18318,18786),
+        new(320.0f,756.5f), new(830.5f,1297.8f), new(1357.8f,1948.0f), new(2055.7f,2686.1f),
+        new(2728.1f,2838.9f), new(2990.1f,3110.1f), new(3556.0f,4734.1f), new(6780.5f,7281.9f),
+        new(7321.7f,7470.7f), new(7578.4f,7762.5f), new(7892.2f,8716.2f), new(9018.7f,9329.2f),
+        new(9375.2f,9523.2f), new(9565.2f,9869.0f), new(10198.9f,10647.3f), new(11011.0f,11236.8f),
+        new(11286.8f,11772.1f), new(11808.0f,11931.5f), new(12087.8f,12272.4f), new(12953.9f,14180.9f),
+        new(14499.8f,15693.2f), new(17876.8f,18343.0f), new(20846.3f,21035.7f),
     ];
     private static readonly System.Lazy<Vector2[]> Profile = new(() =>
     {
@@ -92,7 +111,7 @@ internal static class HongKongCircuit
             if(t.Rise<0 && s>=t.Start-35 && s<=t.End+35)return t.Name.StartsWith("西")?3:2;
         return Mathf.RoundToInt(Road(s).Y);
     }
-    internal const float Length = 20790.214f;
+    internal const float Length = 21044.531f;
     private static readonly System.Lazy<List<Vector2>> Concrete = new(() =>
     {
         var spans = new List<Vector2>();

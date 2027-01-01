@@ -73,7 +73,7 @@ internal static class HongKongRailings
         using var file=FileAccess.Open(RuntimeAssets.Resolve(HongKongCircuit.Root+"routes/junctions.csv"),FileAccess.ModeFlags.Read);
         while(file.GetPosition()<file.GetLength()) if(int.TryParse(file.GetLine(),out int s)) junctions.Add(s);
         var badges=new MeshBatch();
-        foreach(var (station,area) in new[]{(925,"中環 CENTRAL"),(1565,"中環 CENTRAL"),(1640,"中環 CENTRAL"),(1700,"中環 CENTRAL"),(2030,"中環 CENTRAL"),(2260,"金鐘 ADMIRALTY"),(2910,"灣仔 WAN CHAI"),(3920,"灣仔 WAN CHAI"),(7700,"紅磡 HUNG HOM"),(9170,"尖沙咀 TST"),(10570,"尖沙咀 TST"),(11840,"西九龍 WEST KOWLOON"),(13710,"旺角 MONG KOK"),(14600,"西九龍 WEST KOWLOON")})
+        foreach(var (station,area) in new[]{(648,"中環 CENTRAL"),(1281,"中環 CENTRAL"),(1356,"中環 CENTRAL"),(1416,"中環 CENTRAL"),(1744,"中環 CENTRAL"),(1972,"金鐘 ADMIRALTY"),(2620,"灣仔 WAN CHAI"),(3593,"灣仔 WAN CHAI"),(7330,"紅磡 HUNG HOM"),(8778,"尖沙咀 TST"),(10169,"尖沙咀 TST"),(11428,"西九龍 WEST KOWLOON"),(13273,"旺角 MONG KOK"),(14161,"西九龍 WEST KOWLOON")})
         {
             if(junctions.Exists(j=>Mathf.Abs(station-j)<15))continue;
             var v=route.SampleTangent(station).Normalized();var n=Vector3.Up.Cross(v).Normalized();
@@ -97,12 +97,17 @@ internal static class HongKongRailings
             {
                 var a=samples[i];var c=samples[(i+1)%samples.Length];
                 float mid=a.S+route.Ds*.5f;
-                if(mid is >14947 and <16150 || HongKongCircuit.OnTunnelApproachOrInside(mid) || junctions.Exists(j=>Mathf.Abs(Mathf.Wrap(mid-j,-route.Length*.5f,route.Length*.5f))<12))continue;
-                int kind=a.Pos.Y>5.1f ? 2 : a.S is >3950 and <4290 or >9440 and <10368 or >14912 and <15655 ? 1 : 0;
+                if(mid is >14507 and <15709 || HongKongCircuit.OnTunnelApproachOrInside(mid-8f) || HongKongCircuit.OnTunnelApproachOrInside(mid+8f) || junctions.Exists(j=>Mathf.Abs(Mathf.Wrap(mid-j,-route.Length*.5f,route.Length*.5f))<12))continue;
+                int kind=a.Pos.Y>5.1f ? 2 : a.S is >3624 and <4043 or >9043 and <9967 or >14472 and <15214 ? 1 : 0;
                 foreach(int side in new[]{-1,1})
                 {
                     Vector3 Edge(RouteSample p)=>p.Pos+Vector3.Up*.035f+p.Right*side*(route.HalfWidthAt(p.S)+.65f);
                     var start=Edge(a);var end=Edge(c);var z=(end-start)*.5f;
+                    Vector3 midRail=(start+end)*.5f;
+                    var proj=route.Project(midRail);
+                    float dRail=Mathf.Sqrt((midRail.X-proj.Point.X)*(midRail.X-proj.Point.X)+(midRail.Z-proj.Point.Z)*(midRail.Z-proj.Point.Z));
+                    // Never place rail panels inside any parallel/adjacent carriageway envelope.
+                    if(dRail<Mathf.Max(route.HalfWidthAt(proj.S),5.25f)+.55f)continue;
                     var basis=new Basis(Vector3.Up.Cross(z).Normalized(),Vector3.Up,z);
                     groups[kind].Add(new(basis,start-origin));totals[kind]++;
                     maxGap=Mathf.Max(maxGap,(start+basis.Z*2-end).Length());

@@ -250,7 +250,7 @@ internal sealed partial class HongKongScenery : Node3D
     {
         using var document = new GltfDocument();
         using var state = new GltfState();
-        Error error = document.AppendFromFile(RuntimeAssets.Resolve(path), state);
+        Error error = RuntimeAssets.AppendGltf(document, state, RuntimeAssets.Resolve(path));
         if (error != Error.Ok || document.GenerateScene(state) is not Node3D node)
             throw new InvalidDataException($"[HongKong] load failed {path}: {error}");
         foreach (MeshInstance3D mesh in node.FindChildren("*", "MeshInstance3D", true, false))

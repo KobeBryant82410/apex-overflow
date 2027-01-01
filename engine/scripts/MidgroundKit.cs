@@ -557,10 +557,23 @@ public static class MidgroundKit
         bool terrainRiseIncludesDuneBand = false)
     {
         var stats = new MidgroundBuildStats();
-        var builder = new Builder(parent, route, def, styleAt, terrainRise, terrainMaterial, stats, terrainRiseIncludesDuneBand);
-        builder.Build();
-        GD.Print($"[MidgroundKit] high-poly midground {stats.Summary}");
+        foreach (string _ in BuildAllStages(parent, route, def, styleAt, terrainRise, terrainMaterial, terrainRiseIncludesDuneBand, stats)) { }
         return stats;
+    }
+
+    public static IEnumerable<string> BuildAllStages(
+        Node3D parent,
+        TrackRoute route,
+        TrackDef def,
+        Func<float, ThemeStyle> styleAt,
+        Func<int, Vector3, float, bool, ThemeStyle, float>? terrainRise,
+        Material? terrainMaterial,
+        bool terrainRiseIncludesDuneBand,
+        MidgroundBuildStats stats)
+    {
+        var builder = new Builder(parent, route, def, styleAt, terrainRise, terrainMaterial, stats, terrainRiseIncludesDuneBand);
+        foreach (string step in builder.BuildStages()) yield return step;
+        GD.Print($"[MidgroundKit] high-poly midground {stats.Summary}");
     }
 
     /// <summary>
@@ -848,18 +861,25 @@ public static class MidgroundKit
 
         public void Build()
         {
+            foreach (string _ in BuildStages()) { }
+        }
+
+        public IEnumerable<string> BuildStages()
+        {
             if (_def.IsEndless)
             {
                 for (int z = 0; z < _route.ZoneThemes.Length; z++)
                 {
                     float z0 = _route.ZoneStart(z);
                     float z1 = _route.ZoneEnd(z);
-                    BuildTheme(_route.ZoneThemes[z], z0 + 8f, z1 - 8f, z, z0, z1);
+                    foreach (string step in BuildThemeStages(_route.ZoneThemes[z], z0 + 8f, z1 - 8f, z, z0, z1))
+                        yield return $"中景 {_route.ZoneThemes[z]} Z{z + 1} {step}";
                 }
             }
             else
             {
-                BuildTheme(_def.Theme, 4f, _route.Length - 4f, 0, 4f, _route.Length - 4f);
+                foreach (string step in BuildThemeStages(_def.Theme, 4f, _route.Length - 4f, 0, 4f, _route.Length - 4f))
+                    yield return $"中景 {_def.Theme} {step}";
             }
         }
 
@@ -885,7 +905,14 @@ public static class MidgroundKit
             TrackTheme theme, float s0, float s1, int zone, float terrainS0, float terrainS1,
             bool additiveDune = false)
         {
-            if (s1 - s0 < 40f) return;
+            foreach (string _ in BuildThemeStages(theme, s0, s1, zone, terrainS0, terrainS1, additiveDune)) { }
+        }
+
+        private IEnumerable<string> BuildThemeStages(
+            TrackTheme theme, float s0, float s1, int zone, float terrainS0, float terrainS1,
+            bool additiveDune = false)
+        {
+            if (s1 - s0 < 40f) yield break;
             var themeRoot = new Node3D
             {
                 Name = $"MidKit_{theme}_{zone}",
@@ -893,7 +920,10 @@ public static class MidgroundKit
             _parent.AddChild(themeRoot);
 
             if (theme == TrackTheme.Dune)
+            {
                 BuildDuneSurface(themeRoot, terrainS0, terrainS1, zone);
+                yield return "沙丘地表";
+            }
 
             var batches = new Dictionary<string, PlacementBatch>(StringComparer.Ordinal);
             var layers = LayersFor(theme);
@@ -902,13 +932,18 @@ public static class MidgroundKit
                 if (additiveDune && theme == TrackTheme.Dune && DuneAdditiveSkipIds.Contains(layers[i].Id))
                     continue;
                 PlaceLayer(theme, s0, s1, terrainS0, terrainS1, zone, layers[i], i, batches);
+                yield return $"分层 {layers[i].Id}";
             }
 
             var clusters = ClustersFor(theme);
             for (int i = 0; i < clusters.Count; i++)
+            {
                 PlaceClusters(theme, s0, s1, terrainS0, terrainS1, zone, clusters[i], i, batches);
+                if (i % 2 == 1 || i == clusters.Count - 1) yield return $"群落 {clusters[i].Id}";
+            }
 
-            CommitTheme(themeRoot, theme, batches);
+            foreach (string step in CommitThemeStages(themeRoot, theme, batches))
+                yield return step;
         }
 
         private Material ResolveDuneMaterial()
@@ -1186,15 +1221,16 @@ public static class MidgroundKit
             if (_def.IsEndless && theme == TrackTheme.City) latMax = Mathf.Min(latMax, 11.6f);
             if (latMax <= latMin + 0.5f) return;
 
-            int lodBudget = 0;
+            int lodBudget = IsRock(spec.AssetPath) ? 14_000
+                : spec.TargetSize.Y >= 12f ? 18_000
+                : spec.TargetSize.Y >= 4f ? 10_000 : 6_000;
             if (theme == TrackTheme.Alpine || theme == TrackTheme.Redwood)
             {
-                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) lodBudget = 10_000;
-                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("_pine", StringComparison.Ordinal)
-                         || spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
-                    lodBudget = spec.Id.Contains("hero", StringComparison.Ordinal) || spec.Id.Contains("giant", StringComparison.Ordinal)
-                        ? 32_000
-                        : 22_000;
+                if (spec.Id.Contains("_ridge_", StringComparison.Ordinal)) lodBudget = 14_000;
+                else if (spec.Id.Contains("fir", StringComparison.Ordinal) || spec.Id.Contains("_pine", StringComparison.Ordinal))
+                    lodBudget = 20_000;
+                else if (spec.Id.Contains("giant", StringComparison.Ordinal) || spec.Id.Contains("hero", StringComparison.Ordinal))
+                    lodBudget = 28_000;
             }
             KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight, lodBudget);
             if (asset == null || asset.Variants.Count == 0) return;
@@ -1270,7 +1306,9 @@ public static class MidgroundKit
             float latMax = spec.LatMax;
             if (latMax - latMin < Mathf.Max(3f, spec.Radius * 0.55f)) return;
 
-            KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight);
+            int clusterLodBudget = IsRock(spec.AssetPath) ? 16_000
+                : spec.TargetSize.Y >= 12f ? 20_000 : spec.TargetSize.Y >= 4f ? 10_000 : 6_000;
+            KitAsset? asset = EnsureAsset(spec.AssetPath, spec.TargetSize, spec.FixedHeight, clusterLodBudget);
             if (asset == null || asset.Variants.Count == 0) return;
             string batchKey = $"{_serial++:x4}:{asset.CacheKey}";
             var batch = new PlacementBatch
@@ -1401,7 +1439,7 @@ public static class MidgroundKit
                 for (int v = 0; v < asset.Variants.Count; v++)
                 {
                     int triangles = asset.Variants[v].Triangles;
-                    if (triangles >= 10_000 && triangles < bestTriangles)
+                    if (triangles >= 3_500 && triangles < bestTriangles)
                     {
                         bestTriangles = triangles;
                         variantIndex = v;
@@ -1479,7 +1517,7 @@ public static class MidgroundKit
                         foreach (KitMeshPart part in variant.Parts)
                         {
                             Mesh? reduced = MidgroundLod.BuildReduced(part.Mesh, minLodTriangles, out int reducedTris, requireClosed);
-                            if (reduced == null || reducedTris < 10_000 || reducedTris >= part.Triangles) continue;
+                            if (reduced == null || reducedTris < minLodTriangles || reducedTris >= part.Triangles) continue;
                             part.Mesh = reduced;
                             part.Triangles = reducedTris;
                             reducedTotal += reducedTris;
@@ -1502,7 +1540,7 @@ public static class MidgroundKit
                     tris += part.Triangles;
                 }
                 if (!acc.HasValue || acc.Value.Size.LengthSquared() < 1e-7f) continue;
-                if (tris < 10_000)
+                if (tris < 3_500)
                 {
                     _stats.LowPolyVariantsRejected++;
                     continue;
@@ -1585,6 +1623,12 @@ public static class MidgroundKit
         private void CommitTheme(
             Node3D themeRoot, TrackTheme theme, Dictionary<string, PlacementBatch> batches)
         {
+            foreach (string _ in CommitThemeStages(themeRoot, theme, batches)) { }
+        }
+
+        private IEnumerable<string> CommitThemeStages(
+            Node3D themeRoot, TrackTheme theme, Dictionary<string, PlacementBatch> batches)
+        {
             // 合批前的最终净空硬过滤：用每个实例真实选中的变体包围盒（含缩放与居中偏移）
             // 计算水平包络半径，再与精确折线距离比较；任何可能伸入路面的实例在此被剔除。
             foreach (var kv in batches)
@@ -1630,8 +1674,10 @@ public static class MidgroundKit
             int themeInstances = 0;
             long themeTriangles = 0;
             int themeChunks = 0;
+            int yieldCounter = 0;
             foreach (var kv in buckets)
             {
+                if (++yieldCounter % 60 == 0) yield return "提交批次";
                 ChunkBucket bucket = kv.Value;
                 if (bucket.Placements.Count == 0) continue;
                 Vector3 center = Vector3.Zero;
@@ -1650,9 +1696,9 @@ public static class MidgroundKit
                 node.SetMeta("apex_stream_chunk", true);
                 node.SetMeta("apex_stream_center", center);
                 node.SetMeta("apex_layer", "mid");
-                node.SetMeta("apex_preload_ahead", Mathf.Max(SceneLayerPolicy.PreloadAhead, appliedVisibility + SceneLayerPolicy.PrewarmMargin));
-                node.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
-                node.SetMeta("apex_preload_radius", Mathf.Max(SceneLayerPolicy.SpatialKeepRadius, appliedVisibility + 120f));
+                node.SetMeta("apex_preload_ahead", appliedVisibility + SceneLayerPolicy.PrewarmMargin);
+                node.SetMeta("apex_retain_behind", 280f);
+                node.SetMeta("apex_preload_radius", Mathf.Clamp(appliedVisibility * 0.85f, 160f, 620f));
                 themeRoot.AddChild(node);
                 themeChunks++;
 
@@ -1705,7 +1751,7 @@ public static class MidgroundKit
                         {
                             Name = $"v{vi}_{part.Triangles}",
                             Multimesh = mm,
-                            MaterialOverride = rockShell ? RockSurface(theme) : part.Override,
+                            MaterialOverride = rockShell && !HasTexturedSurface(part.Mesh) ? RockSurface(theme) : part.Override,
                             CastShadow = bucket.Shadow
                                 ? GeometryInstance3D.ShadowCastingSetting.On
                                 : GeometryInstance3D.ShadowCastingSetting.Off,
@@ -1774,6 +1820,14 @@ public static class MidgroundKit
             mat.SetShaderParameter("detail_scale",.27f);
             mat.SetShaderParameter("snow_amount",theme == TrackTheme.Alpine ? .22f : 0f);
             return _stone[theme] = mat;
+        }
+
+        private static bool HasTexturedSurface(Mesh mesh)
+        {
+            for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+                if (mesh.SurfaceGetMaterial(surface) is BaseMaterial3D { AlbedoTexture: not null })
+                    return true;
+            return false;
         }
 
         private static bool IsRock(string path) => path.Contains("/rocks/", StringComparison.OrdinalIgnoreCase)

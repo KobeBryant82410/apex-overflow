@@ -160,65 +160,23 @@ public sealed partial class GameRoot
 
         await QaPressKey(Key.Key5);
         await QaWaitFrames(2);
-        QaCheck(ModesVisible && !_lobbyUi.Visible && _modePicker!.ChoosingWorkshop, "workshop-source-picker");
+        QaCheck(!ModesVisible && _lobbyUi.Visible && _selectedTrack.Id == "workshop"
+            && _selectedTrack.Layout == "workshop" && !_selectedTrack.IsWorld
+            && _classicStrip.IsVisibleInTree() && !_worldStrip.Visible,
+            "workshop-direct-entry", $"{_selectedTrack.Id} / {_selectedTrack.Layout}");
+        QaCheck(QaTrackModeText.Contains("创意工坊") && QaTrackModeText.Contains(GameData.ThemeLabel(_selectedTrack.Theme))
+            && QaRouteMetaText.Contains("SEED") && QaRouteMetaText.Contains("R 重掷"),
+            "workshop-classic-labels", QaRouteMetaText);
         QaCapture("modes-workshop");
-        await QaPressKey(Key.Escape);
-        QaCheck(ModesVisible && !_modePicker!.ChoosingWorkshop, "workshop-picker-back");
-        await QaWorkshopSourceAsync(Key.Key1, "workshop");
-        await QaWorkshopSourceAsync(Key.Key2, "geneva");
-        await QaWorkshopSourceAsync(Key.Key3, "hongkong");
-        await QaPressKey(Key.Key2);
-        await QaPressKey(Key.Key5);
-        QaCheck(_classicStrip.IsVisibleInTree() && _selectedTrack == GameData.Track("workshop") && !_selectedTrack.IsWorld,
-            "workshop-classic-entry-restored");
-        await QaPressKey(Key.Escape);
-    }
-
-    private async Task QaWorkshopSourceAsync(Key shortcut, string layout)
-    {
+        int workshopSeed = _selectedTrack.Seed;
         await QaPressKey(Key.R);
-        await QaPressKey(shortcut);
-        bool city = layout != "workshop";
-        if (city && !RuntimeAssets.Exists($"res://assets/models/{layout}/routes/01.path"))
-        {
-            QaCheck(ModesVisible && _modePicker!.ChoosingWorkshop, $"workshop-{layout}-unavailable");
-            await QaPressKey(Key.Escape);
-            return;
-        }
-        await QaWaitFrames(2);
-        QaCheck(!ModesVisible && _lobbyUi.Visible && _selectedTrack.Id == "workshop" && _selectedTrack.Layout == layout
-            && _worldStrip.IsVisibleInTree() == city && _classicStrip.IsVisibleInTree() != city,
-            $"workshop-source-{layout}", $"{_selectedTrack.Id} / {_selectedTrack.Layout}");
-        if (city)
-        {
-            string cityName = layout == "geneva" ? "日内瓦" : "香港";
-            QaCheck(_worldWeather.All(button => button.IsVisibleInTree()) && !_worldCity.Disabled
-                && _worldCity.Text.Contains(cityName) && QaTrackModeText.Contains(cityName), $"workshop-weather-{layout}");
-        }
-        QaCapture($"modes-workshop-{layout}");
-        int seed = _selectedTrack.Seed;
-        if (city && !string.IsNullOrEmpty(OS.GetEnvironment("APEX_PROFILE_PATH")))
-        {
-            int weather = _weatherVariant;
-            await QaPressKey(Key.Q);
-            QaCheck(_weatherVariant == (weather + 1) % _worldWeather.Length && _selectedTrack.Seed == seed,
-                $"workshop-weather-change-{layout}");
-            SelectWeatherSetting(weather);
-        }
-        await QaPressKey(Key.R);
-        QaCheck(_selectedTrack.Id == "workshop" && _selectedTrack.Layout == layout && _selectedTrack.Seed != seed
-            && QaRouteMetaText.Contains($"{_selectedTrack.Seed % 100000:0000}") && QaRouteMetaText.Contains("R 重掷")
-            && (!city || _worldHint.Text.Contains(_selectedTrack.LengthText)), $"workshop-reroll-{layout}",
-            $"seed={seed}->{_selectedTrack.Seed} route={_selectedTrack.LengthText}");
-        if (city)
-        {
-            seed = _selectedTrack.Seed;
-            _worldCity.EmitSignal(Button.SignalName.Pressed);
-            QaCheck(_selectedTrack.Layout == layout && _selectedTrack.Id == "workshop" && _selectedTrack.Seed != seed,
-                $"workshop-reroll-button-{layout}");
-        }
+        await QaWaitFrames(1);
+        QaCheck(_selectedTrack.Id == "workshop" && _selectedTrack.Layout == "workshop"
+            && _selectedTrack.Seed != workshopSeed
+            && QaRouteMetaText.Contains($"{_selectedTrack.Seed % 100000:0000}") && QaRouteMetaText.Contains("R 重掷"),
+            "workshop-reroll", $"seed={workshopSeed}->{_selectedTrack.Seed} route={_selectedTrack.LengthText}");
         await QaPressKey(Key.Escape);
-        QaCheck(ModesVisible && !_lobbyUi.Visible && !_modePicker!.ChoosingWorkshop, $"workshop-back-{layout}");
+        QaCheck(ModesVisible && !_lobbyUi.Visible && !_modePicker!.ChoosingWorld, "workshop-back");
     }
 
     private async Task QaRunCollisionRecoveryAsync()
@@ -1103,7 +1061,7 @@ public sealed partial class GameRoot
         OpenSettings(true);
         await QaWaitFrames(2);
         QaCheck(_settingsOpen && _paused, "second-race-settings-open");
-        QaCheck(!_btnSettingsReturnLobby.Disabled && _btnSettingsReturnLobby.Text == "返回大厅", "settings-return-lobby-enabled-in-race",
+        QaCheck(!_btnSettingsReturnLobby.Disabled && _btnSettingsReturnLobby.Text == "返回车库", "settings-return-lobby-enabled-in-race",
             _btnSettingsReturnLobby.Text);
         SettingsReturnToLobby();
         bool lobbyReached = await QaWaitUntil(() => _screen == RootScreen.Lobby && _fadePhase == 0, 1200);

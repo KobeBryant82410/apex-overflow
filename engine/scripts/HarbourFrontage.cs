@@ -232,6 +232,7 @@ internal static class HarbourFrontage
             material.SetShaderParameter("illumination",world.CurrentStyle.Night ? 1f : .08f);
         Color[] glow={new("#ff254b"),new("#27e6c3"),new("#ffac33"),new("#ff486d"),new("#61c9ff")};
         var labels=new List<Vector3>();
+        var signBays=new List<HarbourShopSigns.Bay>();
         int windows=0,plazas=0,serial=0;
         BuildWalks(world);
         using var file=new StreamReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
@@ -263,123 +264,13 @@ internal static class HarbourFrontage
             }
             if(type==0)
             {
-                int floor=(int)F(7),variant=(stamp+station/35)%6;
-                if(floor>0)
-                {
-                    if(!groups.TryGetValue((key,variant),out var list)) groups[(key,variant)]=list=new();
-                    list.Add(new Transform3D(basis,p));windows++;
-                    continue;
-                }
-                Color accent=(stamp%6) switch {0=>new("#bc282b"),1=>new("#006b56"),2=>new("#163669"),3=>new("#a52f28"),4=>new("#d58325"),_=>new("#224d3b")};
-                int bay=Math.Abs((int)Mathf.Floor(p.X*.53f+p.Z*.71f)*17+station/8)%11;
-                if(!masonry.TryGetValue(key,out var stone))masonry[key]=stone=new MeshBatch();
-                if(!displays.TryGetValue(key,out var glass))displays[key]=glass=new MeshBatch();
-                void Tile(float x,float y,float z,float w,float h,int layer)
-                {
-                    var uv=new Vector2(layer,0);
-                    stone.QuadUV(P(x-w/2,y-h/2,z),P(x+w/2,y-h/2,z),P(x+w/2,y+h/2,z),P(x-w/2,y+h/2,z),
-                        uv,uv,uv,uv,Colors.White,normal);
-                }
-                Box(0,0,.041f,2.06f,3.23f,.18f,Black);
-                int trim=bay switch {0 or 3 or 6=>1,1 or 5=>7,2 or 8=>3,4 or 9=>6,_=>0};
-                foreach(float side in new[]{-1f,1f})
-                {
-                    Box(side*.955f,-.17f,.21f,.155f,2.53f,.26f,Black);
-                    Tile(side*.955f,-.17f,.344f,.155f,2.53f,trim);
-                    Box(side*.862f,-.17f,.255f,.034f,2.52f,.075f,Aluminium);
-                }
-                Tile(0,-1.30f,.31f,1.77f,.29f,2);
-                Box(0,-1.15f,.29f,1.78f,.045f,.23f,Aluminium);
-                // Retail clusters alternate with stone office entrances in Central.
-                if((station<2600 || station>20200) && (station/17)%3!=1)
-                {
-                    // A single lobby finish spans adjacent bays, then changes with the street frontage.
-                    int lobby=(station/26)%5;
-                    Tile(0,1.27f,.34f,1.86f,.66f,lobby switch {0=>3,1=>6,2=>0,3=>8,_=>2});
-                    Color glazing=lobby switch {0=>new("#457675"),1=>new("#957860"),2=>new("#394455"),3=>new("#778890"),_=>new("#536671")};
-                    glass.Box(P(0,-.09f,.175f),new(1.73f,2.08f,.04f),glazing,yaw);
-                    for(int j=-1;j<=1;j++) Box(j*.51f,-.09f,.23f,.045f,2.1f,.07f,Aluminium);
-                    Box(0,.94f,.44f,2.06f,.08f,.8f,Black);
-                    if(!labels.Exists(q=>q.DistanceSquaredTo(p)<400))
-                    {
-                        labels.Add(p);
-                        Text(P(0,1.28f,.38f),normal,"大堂   LOBBY",.16f,Black);
-                    }
-                    continue;
-                }
-                if(bay==0 || bay==7)
-                {
-                    Box(0,-.08f,.176f,1.73f,2.15f,.066f,bay==0?Teal:new Color("#736c62"));
-                    for(int k=0;k<19;k++)Box(0,-1.09f+k*.112f,.22f,1.73f,.018f,.035f,Black);
-                    Box(0,-.94f,.25f,.21f,.065f,.053f,Aluminium);
-                    Text(P(0,.38f,.26f),normal,Notices[stamp%Notices.Length],.15f,Aluminium);
-                }
-                else
-                {
-                    bool entry=bay%3==1;
-                    Color light=bay switch {1 or 8=>new("#8acacf"),2 or 4=>new("#ffe0a4"),3 or 5=>new("#e89657"),_=>new("#6a8798")};
-                    glass.Box(P(0,-.08f,.155f),new(1.73f,2.13f,.035f),light,yaw);
-                    Box(0,.71f,.227f,1.75f,.054f,.072f,Black);
-                    Box(0,.93f,.24f,1.67f,.042f,.095f,Aluminium);
-                    Box(entry?0:-.43f,-.19f,.225f,.052f,1.82f,.063f,Aluminium);
-                    if(entry)
-                    {
-                        foreach(int side in new[]{-1,1}) Box(.091f*side,-.32f,.283f,.034f,.55f,.064f,Aluminium);
-                        Box(-.42f,.23f,.229f,.40f,.23f,.026f,accent);
-                        Text(P(-.42f,.23f,.252f),normal,"營業中",.098f,Colors.White);
-                    }
-                    else
-                    {
-                        Tile(0,-.96f,.326f,1.73f,.41f,trim);
-                        for(int shelf=0;shelf<2;shelf++)
-                        {
-                            float y=-.72f+shelf*.56f;
-                            Box(0,y,.30f,1.71f,.045f,.25f,Black);
-                            for(int j=0;j<6;j++)
-                            {
-                                float h=.12f+.045f*((j*7+bay+shelf)%5);
-                                Box(-.695f+j*.275f,y+h*.5f+.024f,.244f,.185f,h,.108f,
-                                    (j+bay+shelf)%3==0?accent:(j%2==0?new Color("#d8a668"):new Color("#e8ddbc")));
-                            }
-                        }
-                    }
-                }
-                Box(0,1.32f,.23f,2.1f,.58f,.36f,accent);
-                Box(0,1.01f,.41f,2.12f,.06f,.74f,Aluminium);
-                if(bay==2 || bay==5 || bay==8)
-                {
-                    for(int j=0;j<9;j++)Box(-.92f+j*.23f,.974f,.62f,.23f,.065f,.97f,j%2==0?accent:new Color("#dfd2b2"));
-                    Box(0,.896f,1.08f,2.06f,.13f,.056f,accent);
-                }
-
-                if(labels.Exists(q=>q.DistanceSquaredTo(p)<(station>=8000 && station<14500?54:86)))
-                {
-                    if(stamp%2==0)Text(P(0,1.32f,.428f),normal,Shops[(bay+station/32)%Shops.Length],.292f,Colors.White);
-                    continue;
-                }
-                var road=world.Route.Project(p);
-                if(new Vector2(road.Point.X-p.X,road.Point.Z-p.Z).Length()<world.Route.HalfWidthAt(road.S)+3.1f)continue;
-                labels.Add(p);
-                if(!tubes.TryGetValue(key,out var strip))tubes[key]=strip=new MeshBatch();
-                Color tube=glow[stamp%glow.Length];
-                foreach(int sign in new[]{-1,1})
-                {
-                    strip.Box(P(0,3.78f,1.35f+sign*.407f),new(.342f,3.45f,.057f),tube,yaw);
-                    strip.Box(P(0,3.78f+sign*1.71f,1.35f),new(.342f,.057f,.845f),tube,yaw);
-                    strip.Box(P(0,1.32f+sign*.257f,.437f),new(2.04f,.027f,.028f),tube,yaw);
-                }
-                for(int k=0;k<6;k++) strip.Box(P(-.86f+k*.345f,1.005f,.73f),new(.12f,.06f,.074f),new("#ffcb7e"),yaw);
-                if(stamp%2==0 && world.HarbourLighting != null) world.AddHarbourLamp(new OmniLight3D{Position=P(0,2.4f,1.94f),LightColor=tube,
-                    LightEnergy=3.6f,OmniRange=6.7f,DistanceFadeEnabled=true,DistanceFadeBegin=35f,DistanceFadeLength=20f});
-                string name=Shops[stamp%Shops.Length];
-                Text(P(0,1.32f,.44f),normal,name,.342f,Colors.White);
-                foreach(float y in new[]{2.22f,5.31f}) Box(0,y,.8f,.065f,.085f,1.65f,Black);
-                Box(0,3.78f,1.35f,.26f,3.69f,1.02f,Aluminium);
-                Box(0,3.78f,1.35f,.294f,3.58f,.93f,accent);
-                foreach(int sign in new[]{-1,1})Text(P(sign*.16f,3.78f,1.35f),right*sign,string.Join("\n",name.ToCharArray()),.48f,tube.Lightened(.36f)*1.8f);
+                // Upper windows come from the shared wall shader; ground-floor retail is replaced by the
+                // unified wall-verified HongKongGroundFloor modules (no partial 3D casement/window patches).
+                continue;
             }
             else if(type is 2 or 3 or 4)
             {
+                if(!HarbourPublicSpace.ClearOfCarriageway(world,p,4.5f))continue;
                 plazas++;
                 // Bench, stone end blocks, low bollard lamps and a bronze back rail.
                 for(int j=-3;j<=3;j++)Box(0,.47f,j*.083f,3.1f,.054f,.072f,new("#865639"));
@@ -397,6 +288,9 @@ internal static class HarbourFrontage
                 for(int j=0;j<4;j++)Box(0,.63f+j*.076f,-.24f,3.1f,.063f,.05f,new("#996b49"));
             }
         }
+        HongKongGroundFloor.Build(world,signBays);
+        HongKongCurbsideProps.Build(world);
+        HarbourShopSigns.Build(world,signBays);
         foreach(var (key,batch) in masonry) batch.Commit(world,$"HKShopTile_{key}",fronts,false).VisibilityRangeEnd=135;
         foreach(var (key,batch) in displays) batch.Commit(world,$"HKShopGlass_{key}",showcase,false).VisibilityRangeEnd=170;
         GD.Print($"[HKShop] tiles={masonry.Count} displays={displays.Count}");

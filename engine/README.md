@@ -11,7 +11,7 @@ HORIZONS 的 Windows 原生桌面实现。场景、车辆、天气、音频、�
 | `project.godot` / `export_presets.cfg` | Godot 工程与 Windows Desktop 导出配置（相对输出 `../release/godot/Horizons.exe`） |
 | `scripts/` | C# 核心：`GameRoot*`、`GameData`、路线与地图、物理、天气、音频、AI、联机、存档、QA |
 | `scenes/` | `Main.tscn`、`CityVisionPreview.tscn` |
-| `tools/` | `rebuild_engine_banks.py`（当前引擎声重建）与 `audio-sources/` 原始采样输入 |
+| `tools/` | `rebuild_engine_banks.py`（当前引擎声重建；原始采样输入统一放在 `../art_sources/audio_sources/`） |
 | `assets/` | **仅构建时暂存**：从 `../release/godot/assets/` 镜像而来，Git 忽略，不长期保存 |
 
 唯一运行时资源库是仓库根目录的 `release/godot/assets/`（约 6.08 GiB）。引擎目录只跟踪源码、场景、配置和工具，不跟踪大体积二进制资源。资源解析由 `scripts/RuntimeAssets.cs` 负责：优先读取可执行文件同级的外部 `assets/`，不存在时再回退到 PCK 内嵌资源；glTF/GLB 使用 `GltfDocument` 在运行期解析并缓存模板。
@@ -53,7 +53,7 @@ HORIZONS 的 Windows 原生桌面实现。场景、车辆、天气、音频、�
 | `dune-canyon` 落日峡谷 | 23,500 m 闭环 | Dune |
 | `neon-metropolis` 云湾都会 | 18,600 m 闭环 | City |
 | `endless-horizon` 无尽地平线 | 42,000 m 开放向前 | Endless |
-| `workshop` 创意工坊 | 默认 18,000 m；随机 10,000–26,000 m | 四主题随机，支持日内瓦/香港路网 |
+| `workshop` 创意工坊 | 默认 18,000 m；随机 10,000–26,000 m | 四主题随机地貌，模式页直达，种子可重掷 |
 
 载具在运行期直接加载全精度 GLB：Gallery 共 22 款（21 款公开 + 隐藏 McLaren P1 900HP），首页可编辑 6 车编组；卡片与槽位使用真实 GLB 离屏渲染的 640×360 缩略图，完整署名见仓库 `THIRD_PARTY_NOTICES.md`。
 

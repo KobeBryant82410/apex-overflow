@@ -88,11 +88,17 @@ public static class PbrMaterialLibrary
 
     // The generated street meshes carry sRGB paint and MultiMesh instance tints.
     // Preserve those colours while applying physical-scale detail on each face.
+    private static readonly Dictionary<string, Material> StreetCache = new(StringComparer.OrdinalIgnoreCase);
+
     internal static Material StreetFinish(string key, float metal = 0f)
     {
+        string cacheKey = $"{key}|{metal:0.###}";
+        if (StreetCache.TryGetValue(cacheKey, out Material? cached) && GodotObject.IsInstanceValid(cached))
+            return cached;
         var material = CreateWorld(key);
         if (material == null || !TryGet(key, out var info) || info == null)
             return MeshBatch.VertexColorMaterial(.72f, metal);
+        StreetCache[cacheKey] = material;
         _detailShader ??= new Shader { Code = DetailCode };
         material.Shader = _detailShader;
         material.SetShaderParameter("albedo_tex", LoadTexture(key, "albedo")!);
@@ -233,7 +239,7 @@ public static class PbrMaterialLibrary
 
     private const string ShaderCode = """
         shader_type spatial;
-        render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+        render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -303,8 +309,15 @@ public static class PbrMaterialLibrary
             METALLIC = clamp(orm.b, 0.0, 1.0);
             AO = mix(1.0, orm.r, 0.85);
             SPECULAR = mix(0.45, 0.60, wetness);
-            NORMAL_MAP = normalize(mix(uv_n_ts, tri_n_ts, world_triplanar)) * 0.5 + 0.5;
-            NORMAL_MAP_DEPTH = normal_strength;
+            vec3 wn = normalize(world_n);
+            if (dot(wn, normalize(CAMERA_POSITION_WORLD - world_pos)) < 0.0) wn = -wn;
+            vec3 ts_n = normalize(mix(uv_n_ts, tri_n_ts, world_triplanar));
+            vec3 axis = abs(wn.y) > 0.85 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+            vec3 t = normalize(cross(axis, wn));
+            vec3 b = cross(wn, t);
+            float detail_fade = 1.0 - smoothstep(0.06, 0.22, length(fwidth(uv)));
+            vec3 perturbed = normalize(wn + (t * ts_n.x + b * ts_n.y) * normal_strength * 0.65 * detail_fade);
+            NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed);
         }
         """;
 }

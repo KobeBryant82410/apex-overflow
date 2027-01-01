@@ -8,8 +8,23 @@ namespace ApexOverflowNative;
 
 internal static class KowloonMesh
 {
+    private static Shader? _wallShader;
+    private static Texture2DArray? _baseColorArray, _normalArray, _roughnessArray;
+    private static bool _facadesLoaded;
+
+    private static Shader WallShader => _wallShader ??= new Shader { Code = WallShaderCode };
+
     private static void BindFacades(ShaderMaterial walls)
     {
+        if (_facadesLoaded)
+        {
+            if (_baseColorArray != null) walls.SetShaderParameter("hk_BaseColor", _baseColorArray);
+            if (_normalArray != null) walls.SetShaderParameter("hk_Normal", _normalArray);
+            if (_roughnessArray != null) walls.SetShaderParameter("hk_Roughness", _roughnessArray);
+            if (_baseColorArray != null) walls.SetShaderParameter("hk_baked", true);
+            return;
+        }
+        _facadesLoaded = true;
         string[] keys = ["charcoal_strip_tile", "cream_mosaic", "granite_panel", "ivory_stone_panel",
             "ochre_masonry", "red_brick", "taupe_mosaic", "terracotta_mosaic", "warm_render"];
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--hk-no-facades") >= 0) return;
@@ -27,7 +42,7 @@ internal static class KowloonMesh
                 }
                 image.Convert(map == "Roughness" ? Image.Format.R8 : Image.Format.Rgba8);
                 image.Resize(512, 512, Image.Interpolation.Lanczos);
-                image.GenerateMipmaps(map == "Normal");
+                image.GenerateMipmaps(true);
                 layers.Add(image);
             }
             var texture = new Texture2DArray();
@@ -36,6 +51,9 @@ internal static class KowloonMesh
                 GD.PushWarning($"Failed to load Hong Kong {map} layers");
                 return;
             }
+            if (map == "BaseColor") _baseColorArray = texture;
+            else if (map == "Normal") _normalArray = texture;
+            else _roughnessArray = texture;
             walls.SetShaderParameter("hk_" + map, texture);
         }
         walls.SetShaderParameter("hk_baked", true);
@@ -51,88 +69,94 @@ internal static class KowloonMesh
             uniform sampler2DArray hk_Roughness : filter_linear_mipmap, repeat_enable;
             uniform bool district = false;
             uniform bool hk_night = false;
+            uniform float pbr_fade_start = 44.0;
+            uniform float pbr_fade_end = 125.0;
             varying flat vec3 face_normal;
             varying vec3 metres;
             varying flat vec2 building;
             varying flat float facade_style;
+            varying flat float part_bottom;
+            varying vec3 u_fit;
             varying vec3 street_tint;
-            // Mean chromaticity per km and area. Confidence falls with lateral offset and small samples.
+
             vec3 street_color(vec2 pos){
                 vec3 bias=vec3(0.);
-                bias += vec3(0.027,0.013,-0.039) * (1.-smoothstep(60.,570.,distance(pos,vec2(-568.0,3148.8)))); // Central
-                bias += vec3(0.067,-0.002,-0.067) * (1.-smoothstep(60.,570.,distance(pos,vec2(56.0,3325.0)))); // Admiralty
-                bias += vec3(0.100,-0.015,-0.085) * (1.-smoothstep(60.,570.,distance(pos,vec2(-1401.0,2661.2)))); // SheungWan
-                bias += vec3(-0.005,-0.029,0.034) * (1.-smoothstep(60.,570.,distance(pos,vec2(694.8,3376.5)))); // WanChai
-                bias += vec3(0.027,0.045,-0.072) * (1.-smoothstep(60.,570.,distance(pos,vec2(787.5,1546.6)))); // TST
-                bias += vec3(0.033,-0.011,-0.022) * (1.-smoothstep(60.,570.,distance(pos,vec2(978.0,1015.7)))); // TST
-                bias += vec3(0.028,-0.004,-0.024) * (1.-smoothstep(60.,570.,distance(pos,vec2(527.9,-337.8)))); // YauMaTei
-                bias += vec3(0.014,-0.014,-0.000) * (1.-smoothstep(60.,570.,distance(pos,vec2(656.4,440.3)))); // YauMaTei
-                bias += vec3(0.114,-0.051,-0.063) * (1.-smoothstep(60.,570.,distance(pos,vec2(451.0,-892.8)))); // MongKok
-                bias += vec3(0.094,0.023,-0.116) * (1.-smoothstep(60.,570.,distance(pos,vec2(502.9,1601.8)))); // CantonRoad
-                bias += vec3(0.017,-0.026,0.009) * (1.-smoothstep(60.,570.,distance(pos,vec2(-243.0,652.0)))); // West
+                bias += vec3(0.027,0.013,-0.039) * (1.-smoothstep(60.,570.,distance(pos,vec2(-568.0,3148.8))));
+                bias += vec3(0.067,-0.002,-0.067) * (1.-smoothstep(60.,570.,distance(pos,vec2(56.0,3325.0))));
+                bias += vec3(0.100,-0.015,-0.085) * (1.-smoothstep(60.,570.,distance(pos,vec2(-1401.0,2661.2))));
+                bias += vec3(-0.005,-0.029,0.034) * (1.-smoothstep(60.,570.,distance(pos,vec2(694.8,3376.5))));
+                bias += vec3(0.027,0.045,-0.072) * (1.-smoothstep(60.,570.,distance(pos,vec2(787.5,1546.6))));
+                bias += vec3(0.033,-0.011,-0.022) * (1.-smoothstep(60.,570.,distance(pos,vec2(978.0,1015.7))));
+                bias += vec3(0.028,-0.004,-0.024) * (1.-smoothstep(60.,570.,distance(pos,vec2(527.9,-337.8))));
+                bias += vec3(0.014,-0.014,0.000) * (1.-smoothstep(60.,570.,distance(pos,vec2(656.4,440.3))));
+                bias += vec3(0.094,0.023,-0.116) * (1.-smoothstep(60.,570.,distance(pos,vec2(451.0,-892.8))));
+                bias += vec3(0.094,0.023,-0.116) * (1.-smoothstep(60.,570.,distance(pos,vec2(502.9,1601.8))));
+                bias += vec3(0.017,-0.026,0.009) * (1.-smoothstep(60.,570.,distance(pos,vec2(-243.0,652.0))));
                 return vec3(1.)+clamp(bias,vec3(-.25),vec3(.25));
             }
-            void vertex(){ street_tint=street_color(VERTEX.xz); face_normal=NORMAL; metres = VERTEX; building = UV; facade_style = UV2.x; }
+
+            void vertex(){
+                metres = VERTEX;
+                street_tint = street_color(VERTEX.xz);
+                if(district){
+                    face_normal = NORMAL;
+                    building = UV;
+                    part_bottom = 4.78;
+                    facade_style = 0.0;
+                    u_fit = vec3(0.0);
+                } else {
+                    face_normal = vec3(0.0,1.0,0.0);
+                    uint pk = floatBitsToUint(UV2.y);
+                    float bot = float((pk >> uint(21)) & uint(2047)) * 0.25;
+                    float top = float((pk >> uint(10)) & uint(2047)) * 0.25;
+                    float useW = float(pk & uint(1023)) * 0.5;
+                    building = vec2(UV2.x, max(top - bot, 0.5));
+                    part_bottom = bot;
+                    facade_style = UV.y < 0.0 ? 2.0 : 0.0;
+                    u_fit = vec3(UV.x, abs(UV.y), useW);
+                }
+            }
+
             void fragment(){
                 vec3 n = district ? normalize(face_normal) : normalize(cross(dFdx(metres),dFdy(metres)));
+                vec3 toEye = normalize(CAMERA_POSITION_WORLD - metres);
+                if(dot(n, toEye) < 0.0) n = -n;
                 NORMAL = normalize(mat3(VIEW_MATRIX)*n);
-                if(dot(NORMAL,VIEW)<0.0) NORMAL=-NORMAL;
-                float seed=max(building.x,0.0);
-                float height=building.y;
-                // Surveyed triangles are facades only when upright. Roofs, ramps,
-                // tapered shells and podium bowls stay clean cladding instead of
-                // receiving the torn checkered residential-window illusion.
-                float upright=1.0-smoothstep(0.085,0.19,abs(n.y));
-                float windows_on=(district ? 1. : step(facade_style,0.5))*upright;
-                float family=fract(seed*41.39);
-                bool high=height>65.;
-                bool central=metres.z>2480. && metres.z<3630. && metres.x<160. && metres.x> -1250.;
-                bool office=(height>34. && family>(central?.27:.63)) || height>200.;
-                bool waterfront=(metres.z>2550. && metres.z<3200.) || (metres.z>1300. && metres.z<1900.) || (metres.x<0. && metres.z>400. && metres.z<1200.);
-                bool curtain=high && (central || waterfront) && family>.23;
-                office=office||curtain;
-                bool ribbon=!office && family<.24;
-                vec2 tangent=normalize(vec2(-n.z,n.x)+vec2(1e-5));
-                // Screen derivatives of a world-space normal are too noisy for UVs at HK80 scale.
-                float plane=district?dot(metres.xz,tangent):(abs(n.x)>abs(n.z)?metres.z:metres.x);
-                float t=plane+seed*43.0;
-                float floorH=office?mix(3.68,4.13,seed):3.03+seed*.24;
-                vec2 uv=vec2(t/(office?mix(1.25,1.83,seed):(ribbon?2.05:mix(2.51,3.38,fract(seed*29.7)))),(metres.y-4.78)/floorH);
-                vec2 aa=clamp(fwidth(uv)*.52,vec2(.002),vec2(.46));
-                float fade=1.-smoothstep(.12,.62,max(aa.x,aa.y));
-                vec2 w=abs(fract(uv)-.5);
-                vec2 bounds=curtain?vec2(.484,.445):office?vec2(.423,.314):(ribbon?vec2(.421,.261):vec2(.326,.254));
-                // Stack kitchens and stair windows by column. Residents vary blinds independently.
-                float column=fract(sin(floor(uv.x)*13.17+seed*56.)*3721.9);
-                float suiteKey=fract(sin(dot(floor(uv),vec2(12.71,37.37))+seed*52.)*4375.3);
-                if(!office){
-                    bounds.x*=column<.18?.62:column<.56?1.:1.12;
-                    bounds.y*=column<.18?.71:mix(.89,1.1,column);
-                    w.y=abs(fract(uv.y)-.5-(column<.18?.085:0.));
-                }
-                vec2 aperture=1.-smoothstep(bounds-aa,bounds+aa,w);
-                float pane=aperture.x*aperture.y*windows_on;
-                // Recessed paired casements and narrow ventilation transoms on infill only.
-                if(!office){
-                    float stile=1.-smoothstep(.012,.026+aa.x,abs(w.x-bounds.x*.51));
-                    float transom=1.-smoothstep(.012,.026+aa.y,abs(fract(uv.y)-.63));
-                    pane*=1.-.84*max(stile*step(.18,column),transom*step(.37,suiteKey))*fade;
-                }
-                float bay=fract((uv.x+seed)*.25);
-                float pier=1.-smoothstep(.062,.084,abs(bay-.5));
-                if(!office&&!ribbon)pane*=1.-pier;
-                // HK80 neighbourhoods. Blend across district boundaries, keep variation per building.
-                // Linear reflectances art-directed from route/facade_samples.csv, with shadow lift.
-                float palette=fract(seed*17.39);
-                float finish=fract(seed*73.71+.21);
+
+                float seed = max(building.x, 0.0);
+                float height = max(building.y, 0.0);
+                float ground_part = 1.0-smoothstep(5.8,7.0,part_bottom);
+                float local_h = metres.y - part_bottom;
+                float roof_gap = height - local_h;
+
+                // Smooth tangent for district walls via adjacent-sector blend; non-district uses exact fitted face-local UV from CPU.
+                float ang = atan(n.z, n.x);
+                float stepA = 0.39269908;
+                float sIdx = floor(ang/stepA);
+                float fracA = fract(ang/stepA);
+                float wBlend = smoothstep(0.25,0.75,fracA);
+                float a0 = sIdx*stepA, a1 = (sIdx+1.0)*stepA;
+                vec2 qt0 = vec2(cos(a0), sin(a0));
+                vec2 qt1 = vec2(cos(a1), sin(a1));
+                float tDist = mix(dot(metres.xz, qt0), dot(metres.xz, qt1), wBlend);
+
+                float upright = 1.0-smoothstep(0.03,0.085,abs(n.y));
+                float plinth_clear = mix(smoothstep(0.3,1.2,local_h), smoothstep(3.6,5.4,local_h), ground_part);
+                float band = plinth_clear * smoothstep(1.6,3.8,roof_gap) * smoothstep(5.0,8.5,height);
+                bool plain = !district && facade_style > 1.5;
+                float facade_mask = (district ? 1.0 : (plain ? 0.0 : step(facade_style,0.5))) * upright;
+
+                float palette = fract(seed*17.39);
+                float finish = fract(seed*73.71+.21);
+                float family = fract(seed*41.39);
+                vec3 pearl=vec3(.64,.60,.53), sandstone=vec3(.53,.385,.275);
+                vec3 celadon=vec3(.295,.46,.40), rose=vec3(.58,.32,.285);
+                vec3 silver=vec3(.46,.50,.535), plum=vec3(.32,.185,.19);
                 float island=smoothstep(1950.,2500.,metres.z);
                 float east=smoothstep(180.,820.,metres.x);
                 float west=1.-smoothstep(-940.,-550.,metres.x);
                 float north=1.-smoothstep(-720.,-90.,metres.z);
                 float jade=smoothstep(250.,880.,metres.x)*(1.-north);
-                vec3 pearl=vec3(.64,.60,.53), sandstone=vec3(.53,.385,.275);
-                vec3 celadon=vec3(.295,.46,.40), rose=vec3(.58,.32,.285);
-                vec3 silver=vec3(.46,.50,.535), plum=vec3(.32,.185,.19);
                 vec3 hk=palette<.23?pearl:palette<.43?sandstone:palette<.65?silver:palette<.84?vec3(.37,.34,.30):celadon;
                 hk=mix(hk,palette<.28?rose:palette<.63?pearl:sandstone,west*.76);
                 hk=mix(hk,palette<.38?silver:palette<.65?pearl:vec3(.34,.375,.49),east*.68);
@@ -141,114 +165,173 @@ internal static class KowloonMesh
                 vec3 kowloon=mix(tst,yau,1.-smoothstep(280.,820.,metres.z));
                 kowloon=mix(kowloon,palette<.36?rose:palette<.57?plum:palette<.8?pearl:celadon,north*.85);
                 kowloon=mix(kowloon,palette<.42?vec3(.285,.21,.25):silver,(1.-smoothstep(-370.,120.,metres.x))*.7);
-                vec3 tile=mix(kowloon,hk,island)*street_tint*mix(.79,1.09,finish);
-                vec3 trim=finish<.27?vec3(.075,.195,.17):finish<.53?vec3(.33,.155,.105):finish<.76?vec3(.16,.185,.23):pearl;
-                vec3 frame=palette<.25?vec3(.34,.27,.20):palette<.51?vec3(.13,.21,.235):palette<.76?vec3(.38,.39,.42):vec3(.16,.135,.155);
-                vec3 cladding=office?mix(frame,tile,.24):tile;
-                float belt=smoothstep(.74,.78,fract(uv.y))*(1.-smoothstep(.93,.98,fract(uv.y)));
-                float accent=office?.28*belt:(ribbon?.64*belt:.62*pier+.21*belt);
-                cladding=mix(cladding,trim,accent*fade);
-                float podium=1.-smoothstep(9.8,10.15,metres.y);
-                if(height>16.)cladding=mix(cladding,mix(trim,frame,.54),podium*.65);
-                vec3 glass=finish<.2?vec3(.037,.102,.09):finish<.4?vec3(.10,.079,.067):finish<.62?vec3(.057,.078,.115):finish<.81?vec3(.045,.057,.062):vec3(.10,.155,.165);
-                if(office)glass=mix(glass,frame*.43,.40);
-                float blinds=suiteKey;
-                glass=mix(glass,vec3(.41,.37,.305),step(.63,blinds)*smoothstep(.19,.23,fract(uv.y)-(1.-blinds)*1.35)*fade*(office?.24:.61));
-                glass+=vec3(.043,.069,.081)*pow(1.-abs(dot(NORMAL,VIEW)),2.);
-                float mullion=(1.-smoothstep(.009,.019+aa.x,w.x))*fade;
-                float shelf=smoothstep(.41,.47,w.y)*fade;
-                // Projected sill shadow and pale window surrounds on older masonry.
-                vec2 outer=1.-smoothstep(bounds+.036-aa,bounds+.036+aa,w);
-                float casing=max(0.,outer.x*outer.y-aperture.x*aperture.y)*windows_on*fade;
-                cladding=mix(cladding,finish>.52?pearl:frame,casing*(office?.22:.57));
-                vec3 wall=mix(cladding,glass*street_tint,pane)*(1.-.27*shelf);
-                wall=mix(wall,vec3(.42,.43,.38),mullion*pane*.76);
+                vec3 tile = mix(kowloon,hk,island)*street_tint*mix(.80,1.08,finish);
+
+                bool central = metres.z>2480. && metres.z<3630. && metres.x<160. && metres.x>-1250.;
+                bool waterfront = (metres.z>2550. && metres.z<3200.) || (metres.z>1300. && metres.z<1900.) || (metres.x<0. && metres.z>400. && metres.z<1200.);
+                bool curtain = (family > (central ? 0.80 : 0.90)) && (central || waterfront) && height > 45.0;
+                bool office = curtain || family > (central ? 0.56 : 0.73) || seed > 0.92;
+
+                float floorH = office ? mix(3.6,4.05,fract(seed*29.3)) : mix(3.05,3.28,fract(seed*7.7));
+                float field_on = 1.0;
+                float u_coord;
+                float bayW;
+                if(district){
+                    bayW = curtain ? mix(1.4,1.75,fract(seed*19.1)) : (office ? mix(1.6,2.2,fract(seed*11.3)) : mix(3.1,3.85,fract(seed*13.7)));
+                    u_coord = tDist;
+                } else {
+                    bayW = max(u_fit.y, 0.5);
+                    u_coord = u_fit.x;
+                    field_on = (u_fit.z > 0.2) ? (step(0.0,u_fit.x) * step(u_fit.x,u_fit.z)) : 0.0;
+                }
+                vec2 uv = vec2(u_coord / bayW, (metres.y - 4.78)/floorH);
+                float ax = clamp(fwidth(uv.x)*0.65, 0.004, 0.22);
+                float ay = clamp(fwidth(uv.y)*0.65, 0.004, 0.22);
+                float detailFade = 1.0 - smoothstep(0.045, 0.16, max(fwidth(uv.x), fwidth(uv.y)));
+                float fx = fract(uv.x) - 0.5;
+                float fyc = fract(uv.y);
+                float fy = fyc - 0.5;
+
+                float rmod = mod(floor(uv.y + seed*11.0), 26.0);
+                float refuge = (height > 85.0 && rmod < 1.0) ? 1.0 : 0.0;
+                float win_enable = band * facade_mask * field_on * (1.0 - refuge);
+
+                vec3 frame = finish<.33?vec3(.20,.22,.21):finish<.66?vec3(.36,.34,.31):vec3(.50,.49,.46);
+                vec3 glassBase = finish<.2?vec3(.045,.085,.085):finish<.4?vec3(.07,.065,.06):finish<.62?vec3(.04,.06,.09):vec3(.08,.115,.125);
+                glassBase = mix(glassBase, glassBase*1.4 + vec3(.03,.05,.06), office ? 0.55 : 0.15);
+
+                float glassOnly = 0.0;
+                float frameMask = 0.0;
+                float revealShade = 0.0;
+                float louvreMask = 0.0;
+
                 if(curtain){
-                    float rail=1.-smoothstep(.007,.021+aa.y,abs(fract(uv.y)-.12));
-                    float fin=1.-smoothstep(.012,.026+aa.x,abs(fract(uv.x)-.5));
-                    float sky=smoothstep(10.,180.,metres.y);
-                    wall=mix(wall,glass*(.76+.48*sky),.73);
-                    wall=mix(wall,frame,max(rail,fin)*.78*fade);
+                    float ribbon = smoothstep(0.14-ay,0.14+ay,fyc) * (1.0-smoothstep(0.86-ay,0.86+ay,fyc));
+                    float dEdge = min(fract(uv.x), 1.0-fract(uv.x));
+                    float mull = 1.0 - smoothstep(0.012,0.026,dEdge);
+                    glassOnly = ribbon * (1.0-mull) * win_enable;
+                    frameMask = ribbon * mull * win_enable;
+                    float blind = step(0.64, fract(sin(floor(uv.y)*17.31 + floor(uv.x)*3.7 + seed*91.0)*437.13));
+                    glassBase = mix(glassBase, vec3(.28,.29,.26), blind*0.22);
+                    louvreMask = refuge * band * facade_mask * field_on;
+                } else if(office){
+                    float uh = 0.31;
+                    float vh = 0.26;
+                    float rect = (1.0-smoothstep(uh-ax,uh+ax,abs(fx))) * (1.0-smoothstep(vh-ay,vh+ay,abs(fy)));
+                    float mull = 1.0-smoothstep(0.018,0.034,abs(fx));
+                    glassOnly = rect * (1.0-mull) * win_enable;
+                    frameMask = rect * mull * win_enable;
+                    float outerX = abs(abs(fx)-uh), outerY = abs(abs(fy)-vh);
+                    revealShade = max(1.0-smoothstep(0.010,0.022,outerX), 1.0-smoothstep(0.008,0.018,outerY)) * win_enable * (1.0-glassOnly) * (1.0-frameMask);
+                    louvreMask = refuge * band * facade_mask * field_on;
+                } else {
+                    float colId = floor(uv.x);
+                    float ch = fract(sin(colId*12.9898 + seed*78.233)*43758.5453);
+                    float isShear = 1.0 - step(0.20, ch);
+                    float isBalcony = step(0.20,ch) * (1.0-step(0.38,ch));
+                    float uhStd = mix(0.21,0.27,fract(ch*31.7));
+                    float uh = mix(uhStd, 0.35, isBalcony);
+                    float vc = mix(0.02, -0.05, isBalcony);
+                    float vh = mix(0.25, 0.31, isBalcony);
+                    float rect = (1.0-smoothstep(uh-ax,uh+ax,abs(fx))) * (1.0-smoothstep(vh-ay,vh+ay,abs(fy-vc)));
+                    float vbar = 1.0 - smoothstep(0.012,0.024,abs(fx));
+                    float hbar = 1.0 - smoothstep(0.010,0.020,abs(fy-(vc+0.08)));
+                    float mull = max(vbar*0.9, hbar*0.8);
+                    float railBand = (1.0-step(vc-vh+0.22, fy)) * step(vc-vh-0.02, fy) * (1.0-step(uh-ax,abs(fx)));
+                    float active = win_enable * (1.0-isShear);
+                    glassOnly = rect * (1.0-mull*0.85) * (1.0-railBand*0.88) * active;
+                    frameMask = rect * active * max(mull*(1.0-railBand*0.5), railBand*0.85);
+                    float outerX = abs(abs(fx)-uh), outerY = abs(abs(fy-vc)-vh);
+                    revealShade = max(1.0-smoothstep(0.010,0.024,outerX), 1.0-smoothstep(0.008,0.018,outerY)) * active * (1.0-glassOnly) * (1.0-frameMask);
+                    louvreMask = refuge * band * facade_mask * field_on;
                 }
-                bool roof=abs(n.y)>.62;
-                bool plain=!district && facade_style>1.5;
-                vec3 concrete=mix(vec3(.54,.53,.49),tile,.28)*(.93+.07*fract(seed*29.1));
-                if(plain || (!district && windows_on<0.5)) wall=concrete*(.86+.14*upright);
-                else wall=mix(concrete*.84,wall,upright);
-                vec2 slab=abs(fract(metres.xz/4.2)-.5);
-                float seam=smoothstep(.478,.497,max(slab.x,slab.y))*(1.-smoothstep(38.,140.,length(VERTEX)));
-                ALBEDO=roof?mix(vec3(.245,.235,.215),tile,.21)*(.84+.23*finish-.16*seam):wall;
-                if(roof){
-                    float stain=sin(metres.x*.51+sin(metres.z*.81))*cos(metres.z*.34+seed*8.);
-                    ALBEDO*=1.-(.08+.12*stain)*(1.-smoothstep(50.,235.,length(VERTEX)));
+
+                float meanGlass = (curtain ? 0.70 : office ? 0.26 : 0.24) * win_enable;
+                glassOnly = mix(meanGlass, glassOnly, detailFade);
+                frameMask *= detailFade;
+                revealShade *= detailFade;
+                louvreMask *= 1.0 - smoothstep(0.04, 0.14, max(fwidth(uv.x), fwidth(uv.y)));
+
+                vec3 wallCol = (office ? mix(frame, tile, curtain ? 0.12 : 0.22) : tile) * 0.92;
+                float slabLine = (1.0-smoothstep(0.008,0.020,fyc)) * detailFade;
+                wallCol *= 1.0 - 0.06*slabLine;
+                float plinthTone = (1.0-smoothstep(part_bottom+4.0,part_bottom+4.8,metres.y))*ground_part;
+                wallCol *= 1.0 - 0.10*plinthTone;
+
+                vec3 roofCol = mix(vec3(.30,.295,.28), tile, .16);
+                vec2 slab = abs(fract(metres.xz/4.2)-0.5);
+                float camD = length(metres-CAMERA_POSITION_WORLD);
+                float seam = (1.0-smoothstep(0.48,0.495,max(slab.x,slab.y))) * (1.0-smoothstep(30.0,110.0,camD));
+                roofCol *= 1.0 - 0.07*seam;
+
+                bool isRoof = abs(n.y) > 0.62;
+                vec3 baseSurf = plain ? mix(vec3(.50,.49,.46), tile, .22) : wallCol;
+                baseSurf = mix(baseSurf, baseSurf*0.78, revealShade*0.5);
+                vec3 glassSurf = glassBase * (1.0 - 0.18*slabLine);
+                vec3 col = mix(baseSurf, glassSurf, glassOnly);
+                col = mix(col, frame*0.82, frameMask);
+                float slats = mix(0.5+0.5*sin(fyc*78.0), 0.5, smoothstep(0.015,0.06,fwidth(fyc)));
+                col = mix(col, mix(frame*0.62, frame*0.95, slats), louvreMask*0.85);
+                col = mix(col, roofCol, isRoof ? 1.0 : 0.0);
+                ALBEDO = col;
+                ROUGHNESS = mix(plain ? 0.90 : mix(0.86,0.30,office?0.5:0.0), 0.22, max(glassOnly, curtain ? frameMask*0.5 : 0.0));
+                ROUGHNESS = mix(ROUGHNESS, 0.88, isRoof ? 1.0 : louvreMask);
+
+                float nearWall = 1.0-smoothstep(pbr_fade_start, pbr_fade_end, camD);
+                float wallOnly = clamp(1.0 - glassOnly - frameMask - louvreMask, 0.0, 1.0);
+                if(hk_baked && nearWall > 0.01 && !isRoof && !plain){
+                    float style_id = office ? (palette<0.5 ? 0.0 : 2.0) : floor(fract(seed*79.23)*9.0);
+                    float scaleT = style_id==5.0 ? 1.55 : (style_id==2.0 ? 2.2 : 1.22);
+                    vec2 wallUV = vec2(u_coord, metres.y-4.78)/scaleT;
+                    vec3 coord = vec3(wallUV, style_id);
+                    vec3 stone = texture(hk_BaseColor, coord).rgb;
+                    float grain = dot(stone, vec3(0.30,0.59,0.11));
+                    vec3 tintStone = mix(tile, tile*(0.88+0.22*grain), 0.55);
+                    float cov = nearWall * wallOnly * 0.28 * band * upright;
+                    ALBEDO = mix(ALBEDO, tintStone, cov);
                 }
-                ROUGHNESS=roof||plain?.88:mix(.86,.24,pane);
-                // HK80 metres, continuous across adjacent triangles. Blender normals are +Y.
-                float near_wall = 1.0-smoothstep(44.,125.,length(VERTEX));
-                if(hk_baked && windows_on>0. && near_wall>0.){
-                    float style_id=office ? (palette<.5?0.:2.):floor(fract(seed*79.23)*9.);
-                    float scale=style_id==5.?1.55:style_id==2.?2.2:1.22;
-                    vec2 wallUV=vec2(t,metres.y-4.78)/scale;
-                    vec3 coord=vec3(wallUV,style_id);
-                    float solidSkin=plain || (!district && windows_on<0.5) ? .85 : 0.;
-                    float coverage=near_wall*max(windows_on,solidSkin)*(1.-pane)*(curtain?.18:1.);
-                    vec3 stone=texture(hk_BaseColor,coord).rgb;
-                    vec2 patchUV=wallUV*.23+seed;
-                    float patchMix=.5+.24*sin(patchUV.x)+.24*cos(patchUV.y);
-                    stone=mix(stone,texture(hk_BaseColor,coord+vec3(.48,.31,0.)).rgb,patchMix*.63);
-                    float soot=.91+.055*sin(t*.74+seed*33.)+.035*sin(t*3.45+metres.y*.06);
-                    float footing=1.-smoothstep(4.78,6.35,metres.y);
-                    stone*=soot*(1.-footing*.48);
-                    // Keep the tint and stone relief together across the distance fade.
-                    vec3 grain=stone/max(.075,dot(stone,vec3(.25,.62,.13)));
-                    vec3 textured=ALBEDO*mix(vec3(1.),grain,.38)*clamp(.62+dot(stone,vec3(.35,.58,.27)),.58,1.38);
-                    ALBEDO=mix(ALBEDO,textured,coverage);
-                    ROUGHNESS=mix(ROUGHNESS,texture(hk_Roughness,coord).r,coverage);
-                    vec2 detail=texture(hk_Normal,coord).rg*2.-1.;
-                    vec3 offset=vec3(tangent.x*detail.x,detail.y,tangent.y*detail.x);
-                    NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*offset*coverage*.75);
-                }
-                float recess=smoothstep(.0,.055,min(bounds.x-w.x,bounds.y-w.y));
-                float reveal=(1.-recess)*pane*fade;
-                float lintel=1.-smoothstep(.0,.047,abs(fract(uv.y)-.125));
-                ALBEDO*=1.-.46*reveal-.16*lintel*windows_on*fade;
-                float grazing=pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),3.);
-                EMISSION=vec3(0.);
-                if(hk_night && !roof && !plain && (windows_on>0. || (high && family>.83))){
-                    // Offices light up in suites. Each flat shares one dimmer across its windows.
-                    float floorId=floor(uv.y);
-                    float zone=floor((uv.x+seed*9.)/(office?3.:2.));
-                    float suite=fract(sin(zone*13.31+floorId*23.7+seed*91.)*712.3);
-                    float level=fract(sin(floorId*12.7+seed*36.)*815.1);
-                    float unit=fract(sin(floor(uv.x)*37.19+floorId*17.93+seed*53.2)*213.1);
-                    float glow=office?.012+.46*smoothstep(.37,.91,.31*level+.44*suite+.25*unit):.01+.34*smoothstep(.49,.95,.65*suite+.35*unit);
-                    float blind=1.-.54*smoothstep(.52,.82,fract(uv.y));
-                    vec3 lamp=office?mix(vec3(.51,.75,1.),vec3(1.,.84,.62),seed):mix(vec3(1.,.53,.23),vec3(.68,.84,1.),smoothstep(.72,.93,level));
-                    float groupFade=smoothstep(.32,.92,aa.y*2.);
-                    float power=mix(glow,office?.18:.092,groupFade)*mix(.77,blind*(1.-.79*mullion),fade);
-                    vec3 spill=lamp*power*windows_on*mix(office?.49:.26,pane,fade);
-                    if(high && family>.83)spill+=vec3(.07,.24,.35)*pier*.45;
-                    float dark=1.-smoothstep(.03,.21,glow);
-                    vec3 reflection=mix(vec3(.014,.029,.055),vec3(.07,.13,.19),grazing);
-                    vec3 bounce=cladding*vec3(.14,.091,.058)*(1.-pane)*(1.-smoothstep(6.,25.,metres.y));
-                    EMISSION=bounce+spill*(central?.86:1.04)*(1.-.55*reveal)+reflection*dark*pane;
-                    EMISSION+=lamp*.035*exp(-abs(metres.y-8.)*.39)*windows_on;
+
+                // Anti-aliased night window lights: suite-based lit state and coverage-blended emission so far towers do not sparkle.
+                EMISSION = vec3(0.0);
+                if(hk_night && !isRoof && !plain && win_enable > 0.01){
+                    float aaAmt = smoothstep(0.05, 0.26, max(ax, ay));
+                    float suiteRand = fract(sin(dot(vec2(floor(uv.x), floor(uv.y)), vec2(12.71,37.37)) + seed*52.0)*4375.3);
+                    float litFrac = office ? (curtain ? 0.26 : 0.34) : 0.25;
+                    float litNow = step(1.0-litFrac, suiteRand);
+                    float litSmooth = mix(litNow, litFrac, aaAmt*0.85);
+                    float paneCov = mix(glassOnly, 0.48, aaAmt) * win_enable;
+                    vec3 warmLamp = mix(vec3(1.0,0.62,0.28), vec3(1.0,0.80,0.48), fract(suiteRand*13.7));
+                    vec3 officeLamp = mix(vec3(1.0,0.78,0.45), vec3(0.78,0.88,1.0), step(0.72,suiteRand)*0.65);
+                    vec3 lampCol = office ? officeLamp : warmLamp;
+                    float energy = office ? (curtain ? 0.22 : 0.42) : 0.34;
+                    EMISSION = lampCol * paneCov * litSmooth * energy;
                 }
             }
             """;
 
-    internal static ShaderMaterial CreateDistrictWallMaterial(bool night)
+
+    private sealed class PlaneFitGroup
     {
-        var material = new ShaderMaterial { Shader = new Shader { Code = WallShaderCode } };
+        public float MinU = float.MaxValue, MaxU = float.MinValue;
+        public float DirX, DirZ;
+        public bool Office;
+        public float U0, BayW, Usable;
+    }
+
+    internal static ShaderMaterial CreateDistrictWallMaterial(bool night, float pbrFadeStart = 44f, float pbrFadeEnd = 125f)
+    {
+        var material = new ShaderMaterial { Shader = WallShader };
         material.SetShaderParameter("district", true);
         material.SetShaderParameter("hk_night", night);
+        material.SetShaderParameter("pbr_fade_start", pbrFadeStart);
+        material.SetShaderParameter("pbr_fade_end", Mathf.Max(pbrFadeStart + 1f, pbrFadeEnd));
         BindFacades(material);
         return material;
     }
 
     internal static IEnumerable<string> Build(RaceWorld world)
     {
-        var walls = new ShaderMaterial { Shader = new Shader { Code = WallShaderCode } };
+        var walls = new ShaderMaterial { Shader = WallShader };
         BindFacades(walls);
         walls.SetShaderParameter("hk_night",world.CurrentStyle.Night);
         world.HarbourWalls = walls;
@@ -256,52 +339,180 @@ internal static class KowloonMesh
         foreach(string stage in ReadBlocks(world,walls,"interiors")) yield return stage;
     }
 
+    private static bool IsOfficeGroup(float seed, float x, float z)
+    {
+        float family = Mathf.PosMod(seed * 41.39f, 1f);
+        bool central = z > 2480f && z < 3630f && x < 160f && x > -1250f;
+        bool waterfront = (z > 2550f && z < 3200f) || (z > 1300f && z < 1900f) || (x < 0f && z > 400f && z < 1200f);
+        bool curtain = family > (central ? 0.80f : 0.90f) && (central || waterfront);
+        return curtain || family > (central ? 0.56f : 0.73f) || seed > 0.92f;
+    }
+
     private static IEnumerable<string> ReadBlocks(RaceWorld world, ShaderMaterial walls, string layer)
     {
         using var reader = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(HongKongCircuit.Root + $"routes/{layer}.bin")));
         if (new string(reader.ReadChars(4)) != "KHK2") throw new InvalidDataException("Kowloon geometry version");
         int count = reader.ReadInt32(), buildings = reader.ReadInt32();
-        long faces=0;
-        for(int i=0; i<count; i++)
+        long faces = 0;
+        const float stepA = Mathf.Pi / 8f;
+        for (int i = 0; i < count; i++)
         {
-            int parts=reader.ReadInt32(), offset=0;
-            var ranges=new (int Length,Vector2 Key,float Style)[parts];
-            for(int part=0;part<parts;part++)
+            int parts = reader.ReadInt32();
+            var lengths = new int[parts];
+            var keys = new Vector2[parts];
+            var bottoms = new float[parts];
+            var styles = new float[parts];
+            int totalN = 0;
+            for (int part = 0; part < parts; part++)
             {
-                int length=reader.ReadInt32(); int encoded=reader.ReadInt32();
-                float style=0f, seed;
-                if(encoded<0) { int code=-encoded-1; style=code/65521; seed=(code%65521)/65521f; }
-                else seed=encoded/65521f;
-                float bottom=reader.ReadSingle(), top=reader.ReadSingle();
-                ranges[part]=(length,new Vector2(seed,top-bottom),style);
-                offset+=length;
+                int length = reader.ReadInt32(); int encoded = reader.ReadInt32();
+                float style = 0f, seed;
+                if (encoded < 0) { int code = -encoded - 1; style = code / 65521f; seed = (code % 65521) / 65521f; }
+                else seed = encoded / 65521f;
+                float bottom = reader.ReadSingle(), top = reader.ReadSingle();
+                lengths[part] = length;
+                keys[part] = new Vector2(seed, top - bottom);
+                bottoms[part] = bottom; styles[part] = style;
+                totalN += length;
             }
-            int nv=reader.ReadInt32(), ni=reader.ReadInt32();
-            var keys=new Vector2[nv];
-            var styles=new Vector2[nv];
-            int start=0;
-            foreach(var range in ranges)
-            {
-                Array.Fill(keys,range.Key,start,range.Length);
-                Array.Fill(styles,new Vector2(range.Style,0f),start,range.Length);
-                start+=range.Length;
-            }
-            if(offset!=nv) throw new InvalidDataException("Invalid building ranges");
-            Vector3[] vertices=new Vector3[nv]; int[] indices=new int[ni];
+            int nv = reader.ReadInt32(), ni = reader.ReadInt32();
+            if (totalN != nv) throw new InvalidDataException("Invalid building ranges");
+            var vertices = new Vector3[nv];
+            var indices = new int[ni];
             reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(vertices.AsSpan()));
             reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(indices.AsSpan()));
-            var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.TexUV]=keys;
-            arrays[(int)Mesh.ArrayType.TexUV2]=styles;
-            arrays[(int)Mesh.ArrayType.Vertex]=vertices;
-            arrays[(int)Mesh.ArrayType.Index]=indices;
-            var mesh=new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
-            world.AddChild(new MeshInstance3D { Name=$"Kowloon_{layer}_{i:000}", Mesh=mesh, MaterialOverride=walls,
-                CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityRangeEnd=mesh.GetAabb().Size.Y>58 ? 4200 : 720 });
-            faces+=ni/3;
-            if(i%35==34) yield return "载入九龙实景建筑";
+
+            int triCount = ni / 3;
+            var partOfVertex = new int[nv];
+            int cursor = 0;
+            for (int p = 0; p < parts; p++)
+            {
+                Array.Fill(partOfVertex, p, cursor, lengths[p]);
+                cursor += lengths[p];
+            }
+
+            var fits = new Dictionary<long, PlaneFitGroup>();
+            var triGroup = new PlaneFitGroup[triCount];
+            var triPart = new int[triCount];
+            Array.Fill(triPart, -1);
+            int validTris = 0;
+
+            for (int t = 0; t < triCount; t++)
+            {
+                int i0 = indices[t * 3], i1 = indices[t * 3 + 1], i2 = indices[t * 3 + 2];
+                Vector3 v0 = vertices[i0], v1 = vertices[i1], v2 = vertices[i2];
+                Vector3 fn = (v1 - v0).Cross(v2 - v0);
+                float lsq = fn.LengthSquared();
+                if (lsq < 1e-8f) continue;
+                fn /= Mathf.Sqrt(lsq);
+                int part = partOfVertex[i0];
+                triPart[t] = part;
+                validTris++;
+
+                float hnx = fn.X, hnz = fn.Z;
+                float hlen = Mathf.Sqrt(hnx * hnx + hnz * hnz);
+                if (hlen < 1e-4f || Mathf.Abs(fn.Y) > 0.72f) continue; // roofs and flat slabs get clean cladding only
+
+                // Canonical undirected tangent modulo PI so opposite triangle windings share one wall-plane group.
+                float tx = -hnz / hlen, tz = hnx / hlen;
+                float tangAngle = Mathf.Atan2(tz, tx);
+                float wrapped = Mathf.PosMod(tangAngle, Mathf.Pi);
+                int sectorKey = Mathf.PosMod(Mathf.RoundToInt(wrapped / stepA), 8);
+                float qa = sectorKey * stepA;
+                float dx = Mathf.Cos(qa), dz = Mathf.Sin(qa);
+                float nx = -dz, nz = dx;
+                float cx = (v0.X + v1.X + v2.X) / 3f, cz = (v0.Z + v1.Z + v2.Z) / 3f;
+                int planeBucket = Mathf.RoundToInt(nx * cx + nz * cz); // 1m canonical plane buckets
+                long key = ((long)(sectorKey + 4096) << 32) | (uint)(planeBucket + 10000000);
+                if (!fits.TryGetValue(key, out var g))
+                {
+                    g = new PlaneFitGroup { DirX = dx, DirZ = dz, Office = IsOfficeGroup(keys[part].X, cx, cz) };
+                    fits[key] = g;
+                }
+                float u0 = v0.X * dx + v0.Z * dz;
+                float u1 = v1.X * dx + v1.Z * dz;
+                float u2 = v2.X * dx + v2.Z * dz;
+                float mn = Mathf.Min(u0, Mathf.Min(u1, u2)), mx = Mathf.Max(u0, Mathf.Max(u1, u2));
+                if (mn < g.MinU) g.MinU = mn;
+                if (mx > g.MaxU) g.MaxU = mx;
+                triGroup[t] = g;
+            }
+
+            foreach (var g in fits.Values)
+            {
+                float rawSpan = g.MaxU - g.MinU;
+                if (rawSpan < 2.6f)
+                {
+                    // Narrow strips still use pure linear u_local attributes (no normal-dependent UV).
+                    g.U0 = g.MinU; g.BayW = g.Office ? 1.8f : 3.2f; g.Usable = Mathf.Max(rawSpan, 0.5f);
+                    continue;
+                }
+                float margin = Mathf.Clamp(rawSpan * 0.08f, 0.28f, 0.75f);
+                float usable = rawSpan - 2f * margin;
+                if (usable < 2.2f)
+                {
+                    g.U0 = g.MinU; g.BayW = g.Office ? 1.8f : 3.2f; g.Usable = Mathf.Max(rawSpan, 0.5f);
+                    continue;
+                }
+                float targetBay = g.Office ? 1.8f : 3.3f;
+                float minBay = g.Office ? 1.2f : 2.4f;
+                float maxBay = g.Office ? 2.6f : 4.5f;
+                int nBay = Mathf.Max(1, Mathf.RoundToInt(usable / targetBay));
+                float bayW = usable / nBay;
+                if (bayW < minBay) nBay = Mathf.Max(1, Mathf.FloorToInt(usable / minBay));
+                else if (bayW > maxBay) nBay = Mathf.CeilToInt(usable / maxBay);
+                bayW = usable / Mathf.Max(1, nBay);
+                g.BayW = bayW; g.U0 = g.MinU + margin; g.Usable = usable;
+            }
+
+            int totalOut = validTris * 3;
+            var outPos = new Vector3[totalOut];
+            var outUV = new Vector2[totalOut];
+            var outUV2 = new Vector2[totalOut];
+            int cOut = 0;
+            for (int t = 0; t < triCount; t++)
+            {
+                int part = triPart[t];
+                if (part < 0) continue;
+                var g = triGroup[t];
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector3 v = vertices[indices[t * 3 + k]];
+                    outPos[cOut] = v;
+                    bool hasField = g != null && g.BayW > 0.25f;
+                    float uLocal = hasField ? (v.X * g.DirX + v.Z * g.DirZ - g.U0) : 0f;
+                    float bayW = hasField ? g.BayW : 1f;
+                    if (styles[part] > 1.5f) bayW = -bayW; // negative bayW encodes plain cladding
+                    outUV[cOut] = new Vector2(uLocal, bayW);
+
+                    float bot = bottoms[part], top = bottoms[part] + keys[part].Y;
+                    float useW = hasField ? g.Usable : 0f;
+                    int bq = Mathf.Clamp(Mathf.RoundToInt(bot * 4f), 0, 2047);   // 0.25m, 11 bits (0..511.75m)
+                    int tq = Mathf.Clamp(Mathf.RoundToInt(top * 4f), 0, 2047);   // 0.25m, 11 bits
+                    int uq = Mathf.Clamp(Mathf.RoundToInt(useW * 2f), 0, 1023);  // 0.5m, 10 bits (0..511m)
+                    int packed = (bq << 21) | (tq << 10) | uq;
+                    float packedF = BitConverter.Int32BitsToSingle(packed);
+                    outUV2[cOut] = new Vector2(keys[part].X, packedF);
+                    cOut++;
+                }
+            }
+
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = outPos;
+            arrays[(int)Mesh.ArrayType.TexUV] = outUV;
+            arrays[(int)Mesh.ArrayType.TexUV2] = outUV2;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            world.AddChild(new MeshInstance3D
+            {
+                Name = $"Kowloon_{layer}_{i:000}", Mesh = mesh, MaterialOverride = walls,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = layer == "kowloon" ? 4200 : (mesh.GetAabb().Size.Y > 58 ? 4200 : 720)
+            });
+            faces += validTris;
+            if (i % 8 == 7) yield return "载入九龙实景建筑";
         }
-        GD.Print($"[Kowloon] layer={layer} models={buildings} faces={faces} cells={count}");
+        GD.Print($"[Kowloon] layer={layer} fittedUVPlanes=true nonIndexed=true faces={faces} cells={count}");
     }
 }

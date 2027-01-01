@@ -19,7 +19,6 @@ public sealed partial class GameRoot : Node3D
     private Label _networkStatus = null!;
     private Button _networkCopyButton = null!;
     private OptionButton _networkTrackPicker = null!;
-    private TrackDef? _networkCityRoute;
 
     private NetworkRaceOverlay _networkOverlay = null!;
     private Panel _networkRoomPanel = null!;
@@ -261,7 +260,6 @@ public sealed partial class GameRoot : Node3D
     private void OpenNetworkPanel()
     {
         if (_fadePhase != 0) return;
-        _networkCityRoute = null;
         _networkScrim.Visible = true;
         RefreshNetworkPanel();
         _audio?.PlayUiClick();
@@ -411,21 +409,11 @@ public sealed partial class GameRoot : Node3D
 
     private void RefreshNetworkTrackPicker()
     {
-        int cityIndex = GameData.Tracks.Length;
         var workshop = GameData.Track("workshop");
         int workshopItem = _networkTrackPicker.GetItemIndex(Array.IndexOf(GameData.Tracks, workshop));
         if (workshopItem >= 0) _networkTrackPicker.SetItemText(workshopItem,
             _selectedTrack == workshop ? $"工坊   /   {workshop.ModeLabel}   ·   {workshop.LengthText}  ·  R 换图" : "工坊   /   随机生成");
-        if (_selectedTrack.CityRouteNumber > 0) _networkCityRoute = _selectedTrack;
-        if (_networkCityRoute != null)
-        {
-            string city = _networkCityRoute.Layout == "hongkong" ? "香港" : "日内瓦";
-            string label = $"城市工坊   /   {city} {_networkCityRoute.CityRouteNumber:00}   ·   {_networkCityRoute.LengthText}";
-            if (_networkTrackPicker.ItemCount == cityIndex) _networkTrackPicker.AddItem(label, cityIndex);
-            else _networkTrackPicker.SetItemText(cityIndex, label);
-        }
-        else if (_networkTrackPicker.ItemCount > cityIndex) _networkTrackPicker.RemoveItem(cityIndex);
-        int trackIndex = _selectedTrack.CityRouteNumber > 0 ? cityIndex : Array.IndexOf(GameData.Tracks, _selectedTrack);
+        int trackIndex = Array.IndexOf(GameData.Tracks, _selectedTrack);
         _networkTrackPicker.Select(_networkTrackPicker.GetItemIndex(trackIndex));
     }
 
@@ -449,13 +437,8 @@ public sealed partial class GameRoot : Node3D
         _roomWeatherCycle.Disabled = !host;
         _roomHint.Text = host ? guestReady ? "地图与天气同步给双方，确认选车后即可发车。" : "复制右上角邀请码发给朋友。等待时可选车和设置赛道。"
             : "地图与天气由房主选择。你可以更换自己的赛车和音乐。";
-        _roomStart.Disabled = !host || !guestReady || _network.WaitingForCityRoute || !_selectedTrack.Available;
+        _roomStart.Disabled = !host || !guestReady || !_selectedTrack.Available;
         _roomStart.Text = !_selectedTrack.Available ? "地图未安装" : !host ? "等待房主发车" : guestReady ? "开始比赛   →" : "等待玩家 2 加入";
-        if (_network.WaitingForCityRoute)
-        {
-            _roomStart.Text = "等待客人确认城市线路";
-            _roomHint.Text = "若客人版本较早，请切换至正式地图或经典工坊。";
-        }
     }
 
     private void OnNetworkGuestJoined()
@@ -489,7 +472,6 @@ public sealed partial class GameRoot : Node3D
     {
         if (_network.IsHost || _screen != RootScreen.Lobby) return;
         _selectedTrack = _network.LobbyTrack;
-        _workshopSource = _selectedTrack.CityRouteNumber > 0 ? _selectedTrack.Layout : "classic";
         _weatherVariant = Mathf.Clamp(_network.LobbyWeather, 0, 2);
         _networkRemoteVehicleId = _network.HostVehicleId;
         UpdateLobbyUi();
@@ -503,7 +485,7 @@ public sealed partial class GameRoot : Node3D
         {
             _networkRemoteVehicleId = _network.RemoteVehicleId;
             RefreshNetworkPanel();
-            if (_network.State == NetworkRaceState.Lobby && !_network.WaitingForCityRoute &&
+            if (_network.State == NetworkRaceState.Lobby &&
                 (_networkAutoStart || (_networkQaLobbyReconnectHost && _network.ReconnectsSucceeded > 0)))
                 CallDeferred("BeginNetworkRace");
             return;
@@ -515,14 +497,7 @@ public sealed partial class GameRoot : Node3D
     {
         if (_network.Active && !_network.IsHost) return;
         int trackIndex = _networkTrackPicker.GetItemId((int)item);
-        if (trackIndex == GameData.Tracks.Length && _networkCityRoute != null)
-        {
-            _selectedTrack = _networkCityRoute;
-            _workshopSource = _selectedTrack.Layout;
-            _workshopRolled = true;
-            UpdateLobbyUi();
-        }
-        else SelectTrack(trackIndex);
+        SelectTrack(trackIndex);
         SyncHostLobbySelection();
     }
 
@@ -642,8 +617,7 @@ public sealed partial class GameRoot : Node3D
         _selectedTrack = _network.LobbyTrack;
         if (_selectedTrack.Id == "workshop")
         {
-            if (_selectedTrack.CityRouteNumber == 0)
-                GameData.PrepareWorkshopRun(start.WorkshopSeed, start.WorkshopTheme);
+            GameData.PrepareWorkshopRun(start.WorkshopSeed, start.WorkshopTheme);
             _workshopRolled = true;
             _workshopVisited = true;
         }

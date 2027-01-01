@@ -280,6 +280,7 @@ public static class EndlessCitySliceKit
             ShaderMaterial facadeMat = GenevaFrontage.CreateMaterial(cityId);
             Material roofMat = GenevaRoofMaterial.Create();
             yield return $"构建{cityId}切片立面 ({buckets.Count} 组)";
+            var frontage = new GenevaFrontage(world);
             foreach (var kv in buckets)
             {
                 Vector3 center = BucketWorldCenter(slice, kv.Value, slice.SourceGroundY - 0.08f);
@@ -313,6 +314,10 @@ public static class EndlessCitySliceKit
                             wallMaterial, offset, perimeter);
                         offset += length;
                     }
+                    var worldRing = new Vector2[baseWorld.Length];
+                    for (int j = 0; j < baseWorld.Length; j++)
+                        worldRing[j] = new Vector2(baseWorld[j].X, baseWorld[j].Z);
+                    frontage.Add(worldRing, height + 0.08f, index, tint, style, storey, baseWorld[0].Y, cityId);
                     GenevaRoofMaterial.SelectRoof(cityId, ring[0], height, index, out Color tile, out int layer, true);
                     Color roofColor = GenevaRoofMaterial.EncodeTile(tile, layer);
                     int[] indices = Geometry2D.TriangulatePolygon(ring);
@@ -325,12 +330,19 @@ public static class EndlessCitySliceKit
                         roofs.Tri(wa, wb, wc, roofColor, Vector3.Up);
                     }
                 }
-                MeshInstance3D wallMi = walls.Commit(chunk, facadeMat);
-                wallMi.VisibilityRangeEnd = 0f;
-                MeshInstance3D roofMi = roofs.Commit(chunk, "SliceRoofs_" + cityId, roofMat, false);
-                roofMi.VisibilityRangeEnd = 0f;
+                if (!walls.IsEmpty)
+                {
+                    MeshInstance3D wallMi = walls.Commit(chunk, facadeMat, castShadow: false);
+                    wallMi.VisibilityRangeEnd = 0f;
+                }
+                if (!roofs.IsEmpty)
+                {
+                    MeshInstance3D roofMi = roofs.Commit(chunk, "SliceRoofs_" + cityId, roofMat, false);
+                    roofMi.VisibilityRangeEnd = 0f;
+                }
                 yield return "铺设切片街区立面";
             }
+            frontage.Commit();
 
             Material lakeMat = GenevaLake.CreateMaterial();
             Material quayMat = PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
@@ -357,7 +369,8 @@ public static class EndlessCitySliceKit
             hkRoads.AddRange(data.Roads);
             sourceTrees.AddRange(data.Trees);
 
-            Material wallMat = KowloonMesh.CreateDistrictWallMaterial(false);
+            Material wallMat = KowloonMesh.CreateDistrictWallMaterial(false, 95f, 320f);
+            Material hkRoofMat = PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
             var buckets = new Dictionary<Vector2I, List<(Vector2[] Ring, float Height, Color Tint, Vector2 Key)>>();
             foreach (var block in data.Blocks)
             {
@@ -399,10 +412,16 @@ public static class EndlessCitySliceKit
                             new Vector3(pc.X, y1, pc.Y), tint.Darkened(0.48f), Vector3.Up);
                     }
                 }
-                MeshInstance3D wallMi = walls.Commit(localRoot, "SliceHkWalls", wallMat, true);
-                wallMi.VisibilityRangeEnd = 0f;
-                MeshInstance3D roofMi = roofs.Commit(localRoot, "SliceHkRoofs", wallMat, false);
-                roofMi.VisibilityRangeEnd = 0f;
+                if (!walls.IsEmpty)
+                {
+                    MeshInstance3D wallMi = walls.Commit(localRoot, "SliceHkWalls", wallMat, false);
+                    wallMi.VisibilityRangeEnd = 0f;
+                }
+                if (!roofs.IsEmpty)
+                {
+                    MeshInstance3D roofMi = roofs.Commit(localRoot, "SliceHkRoofs", hkRoofMat, false);
+                    roofMi.VisibilityRangeEnd = 0f;
+                }
                 yield return "铺设香港切片塔楼";
             }
 
@@ -418,10 +437,10 @@ public static class EndlessCitySliceKit
         foreach (string stage in BuildSkyline(world, slice, footprints, waterMask, roadCorridor, clearance, halfWidth))
             yield return stage;
 
-        BuildGroundAndStreets(world, slice, sourceIndex, waterMask, clearance, halfWidth, swissRoads, hkRoads);
-        yield return "铺设切片地坪与支路";
-        BuildTrees(world, slice, sourceTrees, sourceIndex, footprints, clearance, halfWidth);
-        yield return "种植切片行道树";
+        foreach (string stage in BuildGroundAndStreetsStages(world, slice, sourceIndex, waterMask, clearance, halfWidth, swissRoads, hkRoads, footprints, roadCorridor))
+            yield return stage;
+        foreach (string stage in BuildTreesStages(world, slice, sourceTrees, sourceIndex, footprints, clearance, halfWidth))
+            yield return stage;
     }
 
     private static SwissData ReadSwiss(string root)
@@ -542,7 +561,7 @@ public static class EndlessCitySliceKit
                     RouteSample sample = route.Samples[sampleIndex];
                     float lateral = Mathf.Lerp(spec.MinLat, spec.MaxLat, Mathf.Pow((float)rng.NextDouble(), 1.15f));
                     Vector3 position = sample.Pos + sample.Right * (side * (halfWidth + lateral));
-                    position.Y = slice.RoadY - 0.06f;
+                    position.Y = slice.RoadY - 0.08f;
                     float width = Mathf.Lerp(spec.MinWidth, spec.MaxWidth, (float)rng.NextDouble());
                     float depth = width * (0.72f + (float)rng.NextDouble() * 0.42f);
                     float radius = MathF.Sqrt(width * width + depth * depth) * 0.5f;
@@ -596,6 +615,21 @@ public static class EndlessCitySliceKit
         }
 
         ThemeStyle style = CloudBayDistricts.StyleFor(spec.StyleZone);
+        Material towerBodyMat = PbrMaterialLibrary.CreateWorld(
+            slice.CityId switch
+            {
+                "zurich" => "grey_clinker_brick",
+                "lausanne" => "peeling_limewash",
+                "hongkong" => "smooth_pale_concrete",
+                _ => "painted_white_brick",
+            },
+            slice.CityId switch
+            {
+                "zurich" => new Color("#e0dcd4"),
+                "lausanne" => new Color("#e6e0d4"),
+                "hongkong" => new Color("#d6dade"),
+                _ => new Color("#ece2d2"),
+            }) ?? PbrMaterialLibrary.StreetFinish("smooth_pale_concrete");
         foreach (KeyValuePair<Vector2I, List<SkylinePlacement>> kv in groups)
         {
             Vector3 center = Vector3.Zero;
@@ -612,11 +646,11 @@ public static class EndlessCitySliceKit
                     tower.Yaw, towerRng, style, i + spec.ProfileOffset);
             }
             batch.Commit(chunk, slice.ZoneIndex * 1000 + Mathf.Abs(kv.Key.X * 31 + kv.Key.Y * 17), style,
-                castShadow: false, daylight: true, visibilityEnd: 780f);
+                castShadow: false, daylight: true, visibilityEnd: 0f, bodyMaterial: towerBodyMat);
             yield return "铺设城市合批天际线";
         }
         GD.Print($"[EndlessCitySliceKit] skyline city={slice.CityId} zone={slice.ZoneIndex} " +
-                 $"placed={placed.Count} chunks={groups.Count} attempts={attempts} daylight=True shadow=False range=780m");
+                 $"placed={placed.Count} chunks={groups.Count} attempts={attempts} daylight=True shadow=False streamChunk=True texturedBody=True");
     }
 
     private static (float Spacing, float MinLat, float MaxLat, float MinWidth, float MaxWidth,
@@ -625,10 +659,10 @@ public static class EndlessCitySliceKit
     {
         return cityId switch
         {
-            "hongkong" => (104f, 60f, 150f, 18f, 34f, 58f, 165f, 0.34f, 1, 0),
-            "zurich" => (138f, 58f, 138f, 17f, 29f, 36f, 92f, 0.20f, 3, 1),
-            "lausanne" => (154f, 56f, 132f, 16f, 27f, 26f, 68f, 0.10f, 2, 3),
-            _ => (146f, 56f, 136f, 16f, 28f, 30f, 82f, 0.14f, 0, 2),
+            "hongkong" => (110f, 138f, 245f, 20f, 36f, 58f, 165f, 0.34f, 1, 0),
+            "zurich" => (144f, 135f, 250f, 18f, 30f, 36f, 92f, 0.20f, 3, 1),
+            "lausanne" => (158f, 130f, 240f, 17f, 28f, 26f, 68f, 0.10f, 2, 3),
+            _ => (152f, 135f, 250f, 17f, 29f, 30f, 82f, 0.14f, 0, 2),
         };
     }
 
@@ -755,7 +789,7 @@ public static class EndlessCitySliceKit
             if (sourceIndex.Query(new Vector2(dx, dz)).Distance > 280f) continue;
 
             Node3D? model = HongKongWorkshop.LoadNightResource<PackedScene>(id + ".scn")?.Instantiate<Node3D>();
-            model ??= RuntimeAssets.Instantiate(HkRoot + "workshop/" + id + "/" + id + ".gltf");
+            model ??= RuntimeAssets.Instantiate(HkRoot + "workshop/" + id + "/" + id + ".gltf", castShadows: false);
             if (model == null) continue;
             model.Name = "SliceLandmark_" + CleanName(id);
             model.Position += new Vector3(dx, dy, dz);
@@ -777,6 +811,7 @@ public static class EndlessCitySliceKit
                 continue;
             }
             SetVisibilityZero(model);
+            SetShadowsOff(model);
             placed.Add((model, center));
             yield return "载入切片香港地标";
         }
@@ -789,8 +824,10 @@ public static class EndlessCitySliceKit
                 groups[key] = list = new List<(Node3D, Vector3)>();
             list.Add(item);
         }
+        int treeGroupIndex = 0;
         foreach (var kv in groups)
         {
+            if (++treeGroupIndex % 5 == 0) yield return "种植切片行道树";
             Vector3 sum = Vector3.Zero;
             foreach (var item in kv.Value) sum += item.WorldCenter;
             Node3D chunk = CreateChunk(world, $"SliceHkLandmarks_{kv.Key.X}_{kv.Key.Y}", sum / Mathf.Max(1, kv.Value.Count));
@@ -800,10 +837,12 @@ public static class EndlessCitySliceKit
         }
     }
 
-    private static void BuildGroundAndStreets(RaceWorld world, TrackRoute.EndlessCitySlice slice,
+    private static IEnumerable<string> BuildGroundAndStreetsStages(RaceWorld world, TrackRoute.EndlessCitySlice slice,
         SourceIndex sourceIndex, WaterMask waterMask, RoutePolylineClearance clearance, float halfWidth,
-        List<(float Width, Vector2[] Points)> swissRoads, List<(float HalfWidth, Vector2[] Points)> hkRoads)
+        List<(float Width, Vector2[] Points)> swissRoads, List<(float HalfWidth, Vector2[] Points)> hkRoads,
+        List<(Rect2 Box, Vector2[] Poly)> footprints, RoadCorridor roadCorridor)
     {
+        TrackRoute sliceRoute = world.Route;
         Vector2[] pts = slice.SourcePoints;
         float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
         foreach (Vector2 p in pts)
@@ -812,44 +851,60 @@ public static class EndlessCitySliceKit
             minZ = Mathf.Min(minZ, p.Y); maxZ = Mathf.Max(maxZ, p.Y);
         }
         const float cellSize = 24f;
+        const float bucketSize = 240f;
         int gx0 = Mathf.FloorToInt((minX - 220f) / cellSize), gx1 = Mathf.FloorToInt((maxX + 220f) / cellSize);
         int gz0 = Mathf.FloorToInt((minZ - 220f) / cellSize), gz1 = Mathf.FloorToInt((maxZ + 220f) / cellSize);
         var emitted = new HashSet<(int X, int Z)>();
-        var ground = new MeshBatch();
-        float topY = slice.RoadY - 0.035f, skirtBottomY = slice.RoadY - 26f;
+        var bucketByCell = new Dictionary<(int X, int Z), Vector2I>();
+        var groundBuckets = new Dictionary<Vector2I, MeshBatch>();
+        float topY = slice.RoadY - 0.07f, skirtBottomY = slice.RoadY - 26f;
         bool hk = slice.CityId == "hongkong";
-        Color stoneA = hk ? new Color("#beb9ae") : new Color("#d3c8b6");
-        Color stoneB = hk ? new Color("#b1aca1") : new Color("#c5baa7");
+        Color stoneA = hk ? new Color("#d4d1c8") : new Color("#e2dccd");
+        Color stoneB = hk ? new Color("#c6c2b8") : new Color("#d5cdbd");
+
+        Vector2I WorldBucket(Vector2 sourcePoint)
+        {
+            Vector3 wp = MapFlat(slice, sourcePoint, topY);
+            return new Vector2I(Mathf.FloorToInt(wp.X / bucketSize), Mathf.FloorToInt(wp.Z / bucketSize));
+        }
 
         for (int gx = gx0; gx <= gx1; gx++)
-        for (int gz = gz0; gz <= gz1; gz++)
         {
-            float x0 = gx * cellSize, z0 = gz * cellSize;
-            var center = new Vector2(x0 + cellSize * 0.5f, z0 + cellSize * 0.5f);
-            var (dist, arc) = sourceIndex.Query(center);
-            if (dist > 205f || arc < -10f || arc > 5410f) continue;
-            Vector2 p00 = new(x0, z0), p10 = new(x0 + cellSize, z0);
-            Vector2 p11 = new(x0 + cellSize, z0 + cellSize), p01 = new(x0, z0 + cellSize);
-            if (waterMask.Contains(center) || waterMask.Contains(p00) || waterMask.Contains(p10) ||
-                waterMask.Contains(p11) || waterMask.Contains(p01)) continue;
-            Vector3 w00 = MapFlat(slice, p00, topY), w10 = MapFlat(slice, p10, topY);
-            Vector3 w11 = MapFlat(slice, p11, topY), w01 = MapFlat(slice, p01, topY);
-            bool roadClash = false;
-            foreach (Vector3 wp in new[] { w00, w10, w11, w01 })
+            for (int gz = gz0; gz <= gz1; gz++)
             {
-                float d = clearance.Query(wp, out float roadY, out _);
-                if (d < halfWidth + 16f && Mathf.Abs(roadY - slice.RoadY) > 1.5f) { roadClash = true; break; }
+                float x0 = gx * cellSize, z0 = gz * cellSize;
+                var center = new Vector2(x0 + cellSize * 0.5f, z0 + cellSize * 0.5f);
+                var (dist, arc) = sourceIndex.Query(center);
+                if (dist > 205f || arc < -10f || arc > 5410f) continue;
+                Vector2 p00 = new(x0, z0), p10 = new(x0 + cellSize, z0);
+                Vector2 p11 = new(x0 + cellSize, z0 + cellSize), p01 = new(x0, z0 + cellSize);
+                if (waterMask.Contains(center) || waterMask.Contains(p00) || waterMask.Contains(p10) ||
+                    waterMask.Contains(p11) || waterMask.Contains(p01)) continue;
+                Vector3 w00 = MapFlat(slice, p00, topY), w10 = MapFlat(slice, p10, topY);
+                Vector3 w11 = MapFlat(slice, p11, topY), w01 = MapFlat(slice, p01, topY);
+                bool roadClash = false;
+                foreach (Vector3 wp in new[] { w00, w10, w11, w01 })
+                {
+                    float d = clearance.Query(wp, out float roadY, out _);
+                    if (d < halfWidth + 16f && Mathf.Abs(roadY - slice.RoadY) > 1.5f) { roadClash = true; break; }
+                }
+                if (roadClash) continue;
+                float shade = ExteriorWallMaterial.Hash01(gx * 31 + gz, center, 0x77A51u);
+                Vector2I bucket = WorldBucket(center);
+                if (!groundBuckets.TryGetValue(bucket, out MeshBatch? gb))
+                    groundBuckets[bucket] = gb = new MeshBatch();
+                gb.Quad(w00, w10, w11, w01, stoneA.Lerp(stoneB, shade), Vector3.Up);
+                emitted.Add((gx, gz));
+                bucketByCell[(gx, gz)] = bucket;
             }
-            if (roadClash) continue;
-            float shade = ExteriorWallMaterial.Hash01(gx * 31 + gz, center, 0x77A51u);
-            ground.Quad(w00, w10, w11, w01, stoneA.Lerp(stoneB, shade), Vector3.Up);
-            emitted.Add((gx, gz));
+            if ((gx - gx0) % 8 == 7) yield return "铺设切片铺装地块";
         }
 
         Color skirtColor = stoneB.Darkened(0.12f);
         foreach (var (gx, gz) in emitted)
         {
             float x0 = gx * cellSize, z0 = gz * cellSize;
+            MeshBatch ground = groundBuckets[bucketByCell[(gx, gz)]];
             EmitSkirt(gx + 1, gz, new Vector2(x0 + cellSize, z0), new Vector2(x0 + cellSize, z0 + cellSize));
             EmitSkirt(gx, gz + 1, new Vector2(x0 + cellSize, z0 + cellSize), new Vector2(x0, z0 + cellSize));
             EmitSkirt(gx - 1, gz, new Vector2(x0, z0 + cellSize), new Vector2(x0, z0));
@@ -863,14 +918,103 @@ public static class EndlessCitySliceKit
                 ground.Quad(ta, tb, bb, ba, skirtColor);
             }
         }
-        MeshInstance3D groundMi = ground.Commit(world, "GroundPlane_Slice_" + slice.CityId,
-            MeshBatch.VertexColorMaterial(0.88f, 0f), false);
-        groundMi.VisibilityRangeEnd = 0f;
 
-        var streets = new MeshBatch();
-        Color asphalt = new("#505254"), railColor = new("#7d8085");
-        // 地坪顶面约在 RoadY - 0.035，支路/铁轨必须高于地坪，否则会被整片地坪盖住。
-        float streetY = slice.RoadY - 0.02f;
+        Node3D grassRoot = new Node3D { Name = $"SliceGrassRoot_{slice.CityId}" };
+        world.AddChild(grassRoot);
+        ImageTexture? grassCoverage = null;
+        Vector4 grassBounds = new Vector4(0f, 0f, 1f, 1f);
+        float grassY = slice.RoadY - 0.045f;
+        ShaderMaterial? sliceGrassMat;
+        if (hk)
+        {
+            var cellRoots = new Dictionary<Vector2I, List<Vector3>>();
+            var grassRng = new Random(unchecked(world.Def.Seed + slice.ZoneIndex * 331));
+            for (float st = slice.StartStation + 16f; st < slice.EndStation - 16f; st += 3.2f)
+            {
+                if (world.IsInsideTunnel(st)) continue;
+                int si = Mathf.Clamp(Mathf.RoundToInt(st / sliceRoute.Ds), 0, sliceRoute.Samples.Length - 1);
+                RouteSample rs = sliceRoute.Samples[si];
+                if (Mathf.Abs(rs.Pos.Y - slice.RoadY) > 2.5f) continue;
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    for (float lat = halfWidth + 4.6f; lat <= halfWidth + 13.5f; lat += 1.9f)
+                    {
+                        Vector3 p = rs.Pos + rs.Right * (side * (lat + (grassRng.NextSingle() - 0.5f) * 0.8f));
+                        p.Y = grassY;
+                        Vector2 pxz = new Vector2(p.X, p.Z);
+                        Vector2 src = MapWorldXZToSource(slice, p);
+                        var q = sourceIndex.Query(src);
+                        if (q.Distance > 200f || q.Arc < 12f || q.Arc > 5390f) continue;
+                        if (clearance.Distance(p) < halfWidth + 4.2f) continue;
+                        if (roadCorridor.Clearance(pxz) < 4.0f) continue;
+                        if (waterMask.Contains(src)) continue;
+                        if (NearFootprint(footprints, pxz, 1.2f)) continue;
+                        Vector2I cell = CellOf(pxz, 24f);
+                        if (!cellRoots.TryGetValue(cell, out List<Vector3>? list))
+                            cellRoots[cell] = list = new List<Vector3>();
+                        list.Add(p);
+                    }
+                }
+            }
+            var tiles = new List<Vector3[]>();
+            foreach (var kv in cellRoots) tiles.Add(kv.Value.ToArray());
+            sliceGrassMat = GenevaGrass.Build(world, out grassCoverage, out grassBounds,
+                overrideTiles: tiles, parent: grassRoot, meshCityId: slice.CityId);
+        }
+        else
+        {
+            sliceGrassMat = GenevaGrass.Build(world, out grassCoverage, out grassBounds,
+                $"res://assets/models/{slice.CityId}/grass.bin",
+                mapRoot: r => MapFlat(slice, new Vector2(r.X, r.Z), grassY),
+                acceptWorldRoot: w =>
+                {
+                    Vector2 pxz = new Vector2(w.X, w.Z);
+                    Vector2 src = MapWorldXZToSource(slice, w);
+                    var q = sourceIndex.Query(src);
+                    if (q.Distance > 205f || q.Arc < 12f || q.Arc > 5390f) return false;
+                    if (clearance.Distance(w) < halfWidth + 4.2f) return false;
+                    if (roadCorridor.Clearance(pxz) < 3.5f) return false;
+                    if (waterMask.Contains(src)) return false;
+                    if (NearFootprint(footprints, pxz, 1.0f)) return false;
+                    return true;
+                },
+                parent: grassRoot, meshCityId: slice.CityId);
+        }
+        if (sliceGrassMat != null) world.GrassMaterial = sliceGrassMat;
+        yield return "铺设切片真实草带与草簇";
+
+        string groundPavingKey = slice.CityId == "lausanne" ? "historic_fan_cobble" : "modern_granite_paving";
+        Material groundMat = GenevaGround.CreateMaterial(groundPavingKey, grassCoverage, grassBounds);
+        Material streetMat = PbrMaterialLibrary.StreetFinish(hk ? "smooth_pale_concrete" : "modern_granite_paving");
+
+        foreach (var kv in groundBuckets)
+        {
+            Vector3 center = new((kv.Key.X + 0.5f) * bucketSize, topY - 4f, (kv.Key.Y + 0.5f) * bucketSize);
+            Node3D chunk = CreateChunk(world, $"SliceGroundChunk_{slice.CityId}_{kv.Key.X}_{kv.Key.Y}", center);
+            MeshInstance3D mi = kv.Value.Commit(chunk, $"GroundPlane_Slice_{slice.CityId}_{kv.Key.X}_{kv.Key.Y}", groundMat, false);
+            mi.VisibilityRangeEnd = 0f;
+        }
+        yield return "铺设带贴图城市地坪";
+
+        var streetBuckets = new Dictionary<Vector2I, MeshBatch>();
+        Color asphalt = new("#8c9094"), railColor = new("#b4b8bc");
+        float streetY = slice.RoadY - 0.04f;
+        MeshBatch StreetBucketFor(Vector3 a, Vector3 b)
+        {
+            Vector3 midW = (a + b) * 0.5f;
+            var key = new Vector2I(Mathf.FloorToInt(midW.X / bucketSize), Mathf.FloorToInt(midW.Z / bucketSize));
+            if (!streetBuckets.TryGetValue(key, out MeshBatch? mb))
+                streetBuckets[key] = mb = new MeshBatch();
+            return mb;
+        }
+        void StreetQuad(Vector3 a, Vector3 b, Vector3 leftOff, Vector3 rightOff, Color color)
+        {
+            float length = a.DistanceTo(b);
+            if (length < 0.05f) return;
+            float v0 = 0f, v1 = length / 3.6f;
+            StreetBucketFor(a, b).QuadUV(a + leftOff, b + leftOff, b + rightOff, a + rightOff,
+                new Vector2(0f, v0), new Vector2(0f, v1), new Vector2(1f, v1), new Vector2(1f, v0), color, Vector3.Up);
+        }
         bool StreetClear(Vector3 a, Vector3 b, float extra)
         {
             Vector3 m = (a + b) * 0.5f;
@@ -879,6 +1023,7 @@ public static class EndlessCitySliceKit
                    && clearance.Distance(m) >= extra && clearance.Distance(r) >= extra
                    && clearance.Distance(b) >= extra;
         }
+        int swissRoadCounter = 0;
         foreach (var (width, path) in swissRoads)
         {
             for (int i = 1; i < path.Length; i++)
@@ -895,11 +1040,11 @@ public static class EndlessCitySliceKit
                     Vector3 perp = new Vector3(-dir.Z, 0f, dir.X);
                     if (!StreetClear(a, b, halfWidth + width * 0.5f + 2.5f)) continue;
                     Vector3 off = perp * (width * 0.5f);
-                    streets.Quad(a - off, b - off, b + off, a + off, asphalt, Vector3.Up);
+                    StreetQuad(a, b, -off, off, asphalt);
                 }
                 else if (width < 0f)
                 {
-                    float railY = slice.RoadY - 0.015f;
+                    float railY = slice.RoadY - 0.03f;
                     Vector3 a = MapFlat(slice, a2, railY), b = MapFlat(slice, b2, railY);
                     Vector3 d = b - a; d.Y = 0f;
                     if (d.LengthSquared() < 0.04f) continue;
@@ -908,12 +1053,14 @@ public static class EndlessCitySliceKit
                     if (!StreetClear(a, b, halfWidth + 3f)) continue;
                     foreach (float side in new[] { -0.5f, 0.5f })
                     {
-                        Vector3 c0 = a + perp * side, c1 = b + perp * side, ro = perp * 0.045f;
-                        streets.Quad(c0 - ro, c1 - ro, c1 + ro, c0 + ro, railColor, Vector3.Up);
+                        Vector3 ro = perp * 0.045f;
+                        StreetQuad(a + perp * side, b + perp * side, -ro, ro, railColor);
                     }
                 }
             }
+            if (++swissRoadCounter % 32 == 0) yield return "铺设切片支路与轨道";
         }
+        int hkRoadCounter = 0;
         foreach (var (halfW, path) in hkRoads)
         {
             for (int i = 1; i < path.Length; i++)
@@ -927,15 +1074,21 @@ public static class EndlessCitySliceKit
                 Vector3 perp = new Vector3(-dir.Z, 0f, dir.X);
                 if (!StreetClear(a, b, halfWidth + halfW + 2.5f)) continue;
                 Vector3 off = perp * halfW;
-                streets.Quad(a - off, b - off, b + off, a + off, asphalt, Vector3.Up);
+                StreetQuad(a, b, -off, off, asphalt);
             }
+            if (++hkRoadCounter % 32 == 0) yield return "铺设香港切片街道";
         }
-        MeshInstance3D streetMi = streets.Commit(world, "SliceSideStreets_" + slice.CityId,
-            MeshBatch.VertexColorMaterial(0.85f, 0f), false);
-        streetMi.VisibilityRangeEnd = 0f;
+        foreach (var kv in streetBuckets)
+        {
+            Vector3 center = new((kv.Key.X + 0.5f) * bucketSize, streetY, (kv.Key.Y + 0.5f) * bucketSize);
+            Node3D chunk = CreateChunk(world, $"SliceStreetChunk_{slice.CityId}_{kv.Key.X}_{kv.Key.Y}", center);
+            MeshInstance3D mi = kv.Value.Commit(chunk, $"RoadShoulders_SliceStreet_{slice.CityId}_{kv.Key.X}_{kv.Key.Y}", streetMat, false);
+            mi.VisibilityRangeEnd = 0f;
+        }
+        yield return "提交切片支路";
     }
 
-    private static void BuildTrees(RaceWorld world, TrackRoute.EndlessCitySlice slice,
+    private static IEnumerable<string> BuildTreesStages(RaceWorld world, TrackRoute.EndlessCitySlice slice,
         List<(Vector2 Point, float Height)> sourceTrees, SourceIndex sourceIndex,
         List<(Rect2 Box, Vector2[] Poly)> footprints, RoutePolylineClearance clearance, float halfWidth)
     {
@@ -979,15 +1132,19 @@ public static class EndlessCitySliceKit
                 groups[key] = list = new List<CityTreeKit.TreeSpec>();
             list.Add(spec);
         }
+        int treeGroupIndex = 0;
         foreach (var kv in groups)
         {
             Vector3 sum = Vector3.Zero;
             foreach (CityTreeKit.TreeSpec spec in kv.Value) sum += spec.BasePosition;
             Node3D chunk = CreateChunk(world, $"SliceTrees_{slice.CityId}_{kv.Key.X}_{kv.Key.Y}", sum / Mathf.Max(1, kv.Value.Count));
+            treeGroupIndex++;
             var parentIdentityNodeAddedToWorld = new Node3D { Name = "SliceTreeIdentityRoot_" + slice.CityId };
             chunk.AddChild(parentIdentityNodeAddedToWorld);
             CityTreeKit.BuildLayered(CityTreeKit.TreeLod.Street, kv.Value, parentIdentityNodeAddedToWorld, compactStreetFar: true);
+            if (treeGroupIndex % 5 == 0) yield return "种植切片行道树";
         }
+        yield return "切片行道树完成";
     }
 
     private static bool AcceptBuilding(Vector2[] ring, SourceIndex sourceIndex,
@@ -1084,9 +1241,15 @@ public static class EndlessCitySliceKit
     {
         chunk.SetMeta("apex_stream_chunk", true);
         chunk.SetMeta("apex_stream_center", center);
-        chunk.SetMeta("apex_preload_ahead", SceneLayerPolicy.PreloadAhead);
-        chunk.SetMeta("apex_retain_behind", SceneLayerPolicy.RetainBehind);
-        chunk.SetMeta("apex_preload_radius", 760f);
+        chunk.SetMeta("apex_preload_ahead", 900f);
+        chunk.SetMeta("apex_retain_behind", 240f);
+        chunk.SetMeta("apex_preload_radius", 420f);
+    }
+
+    private static void SetShadowsOff(Node node)
+    {
+        if (node is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        foreach (Node child in node.GetChildren()) SetShadowsOff(child);
     }
 
     private static void SetVisibilityZero(Node node)

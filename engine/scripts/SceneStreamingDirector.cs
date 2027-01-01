@@ -119,9 +119,9 @@ public sealed partial class SceneStreamingDirector : Node
             Node = node,
             Center = center,
             RouteS = projection.S,
-            SpatialRadius = Mathf.Max(spatial, SceneLayerPolicy.SpatialKeepRadius),
-            PreloadAhead = Mathf.Max(preload, SceneLayerPolicy.PreloadAhead),
-            RetainBehind = retain,
+            SpatialRadius = Mathf.Clamp(spatial, 40f, 2400f),
+            PreloadAhead = Mathf.Max(preload, 160f),
+            RetainBehind = Mathf.Clamp(retain, 40f, 520f),
         });
     }
 
@@ -155,17 +155,15 @@ public sealed partial class SceneStreamingDirector : Node
                 maxRange = Mathf.Max(maxRange, item.Range);
             }
             center /= kv.Value.Count;
-            float preload = Mathf.Max(
-                SceneLayerPolicy.PreloadAhead,
-                maxRange + SceneLayerPolicy.PrewarmMargin);
+            float preload = Mathf.Max(240f, maxRange + SceneLayerPolicy.PrewarmMargin);
             RouteProjection projection = _route.Project(center, -1, 0);
             var entry = new Entry
             {
                 Center = center,
                 RouteS = projection.S,
-                SpatialRadius = Mathf.Max(SceneLayerPolicy.SpatialKeepRadius, maxRange + 160f),
+                SpatialRadius = Mathf.Clamp(maxRange * 0.75f, 120f, 900f),
                 PreloadAhead = preload,
-                RetainBehind = SceneLayerPolicy.RetainBehind,
+                RetainBehind = 300f,
             };
             foreach (var item in kv.Value)
             {
@@ -178,6 +176,8 @@ public sealed partial class SceneStreamingDirector : Node
         ImplicitCells = cells.Count;
         _implicitRangeGeometry.Clear();
     }
+
+    private bool _dirtySweep;
 
     public override void _Process(double delta)
     {
@@ -206,7 +206,7 @@ public sealed partial class SceneStreamingDirector : Node
             ? float.MaxValue
             : Mathf.Abs(Mathf.PosMod(projection.S - LastPlayerS + _route.Length * 0.5f, _route.Length) -
                         _route.Length * 0.5f);
-        if (!force && !cameraChanged && travel < SceneLayerPolicy.VisibilityRefreshDistance) return;
+        if (!force && !_dirtySweep && !cameraChanged && travel < SceneLayerPolicy.VisibilityRefreshDistance) return;
         _projectionHint = projection.Index;
         LastPlayerS = projection.S;
         _lastCameraPosition = cameraPos;
@@ -214,6 +214,8 @@ public sealed partial class SceneStreamingDirector : Node
         _hasCameraSample = camera != null;
         int active = 0;
         int prewarmed = 0;
+        int budget = force ? int.MaxValue : 96;
+        bool remainingChanges = false;
         for (int i = 0; i < _entries.Count; i++)
         {
             Entry entry = _entries[i];
@@ -234,7 +236,15 @@ public sealed partial class SceneStreamingDirector : Node
             bool inWindow = along >= -entry.RetainBehind - alongPad && along <= entry.PreloadAhead + alongPad;
             bool close = entry.SpatialRadius > 0f && spatialDistance <= entry.SpatialRadius + spatialPad;
             bool visible = inWindow || close;
-            entry.SetVisible(visible);
+            if (entry.Visible != visible)
+            {
+                if (budget > 0)
+                {
+                    entry.SetVisible(visible);
+                    budget--;
+                }
+                else remainingChanges = true;
+            }
             if (visible)
             {
                 active++;
@@ -242,6 +252,7 @@ public sealed partial class SceneStreamingDirector : Node
                     prewarmed++;
             }
         }
+        _dirtySweep = remainingChanges;
         ActiveChunks = active;
         PrewarmedAhead = prewarmed;
         if (force)

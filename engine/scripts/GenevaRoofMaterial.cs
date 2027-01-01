@@ -153,13 +153,16 @@ internal static class GenevaRoofMaterial
         }
         """;
 
+    private static Shader? _shader;
+
     public static ShaderMaterial Create()
     {
         EnsureLoaded();
+        _shader ??= new Shader { Code = ShaderCode };
         var material = new ShaderMaterial
         {
             ResourceName = "GenevaRoofTiles",
-            Shader = new Shader { Code = ShaderCode },
+            Shader = _shader,
         };
         if (_albedo != null) material.SetShaderParameter("roof_albedo_tex", _albedo);
         if (_normal != null) material.SetShaderParameter("roof_normal_tex", _normal);

@@ -36,7 +36,9 @@ public sealed partial class GameRoot
         if(index==0) { _modePicker!.OpenWorld(); return; }
         if (index == 4)
         {
-            _modePicker!.OpenWorkshop(_workshopSource);
+            HideModes();
+            _audio?.PlayUiConfirm();
+            EnterWorkshop();
             return;
         }
         HideModes();
@@ -87,12 +89,6 @@ public sealed partial class GameRoot
                 _lobbyUi.Show();
                 UpdateLobbyUi();
             };
-            _modePicker.ChooseWorkshop = source =>
-            {
-                HideModes();
-                _audio?.PlayUiConfirm();
-                EnterWorkshop(source);
-            };
         }
         _garageView = _camera.Transform;
         _garageFov = _camera.Fov;
@@ -132,7 +128,6 @@ public sealed partial class GameRoot
 internal sealed partial class ModePicker : Control
 {
     internal Action<int> Choose = null!;
-    internal Action<string> ChooseWorkshop = null!;
     internal Action Highlight = null!;
     internal Action<float, float> Preview = null!;
     private const float Opening = 2.15f;
@@ -143,22 +138,14 @@ internal sealed partial class ModePicker : Control
         new(104, 440, 514, 124),
     };
     private static readonly int[] ModeOrder = { 0, 4, 1, 2, 3 };
-    private static readonly Rect2[] WorkshopAreas =
-    {
-        new(78, 236, 478, 146), new(102, 396, 478, 146),
-        new(126, 556, 478, 146), new(78, 750, 206, 64),
-    };
-    private static readonly string[] Sources = { "classic", "geneva", "hongkong" };
     private readonly bool _hasHongKongWorld = Array.Exists(GameData.Tracks, track => track.Id == "hongkong");
-    private readonly bool[] _sourceReady = Array.ConvertAll(Sources, source => source == "classic" || CityWorkshop.IsAvailable(source));
-    internal bool ChoosingWorkshop { get; private set; }
     internal Action<string> ChooseWorld = null!;
     internal bool ChoosingWorld {get;private set;}
     private static readonly string[] Cities = { "geneva", "hongkong", "zurich", "lausanne" };
     private readonly Texture2D?[] _cityArt = new Texture2D?[Cities.Length];
     private static readonly Rect2[] CityAreas = { new(78,170,710,280), new(812,170,710,280),
         new(78,470,710,280), new(812,470,710,280), new(78,778,190,66) };
-    private Rect2[] CurrentAreas => ChoosingWorld ? CityAreas : ChoosingWorkshop ? WorkshopAreas : Areas;
+    private Rect2[] CurrentAreas => ChoosingWorld ? CityAreas : Areas;
     private readonly float[] _glow = new float[Areas.Length];
     private readonly TrackDef _geneva = GameData.Track("geneva");
     private Vector2[] _profile = Array.Empty<Vector2>();
@@ -185,7 +172,7 @@ internal sealed partial class ModePicker : Control
                 _profile = profile.ToArray();
             }
         }
-        SetPage(false, ChoosingWorkshop ? 4 : _selection);
+        SetPage(false, 0);
         Show();
         SetProcess(true);
         Preview(animate ? 0f : 1f, _time);
@@ -194,9 +181,7 @@ internal sealed partial class ModePicker : Control
 
     internal void OpenWorld()
     {
-        SetPage(false,0);
-        ChoosingWorld=true;
-        _selection=0;
+        SetPage(true, 0);
         Array.Clear(_glow);
         for(int i=0;i<Cities.Length;i++)
         {
@@ -247,16 +232,9 @@ internal sealed partial class ModePicker : Control
         LobbyDraw.Text(this,LobbyFonts.CjkMedium,"滚轮或方向键选择    /    Enter 确认    /    1–4 直达",770,798,16,LobbyPalette.Muted,750,HorizontalAlignment.Right);
     }
 
-    internal void OpenWorkshop(string source)
+    private void SetPage(bool world, int selection)
     {
-        int index = Array.IndexOf(Sources, source);
-        SetPage(true, index >= 0 && _sourceReady[index] ? index : 0);
-    }
-
-    private void SetPage(bool workshop, int selection)
-    {
-        ChoosingWorld=false;
-        ChoosingWorkshop = workshop;
+        ChoosingWorld = world;
         FocusChoice(selection);
         Array.Clear(_glow);
         _glow[selection] = 1f;
@@ -264,7 +242,7 @@ internal sealed partial class ModePicker : Control
         QueueRedraw();
     }
 
-    private bool Enabled(int index) => !ChoosingWorkshop || index == Sources.Length || _sourceReady[index];
+    private bool Enabled(int index) => true;
 
     internal void Activate(int index)
     {
@@ -277,9 +255,7 @@ internal sealed partial class ModePicker : Control
             return;
         }
         _selection = index;
-        if (!ChoosingWorkshop) Choose(index);
-        else if (index < Sources.Length) ChooseWorkshop(Sources[index]);
-        else SetPage(false, 4);
+        Choose(index);
     }
 
     private void Select(int index)
@@ -297,16 +273,8 @@ internal sealed partial class ModePicker : Control
     private void StepSelection(int direction)
     {
         if (ChoosingWorld) { Select(Mathf.PosMod(_selection + direction, Cities.Length)); return; }
-        if (!ChoosingWorkshop)
-        {
-            int position = Array.IndexOf(ModeOrder, _selection);
-            Select(ModeOrder[Mathf.PosMod(position + direction, ModeOrder.Length)]);
-            return;
-        }
-        int next = _selection;
-        do next = Mathf.PosMod(next + direction, WorkshopAreas.Length);
-        while (!Enabled(next));
-        Select(next);
+        int position = Array.IndexOf(ModeOrder, _selection);
+        Select(ModeOrder[Mathf.PosMod(position + direction, ModeOrder.Length)]);
     }
 
     internal void Navigate(Key key)
@@ -329,9 +297,8 @@ internal sealed partial class ModePicker : Control
         switch (key)
         {
             case Key.Enter: case Key.KpEnter: case Key.Space: Activate(_selection); break;
-            case Key.Escape when ChoosingWorkshop: Activate(3); break;
-            case Key.G when !ChoosingWorkshop: Activate(3); break;
-            case Key.R or Key.Key5 when !ChoosingWorkshop: Activate(4); break;
+            case Key.G: Activate(3); break;
+            case Key.R or Key.Key5: Activate(4); break;
             case Key.Key1: case Key.Key2: case Key.Key3: case Key.Key4: Activate((int)key - (int)Key.Key1); break;
             case Key.Up: case Key.W: case Key.Left: case Key.A: StepSelection(-1); break;
             case Key.Down: case Key.S: case Key.Right: case Key.D: case Key.Tab: StepSelection(1); break;
@@ -437,28 +404,17 @@ internal sealed partial class ModePicker : Control
         }
         float enter = Mathf.SmoothStep(1.48f, Opening, _time);
         DrawSetTransform(new Vector2(-680f * (1f - enter), 0), 0f, Vector2.One);
-        LobbyDraw.Text(this, LobbyFonts.CjkMedium, ChoosingWorkshop ? "创意工坊" : "选择模式", 78, 193, 17, LobbyPalette.Text);
-        LobbyDraw.Text(this, LobbyFonts.CapsWide, ChoosingWorkshop ? "WORKSHOP" : "SELECT MODE", 172, 197, 14, LobbyPalette.MutedDim);
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, "选择模式", 78, 193, 17, LobbyPalette.Text);
+        LobbyDraw.Text(this, LobbyFonts.CapsWide, "SELECT MODE", 172, 197, 14, LobbyPalette.MutedDim);
         DrawLine(new(324, 205), new(592, 205), LobbyPalette.A(LobbyPalette.Text, 0.22f));
-        if (ChoosingWorkshop)
-        {
-            DrawChoice(0, "传统随机", "PROCEDURAL", "随机地貌  ·  环线或点对点");
-            DrawChoice(1, "日内瓦路网", "GENEVA", Enabled(1) ? "瑞士  ·  湖岸与跨河街区" : "尚未安装日内瓦路网");
-            DrawChoice(2, "香港路网", "HONG KONG", Enabled(2) ? "中国香港  ·  海港与城市街道" : "尚未安装香港路网");
-            DrawChoice(3, "返回", "ESC", "");
-            LobbyDraw.Text(this, LobbyFonts.CjkMedium, "Enter   生成路线     /     车库内按 R 重掷", 308, 771, 16, LobbyPalette.Muted);
-        }
-        else
-        {
-            DrawChoice(0, "世界地图", "WORLD MAP", _hasHongKongWorld ? "日内瓦  /  香港  /  苏黎世  /  洛桑" : _geneva.Name + "   /   " + _geneva.LengthText);
-            DrawChoice(4, "创意工坊", "WORKSHOP", "随机生成赛道  ·  自选路网");
-            DrawChoice(1, "经典地图", "CLASSIC", "官方赛道  ·  创意工坊");
-            DrawChoice(2, "联机竞速", "ONLINE", "创建或加入房间");
-            LobbyDraw.Text(this, LobbyFonts.CjkMedium, "滚轮 / 方向键   切换模式     /     Enter   进入     /     R   工坊     /     G   图鉴", 78, 796, 16, LobbyPalette.Muted);
-        }
+        DrawChoice(0, "世界地图", "WORLD MAP", _hasHongKongWorld ? "日内瓦  /  香港  /  苏黎世  /  洛桑" : _geneva.Name + "   /   " + _geneva.LengthText);
+        DrawChoice(4, "创意工坊", "WORKSHOP", "四主题随机地貌  ·  环线或点对点");
+        DrawChoice(1, "经典地图", "CLASSIC", "官方赛道  ·  无尽远征");
+        DrawChoice(2, "联机竞速", "ONLINE", "创建或加入房间");
+        LobbyDraw.Text(this, LobbyFonts.CjkMedium, "滚轮 / 方向键   切换模式     /     Enter   进入     /     R   工坊     /     G   图鉴", 78, 796, 16, LobbyPalette.Muted);
         DrawSetTransform(new Vector2(820f * (1f - enter), 0), 0f, Vector2.One);
         LobbyDraw.Text(this, LobbyFonts.TitleMixed, _vehicle, 848, 669, 37, Colors.White, 674f, HorizontalAlignment.Right);
-        if (!ChoosingWorkshop) DrawChoice(3, "图鉴", "GALLERY", "");
+        DrawChoice(3, "图鉴", "GALLERY", "");
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
 
@@ -467,7 +423,7 @@ internal sealed partial class ModePicker : Control
         float focus = _glow[index];
         Rect2 rect = CurrentAreas[index];
         Vector2 p = rect.Position;
-        bool world = index == 0 && !ChoosingWorkshop;
+        bool world = index == 0;
         Color ink = LobbyPalette.BgDeep;
         Color text = LobbyPalette.Text.Lerp(ink, focus);
         Color secondary = LobbyPalette.Muted.Lerp(new Color("#0b3e49"), focus);
@@ -508,13 +464,6 @@ internal sealed partial class ModePicker : Control
         else if (Enabled(index))
         {
             var head = new Vector2(rect.End.X - 36f + focus * 6f, index is 3 or 4 ? rect.GetCenter().Y : p.Y + 32f);
-            if (ChoosingWorkshop && index == 3)
-            {
-                head = new Vector2(head.X - 16f, head.Y);
-                DrawLine(head, head + new Vector2(24f, 0), accent, 2f, true);
-                DrawPolyline(new[] { head + new Vector2(8, -8), head, head + new Vector2(8, 8) }, accent, 2f, true);
-                return;
-            }
             DrawLine(head - new Vector2(24f, 0), head, accent, 2f, true);
             DrawPolyline(new[] { head + new Vector2(-8, -8), head, head + new Vector2(-8, 8) }, accent, 2f, true);
         }

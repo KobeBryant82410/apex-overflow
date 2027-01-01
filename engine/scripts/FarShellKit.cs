@@ -79,14 +79,14 @@ public static class FarShellKit
 
     private static readonly FarTier[] TreeTiers =
     {
-        new(3, 360f, 0f, 900f, 0f, 0f),
-        new(4, 360f, 900f, 1900f, 0f, 0f),
+        new(3, 360f, 0f, 780f, 0f, 0f),
+        new(4, 360f, 780f, 1550f, 0f, 0f),
     };
 
     private static readonly FarTier[] RockTiers =
     {
-        new(3, 400f, 0f, 1100f, 0f, 0f),
-        new(4, 400f, 1100f, 2300f, 0f, 0f),
+        new(3, 400f, 0f, 950f, 0f, 0f),
+        new(4, 400f, 950f, 1850f, 0f, 0f),
     };
 
     private static readonly Dictionary<FarAssetId, FarAsset?> AssetCache = new();
@@ -102,6 +102,19 @@ public static class FarShellKit
     {
         _ = styleAt;
         var stats = new FarShellStats();
+        foreach (string _ in BuildStages(parent, route, def, styleAt, minRouteDist, stats)) { }
+        return stats;
+    }
+
+    public static IEnumerable<string> BuildStages(
+        Node3D parent,
+        TrackRoute route,
+        TrackDef def,
+        Func<float, ThemeStyle> styleAt,
+        Func<Vector3, float> minRouteDist,
+        FarShellStats stats)
+    {
+        _ = styleAt;
         var placements = new List<Placement>();
         int zoneCount = route.ZoneThemes.Length;
         for (int zone = 0; zone < zoneCount; zone++)
@@ -130,12 +143,12 @@ public static class FarShellKit
                 PlaceDuneTreeBelt(route, s0, s1, salt, minRouteDist, placements);
             }
             stats.Themes++;
+            yield return $"远景分区 {zone + 1}";
         }
         if (!def.IsEndless && def.Theme == TrackTheme.Dune)
             PlaceBasinMesas(route, def.Seed ^ 0x5D17, minRouteDist, placements);
-        Commit(parent, placements, stats);
+        foreach (string step in CommitStages(parent, placements, stats)) yield return step;
         GD.Print($"[FarShellKit] high-poly far shell {stats.Summary}");
-        return stats;
     }
 
     private static void PlaceTreeBelt(
@@ -596,9 +609,9 @@ public static class FarShellKit
         });
     }
 
-    private static void Commit(Node3D parent, List<Placement> placements, FarShellStats stats)
+    private static IEnumerable<string> CommitStages(Node3D parent, List<Placement> placements, FarShellStats stats)
     {
-        if (placements.Count == 0) return;
+        if (placements.Count == 0) yield break;
         var buckets = new Dictionary<(FarAssetId AssetId, int Variant, FarShellKind Kind), List<Placement>>();
         foreach (Placement placement in placements)
         {
@@ -610,6 +623,7 @@ public static class FarShellKit
         }
 
         int serial = 0;
+        int commitYield = 0;
         foreach (KeyValuePair<(FarAssetId AssetId, int Variant, FarShellKind Kind), List<Placement>> group in buckets)
         {
             FarAsset asset = group.Value[0].Asset;
@@ -632,6 +646,7 @@ public static class FarShellKit
 
                 foreach (KeyValuePair<(int X, int Z), List<Placement>> cellEntry in cells)
                 {
+                    if (++commitYield % 80 == 0) yield return "远景分块提交";
                     List<Placement> list = cellEntry.Value;
                     Vector3 center = new(
                         (cellEntry.Key.X + 0.5f) * tier.CellSize,
@@ -648,8 +663,8 @@ public static class FarShellKit
                     chunkRoot.SetMeta("apex_stream_center", center);
                     chunkRoot.SetMeta("apex_layer", "far");
                     chunkRoot.SetMeta("apex_preload_ahead", rangeEnd + SceneLayerPolicy.PrewarmMargin);
-                    chunkRoot.SetMeta("apex_retain_behind", 520f);
-                    chunkRoot.SetMeta("apex_preload_radius", Mathf.Max(860f, rangeEnd + 180f));
+                    chunkRoot.SetMeta("apex_retain_behind", 320f);
+                    chunkRoot.SetMeta("apex_preload_radius", Mathf.Clamp(rangeEnd * 0.8f, 380f, 1250f));
                     parent.AddChild(chunkRoot);
                     stats.Chunks++;
 
@@ -950,41 +965,48 @@ public static class FarShellKit
             }
         }
 
-        for (int level = 2; level <= 4; level++)
+        var candidateCache = new Dictionary<int, (Mesh? Mesh, int Tris, bool Closed)>();
+        int maxLods = 0;
+        if (importer != null)
+        {
+            for (int s = 0; s < source.GetSurfaceCount(); s++)
+                maxLods = Math.Max(maxLods, importer.GetSurfaceLodCount(s));
+        }
+        for (int li = 0; li < maxLods; li++)
         {
             Mesh? candidate = null;
-            int candidateTriangles = 0;
-            if (importer != null)
+            int tris = 0;
+            bool closed = false;
+            try
             {
-                try
-                {
-                    candidate = BuildExplicitLodMesh(source, importer, level, out candidateTriangles);
-                }
-                catch (Exception ex)
-                {
-                    GD.PushWarning($"[FarShellKit] L{level} build failed for {source.ResourceName}: {ex.Message}");
-                    candidate = null;
-                }
+                candidate = BuildExplicitLodMesh(source, importer!, li + 1, out tris);
+                if (candidate != null && tris >= 10_000)
+                    closed = !requireClosed || RockMeshAudit.Analyze(candidate).Closed;
             }
-            if (candidate != null && candidateTriangles >= 10_000)
+            catch (Exception ex)
             {
-                if (requireClosed)
-                {
-                    RockMeshClosure closure = RockMeshAudit.Analyze(candidate);
-                    if (!closure.Closed)
-                    {
-                        _openRockLodsRejected++;
-                        GD.Print($"[FarShellKit] rejected non-solid rock LOD {candidate.ResourceName} tris={candidateTriangles:N0} " +
-                                 $"boundary={closure.BoundaryEdges} nonManifold={closure.NonManifoldEdges} " +
-                                 $"inconsistent={closure.InconsistentEdges}; keeping closed fallback {fallbackTriangles:N0}");
-                        candidate = null;
-                    }
-                }
-                if (candidate != null)
-                {
-                    fallback = candidate;
-                    fallbackTriangles = candidateTriangles;
-                }
+                GD.PushWarning($"[FarShellKit] LOD index {li} build failed for {source.ResourceName}: {ex.Message}");
+                candidate = null;
+            }
+            candidateCache[li] = (candidate, tris, closed);
+            if (candidate != null && !closed) _openRockLodsRejected++;
+        }
+
+        for (int level = 2; level <= 4; level++)
+        {
+            int bestTris = fallbackTriangles;
+            Mesh? bestMesh = null;
+            foreach (KeyValuePair<int, (Mesh? Mesh, int Tris, bool Closed)> kv in candidateCache)
+            {
+                if (!kv.Value.Closed || kv.Value.Mesh == null) continue;
+                if (kv.Value.Tris < 10_000 || kv.Value.Tris >= bestTris) continue;
+                bestTris = kv.Value.Tris;
+                bestMesh = kv.Value.Mesh;
+            }
+            if (bestMesh != null)
+            {
+                fallback = bestMesh;
+                fallbackTriangles = bestTris;
             }
             part.Lods[level] = fallback;
             part.LodTriangles[level] = fallbackTriangles;

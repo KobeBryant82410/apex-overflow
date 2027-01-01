@@ -25,7 +25,7 @@ internal static class HarbourVerge
             var a=Point(s,x); var b=Point(end,y); var h=Vector3.Up.Cross(b-a).Normalized()*width*.5f;
             paint.Quad(a-h,a+h,b+h,b-h,color,Vector3.Up);
         }
-        foreach(float s in new[]{1680f,2060f,7160f,7650f,8170f,8940f})
+        foreach(float s in new[]{1396f,1774f,6791f,7280f,7796f,8560f})
         {
             foreach(int sign in new[]{-1,1})
             {
@@ -43,7 +43,7 @@ internal static class HarbourVerge
             }
         }
         // Paired bilingual approach legends, lit studs and offset hatching at merges.
-        foreach(float station in new[]{380f,1280f,1910f,2490f,3490f,4110f,5130f,5970f,6690f,7220f,8160f,8570f,9420f})
+        foreach(float station in new[]{114f,1000f,1626f,2202f,3193f,3879f,4761f,5601f,6321f,6850f,7786f,8193f,9023f})
         {
 
             foreach(float lane in new[]{-2.42f,2.42f})
@@ -61,7 +61,7 @@ internal static class HarbourVerge
                 Legend(station,"慢駛",1.23f); Legend(station+3.35f,"SLOW",.98f);
             }
         }
-        foreach(float s in new[]{1540f,2250f,7020f,7430f,7930f,8410f})
+        foreach(float s in new[]{1256f,1962f,6651f,7060f,7558f,8033f})
         {
             Stroke(s-2,-4.76f,s-2,4.76f,.32f,white);
             for(float x=-4.5f;x<4.6f;x+=.91f) Stroke(s,x,s+3.5f,x,.46f,white);
@@ -72,7 +72,7 @@ internal static class HarbourVerge
                 Stroke(t-1.8f,sign*3.87f,t-3.6f,sign*4.52f,.11f,white);
             }
         }
-        foreach(float s in new[]{120f,1030f,2860f,4820f,5660f,9690f})
+        foreach(float s in new[]{20914f,753f,2570f,4408f,5291f,9290f})
         {
             for(int i=0;i<16;i++)
             {
@@ -95,11 +95,13 @@ internal static class HarbourVerge
         const string plants="res://assets/nature/plants/";
         const string planter="res://assets/models/city_furniture/planter_box_02/planter_box_02_1k.gltf";
         int groups=0, minimum=int.MaxValue;
-        foreach(int start in new[]{1230,1470,1610,1750,1950,2160,2310,2470,7080,7280,7460,7670,7870,8060,8290,8550,9120,9370})
+        foreach(int start in new[]{951,1187,1326,1466,1666,1872,2022,2182,6711,6910,7090,7300,7499,7686,7916,8173,8728,8974})
         for(int j=0;j<5;j++)
         {
             float s=start+j*16; bool box=j%2==0;
-            var node=new Node3D {Name=(box?"KowloonPlanter":"KowloonShrubs")+$"_{Mathf.RoundToInt(s)}",Position=Point(s,(start%30==0?1:-1)*8.9f)};
+            Vector3 planterFoot=Point(s,(start%30==0?1:-1)*(route.HalfWidthAt(s)+2.6f));
+            if(!HarbourPublicSpace.ClearOfCarriageway(world,new Vector3(planterFoot.X,4.92f,planterFoot.Z),3.0f))continue;
+            var node=new Node3D {Name=(box?"KowloonPlanter":"KowloonShrubs")+$"_{Mathf.RoundToInt(s)}",Position=Point(s,(start%30==0?1:-1)*(route.HalfWidthAt(s)+2.6f))};
             node.Position=new(node.Position.X,4.88f,node.Position.Z);
             var tangent=route.SampleTangent(s);node.Rotation=new(0,Mathf.Atan2(tangent.X,tangent.Z),0);
             if(box && RuntimeAssets.InstantiateFittedFull(planter,new(1.4f,.75f,2.4f),true,63,false) is Node3D tub)

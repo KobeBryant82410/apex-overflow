@@ -10,43 +10,63 @@ internal static class GenevaGrass
     private const string Path = "res://assets/models/geneva/grass.bin";
     private const int CoverageSize = 4096;
 
-    public static ShaderMaterial? Build(RaceWorld world, out ImageTexture? coverage, out Vector4 coverageBounds, string path = Path)
+    private static Shader? _grassShader;
+
+    public static ShaderMaterial? Build(RaceWorld world, out ImageTexture? coverage, out Vector4 coverageBounds,
+        string path = Path, Func<Vector3, Vector3>? mapRoot = null, Func<Vector3, bool>? acceptWorldRoot = null,
+        IReadOnlyList<Vector3[]>? overrideTiles = null, Node? parent = null, string? meshCityId = null)
     {
         coverage = null;
         coverageBounds = new Vector4(0f, 0f, 1f, 1f);
-        if (!RuntimeAssets.Exists(path)) return null;
-        using var input = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
-        if (input.ReadUInt32() != 0x31475647) throw new InvalidDataException("Expected GVG1 grass roots");
-        int tiles = input.ReadInt32();
-        var material = new ShaderMaterial { Shader = new Shader { Code = GrassShader } };
+        _grassShader ??= new Shader { Code = GrassShader };
+        var material = new ShaderMaterial { Shader = _grassShader };
         (float fadeStart, float fadeEnd, float visibility) = RenderQuality.IsShowcase
             ? (36f, 72f, 92f)
             : RenderQuality.IsMultiplayerLite ? (24f, 44f, 64f) : (30f, 58f, 78f);
         material.SetShaderParameter("fade_start", fadeStart);
         material.SetShaderParameter("fade_end", fadeEnd);
-        var mesh = CreateTuft(world.Def.Id == "zurich");
+        var mesh = CreateTuft(meshCityId != null ? meshCityId == "zurich" : world.Def.Id == "zurich");
         var random = new Random(1201);
         // The regular course's verges are already cut out in build_geneva_grass.py.
         var clearance = world.Def.CityRouteNumber > 0 ? new RoutePolylineClearance(world.Route) : null;
         float setback = world.Route.HalfWidth + GenevaCircuit.Shoulder + 1.75f;
-        var roots = new List<Vector3[]>(tiles);
+        var roots = new List<Vector3[]>();
+        if (overrideTiles != null)
+        {
+            foreach (Vector3[] arr in overrideTiles) roots.Add(arr);
+        }
+        else
+        {
+            if (!RuntimeAssets.Exists(path)) return null;
+            using var input = new BinaryReader(new MemoryStream(RuntimeAssets.GetBytes(path)));
+            if (input.ReadUInt32() != 0x31475647) throw new InvalidDataException("Expected GVG1 grass roots");
+            int tileCount = input.ReadInt32();
+            for (int tile = 0; tile < tileCount; tile++)
+            {
+                int count = input.ReadInt32();
+                if (count <= 0 || count > 4096) throw new InvalidDataException("Invalid Geneva grass tile");
+                var tileRoots = new Vector3[count];
+                for (int row = 0; row < count; row++)
+                {
+                    Vector3 r = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
+                    tileRoots[row] = mapRoot != null ? mapRoot(r) : r;
+                }
+                roots.Add(tileRoots);
+            }
+        }
+        int tiles = roots.Count;
         float minX = float.MaxValue, minZ = float.MaxValue;
         float maxX = float.MinValue, maxZ = float.MinValue;
-        for (int tile = 0; tile < tiles; tile++)
-        {
-            int count = input.ReadInt32();
-            if (count <= 0 || count > 4096) throw new InvalidDataException("Invalid Geneva grass tile");
-            var tileRoots = new Vector3[count];
-            for (int row = 0; row < count; row++)
+        foreach (Vector3[] arr in roots)
+            foreach (Vector3 r in arr)
             {
-                var root = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
-                tileRoots[row] = root;
-                minX = Math.Min(minX, root.X);
-                minZ = Math.Min(minZ, root.Z);
-                maxX = Math.Max(maxX, root.X);
-                maxZ = Math.Max(maxZ, root.Z);
+                minX = Math.Min(minX, r.X); minZ = Math.Min(minZ, r.Z);
+                maxX = Math.Max(maxX, r.X); maxZ = Math.Max(maxZ, r.Z);
             }
-            roots.Add(tileRoots);
+        if (roots.Count == 0 || maxX <= minX || maxZ <= minZ)
+        {
+            GD.Print($"[GenevaGrass] no roots kept for {path}");
+            return material;
         }
 
         const float padding = 2f;
@@ -94,6 +114,7 @@ internal static class GenevaGrass
                 Vector3 root = tileRoots[row];
                 float angle = random.NextSingle() * Mathf.Tau;
                 float scale = 0.74f + 0.52f * random.NextSingle();
+                if (acceptWorldRoot != null && !acceptWorldRoot(root)) continue;
                 if (clearance != null)
                 {
                     if (row == 0)
@@ -124,7 +145,7 @@ internal static class GenevaGrass
                 InstanceCount = kept,
                 Buffer = buffer,
             };
-            world.AddChild(new MultiMeshInstance3D
+            (parent ?? world).AddChild(new MultiMeshInstance3D
             {
                 Name = $"GenevaGrass_{tile}",
                 Multimesh = batch,

@@ -65,13 +65,13 @@ public sealed partial class RaceWorld : Node3D
         if (Def.Layout == "hongkong")
         {
             yield return "铺设香港街道";
-            BuildRoadAndTerrain();
+            foreach (string stage in BuildRoadAndTerrainStages()) yield return stage;
             foreach (string stage in HongKongWorkshop.BuildDistrict(this, startM)) yield return stage;
         }
         else if (Def.Layout is "geneva" or "zurich" or "lausanne")
         {
             BuildGroundPlane();
-            BuildRoadAndTerrain();
+            foreach (string stage in BuildRoadAndTerrainStages()) yield return stage;
             foreach (string stage in GenevaCircuit.BuildDistrict(this, startM)) yield return stage;
         }
         else if (UsesCityVisionCity)
@@ -79,27 +79,30 @@ public sealed partial class RaceWorld : Node3D
             // 云湾都会：只复用城市主题的建筑/树/街具与独立地面；正式的柏油路、标线、
             // 路肩、路侧地形与天气走 RaceWorld 管线，远景高楼由 CityVision 自建，
             // 不再叠加旧的 SkylineRing 重复层。
-            BuildRoadAndTerrain();
+            foreach (string stage in BuildRoadAndTerrainStages()) yield return stage;
             yield return "铺设城市道路";
             _cityVision = CityVisionPreview.CreateRaceCity(this, Def, Route, CurrentStyle);
             foreach (string stage in _cityVision.BuildCityStages()) yield return stage;
             yield return "构建沿线景观";
             _cityVision.ApplyRaceStyle(CurrentStyle, _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var cityWeather) ? cityWeather : null);
-            BuildMidground();
+            foreach (string stage in BuildMidgroundStages()) yield return stage;
         }
         else
         {
             BuildGroundPlane();
-            BuildRoadAndTerrain();
-            yield return "构建地形与隧道";
+            foreach (string stage in BuildRoadAndTerrainStages()) yield return stage;
+            yield return "构建远山轮廓";
             BuildBackdrop();
+            yield return "构建隧道";
             BuildTunnels();
             foreach (string stage in BuildScenery()) yield return stage;
             yield return "构建中景";
-            BuildMidground();
+            foreach (string stage in BuildMidgroundStages()) yield return stage;
             yield return "构建远景";
-            BuildFarShell();
+            foreach (string stage in BuildFarShellStages()) yield return stage;
+            yield return "路侧草带";
             VergeGrass.Build(this, TerrainRiseAt);
+            yield return "生态地被";
             BiomeGeometry.Build(this, TerrainRiseAt);
         }
         yield return "布置赛道设施";
@@ -599,6 +602,11 @@ public sealed partial class RaceWorld : Node3D
 
     private void BuildRoadAndTerrain()
     {
+        foreach (string _ in BuildRoadAndTerrainStages()) { }
+    }
+
+    private IEnumerable<string> BuildRoadAndTerrainStages()
+    {
         var n = Route.Samples.Length;
         int segs = Route.Closed ? n : n - 1;
         float halfW = Route.HalfWidth;
@@ -613,21 +621,63 @@ public sealed partial class RaceWorld : Node3D
         var rails = new MeshBatch();
         Material railMaterial = geneva ? PbrMaterialLibrary.StreetFinish("satin_brushed_metal", .76f)
             : MeshBatch.SolidMaterial(new Color("#8997a8"), 0.34f, 0.78f);
-        int railSpan = hongKong && Def.Id != "hongkong" ? Mathf.CeilToInt(384f / Route.Ds) : segs;
         var details = new MeshBatch();
         var glowA = new MeshBatch();
         var glowB = new MeshBatch();
         _terrainMat = SurfaceMaterials.CreateTerrainMaterial(GroundTextureId(CurrentStyle.Theme), CurrentStyle.Roughness);
         SurfaceMaterials.SetTerrainStyle(_terrainMat, CurrentStyle);
+        _roadMat = SurfaceMaterials.CreateRoadMaterial(Mathf.Clamp(CurrentStyle.Roughness * 0.86f, 0.15f, 0.9f), CurrentStyle.Wet ? 0.28f : 0.05f);
+        float initialRain = _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var initialWeather) ? initialWeather.Rain : 0f;
+        SurfaceMaterials.SetRoadStyle(_roadMat, CurrentStyle, CurrentStyle.AccentA, CurrentStyle.AccentB, initialRain);
+        _markingMat = RoadMarkingMaterial.Create();
+        RoadMarkingMaterial.SetStyle(_markingMat, CurrentStyle, initialRain);
+        _detailMat = RoadDetailMaterial.Create();
+        RoadDetailMaterial.SetStyle(_detailMat, CurrentStyle, initialRain);
+        Material curbMat = MeshBatch.VertexColorMaterial(0.46f, 0.04f);
+        Material glowMatA = MeshBatch.EmissiveMaterial(new Color("#e2ad5e"), 0.72f);
+        Material glowMatB = MeshBatch.EmissiveMaterial(new Color("#d7e0e5"), 0.64f);
+        int chunkSegs = Mathf.Max(8, Mathf.CeilToInt(384f / Route.Ds));
+        int flushedChunks = 0;
+
+        static void ApplyRange(Node node, float end, float margin)
+        {
+            if (node is GeometryInstance3D gi)
+            {
+                gi.VisibilityRangeEnd = end;
+                gi.VisibilityRangeEndMargin = margin;
+                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+            }
+            foreach (Node child in node.GetChildren()) ApplyRange(child, end, margin);
+        }
+        void CommitRanged(MeshBatch batch, string name, Material mat, float end)
+        {
+            MeshInstance3D mi = batch.Commit(this, name, mat, false);
+            mi.VisibilityRangeEnd = end;
+            mi.VisibilityRangeEndMargin = 80f;
+            mi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+        }
+        void FlushRoadChunk(int chunkIndex)
+        {
+            if (!geneva && !road.IsEmpty) CommitRanged(road, $"RoadSurface_{chunkIndex}", _roadMat, 1200f);
+            if (!geneva && !lines.IsEmpty) CommitRanged(lines, $"RoadMarkings_{chunkIndex}", _markingMat, 1200f);
+            if (!details.IsEmpty) CommitRanged(details, $"RoadHistoryOverlay_{chunkIndex}", _detailMat, 1100f);
+            if (!geneva && !shoulders.IsEmpty) CommitRanged(shoulders, $"RoadShoulders_{chunkIndex}", _terrainMat, 900f);
+            if (!curbs.IsEmpty) CommitRanged(curbs, $"RoadCurbs_{chunkIndex}", curbMat, 1100f);
+            if (Def.Id != "hongkong" && !rails.IsEmpty) CommitRanged(rails, $"GuardRails_{chunkIndex}", railMaterial, 650f);
+            if (!glowA.IsEmpty) CommitRanged(glowA, $"RoadEdgeWarmReflectors_{chunkIndex}", glowMatA, 650f);
+            if (!glowB.IsEmpty) CommitRanged(glowB, $"RoadEdgeCoolReflectors_{chunkIndex}", glowMatB, 650f);
+            road = new MeshBatch();
+            lines = new MeshBatch();
+            details = new MeshBatch();
+            shoulders = new MeshBatch();
+            curbs = new MeshBatch();
+            rails = new MeshBatch();
+            glowA = new MeshBatch();
+            glowB = new MeshBatch();
+        }
 
         for (int i = 0; i < segs; i++)
         {
-            // Separate shadow casters along long workshop routes for frustum and cascade culling.
-            if (i > 0 && i % railSpan == 0)
-            {
-                rails.Commit(this, $"GuardRails_{i / railSpan}", railMaterial);
-                rails = new MeshBatch();
-            }
             var a = Route.Samples[i];
             var b = Route.Samples[(i + 1) % n];
             float s0 = i * Route.Ds, s1 = (i + 1) * Route.Ds;
@@ -811,27 +861,19 @@ public sealed partial class RaceWorld : Node3D
                     batch.Quad(p0, p1, q1, q0, side < 0 ? new Color("#e2ad5e") : new Color("#d7e0e5"), Vector3.Up);
                 }
             }
+
+            if ((i + 1) % chunkSegs == 0)
+            {
+                FlushRoadChunk(flushedChunks++);
+                yield return $"道路分块 {flushedChunks}";
+            }
         }
 
-        _roadMat = SurfaceMaterials.CreateRoadMaterial(Mathf.Clamp(CurrentStyle.Roughness * 0.86f, 0.15f, 0.9f), CurrentStyle.Wet ? 0.28f : 0.05f);
-
-        float initialRain = _weatherByTheme.TryGetValue(CurrentStyle.Theme, out var initialWeather) ? initialWeather.Rain : 0f;
-        SurfaceMaterials.SetRoadStyle(_roadMat, CurrentStyle, CurrentStyle.AccentA, CurrentStyle.AccentB, initialRain);
-        _markingMat = RoadMarkingMaterial.Create();
-        RoadMarkingMaterial.SetStyle(_markingMat, CurrentStyle, initialRain);
-        _detailMat = RoadDetailMaterial.Create();
-        RoadDetailMaterial.SetStyle(_detailMat, CurrentStyle, initialRain);
+        FlushRoadChunk(flushedChunks);
         if (geneva) SwissRoadSurface.Build(this, _roadMat, CurrentStyle.RoadColor.Lightened(0.68f));
-        else road.Commit(this, "RoadSurface", _roadMat, false);
-        if (!geneva) lines.Commit(this, "RoadMarkings", _markingMat, false);
-        details.Commit(this, "RoadHistoryOverlay", _detailMat, false);
-        if (!geneva) shoulders.Commit(this, "RoadShoulders", _terrainMat, false);
-        curbs.Commit(this, "RoadCurbs", MeshBatch.VertexColorMaterial(0.46f, 0.04f), false);
         if (Def.Id=="hongkong") HongKongRailings.Build(this);
-        else rails.Commit(this, "GuardRails", railMaterial);
-        glowA.Commit(this, "RoadEdgeWarmReflectors", MeshBatch.EmissiveMaterial(new Color("#e2ad5e"), 0.72f), false);
-        glowB.Commit(this, "RoadEdgeCoolReflectors", MeshBatch.EmissiveMaterial(new Color("#d7e0e5"), 0.64f), false);
 
+        yield return "路侧地形带";
         if (!Def.IsWorld) BuildTerrainStrips();
     }
 
@@ -918,6 +960,24 @@ public sealed partial class RaceWorld : Node3D
             int tileSize = Def.Theme == TrackTheme.City && !Def.IsEndless ? intervals : Math.Max(1, Mathf.RoundToInt(512f / (Route.Ds * step)));
             NaturalTerrain.Submit(this, side < 0 ? "RoadsideTerrainLeft" : "RoadsideTerrainRight",
                 _terrainMat, vx, intervals, tileSize, verts, normals, colors, uvs);
+        }
+        foreach (Node child in GetChildren())
+        {
+            string terrainNodeName = child.Name.ToString();
+            if (terrainNodeName.StartsWith("RoadsideTerrainLeft", StringComparison.Ordinal) ||
+                terrainNodeName.StartsWith("RoadsideTerrainRight", StringComparison.Ordinal))
+                ApplyRangeTo(child, 900f, 100f);
+        }
+
+        static void ApplyRangeTo(Node node, float end, float margin)
+        {
+            if (node is GeometryInstance3D gi)
+            {
+                gi.VisibilityRangeEnd = end;
+                gi.VisibilityRangeEndMargin = margin;
+                gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+            }
+            foreach (Node c in node.GetChildren()) ApplyRangeTo(c, end, margin);
         }
     }
 
@@ -1219,10 +1279,24 @@ public sealed partial class RaceWorld : Node3D
             }
             return false;
         });
+        int rampChildStart = GetChildCount();
         JumpRampKit.BuildAll(this, Route, Def, StyleAt(0f), JumpRamps);
+        for (int i = rampChildStart; i < GetChildCount(); i++)
+            ApplyGeometryRange(GetChild(i), 550f, 50f);
         GD.Print($"[RaceWorld] jump ramps track={Def.Id} playable={JumpRamps.Count} " +
                  $"tris={JumpRampKit.LastBuiltTriangles:N0} min={JumpRampKit.LastBuiltMinTriangles:N0} " +
                  $"max={JumpRampKit.LastBuiltMaxTriangles:N0}");
+    }
+
+    private static void ApplyGeometryRange(Node node, float end, float margin)
+    {
+        if (node is GeometryInstance3D gi)
+        {
+            gi.VisibilityRangeEnd = end;
+            gi.VisibilityRangeEndMargin = margin;
+            gi.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+        }
+        foreach (Node child in node.GetChildren()) ApplyGeometryRange(child, end, margin);
     }
 
     public void RebuildSpeedPads()
@@ -1235,6 +1309,7 @@ public sealed partial class RaceWorld : Node3D
         }
         SpeedPads = SpeedPadKit.PlanAll(Route, Def, JumpRamps, Tunnels);
         _speedPadsRoot = SpeedPadKit.BuildAll(this, Route, Def, CurrentStyle, SpeedPads);
+        ApplyGeometryRange(_speedPadsRoot, 500f, 50f);
         string padList = string.Join(", ", SpeedPads.ConvertAll(p => $"{p.S:0.0}@{p.Lateral:0.0}"));
         GD.Print($"[RaceWorld] speed pads track={Def.Id} count={SpeedPads.Count} itemMode={(SpeedPadKit.IsEnabled ? "on" : "off")} positions=[{padList}]");
     }
@@ -2145,6 +2220,7 @@ public sealed partial class RaceWorld : Node3D
     private void BuildGates()
     {
         Gates = CheckpointGateKit.BuildAll(this, Def, Route, CurrentStyle, StyleAt);
+        foreach (CheckpointGate gate in Gates) ApplyGeometryRange(gate, 420f, 40f);
         if (UsesCityVisionCity) _cityVision?.AuditCheckpointGates(Gates);
     }
 

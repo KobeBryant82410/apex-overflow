@@ -15,6 +15,8 @@
 
 - [art_sources/hongkong_facades/README.md](../art_sources/hongkong_facades/README.md)：香港扫描外墙贴图的源文件、烘焙输入、预览与校验值。
 - [art_sources/material_library/README.md](../art_sources/material_library/README.md)：统一材质库、38 个 Blender Asset Browser 资产、CC0 PBR 来源与 Godot 接入。
+- `art_sources/audio_sources/`：引擎声重建用的 7 段 CC0 原始采样 MP3（供 `engine/tools/rebuild_engine_banks.py` 读取）。
+- `art_sources/hongkong_reference/`：香港离线生成脚本共用的几何参考缓存（街区几何、建筑轮廓、地标精确边界与运行时包围盒 CSV），供路线拼接、路缘、绿化与底商大堂生成器读取。
 
 ## 交付与运行
 
@@ -26,5 +28,5 @@
 
 - `docs/architecture/` 存放跨模块架构、性能基线与全局边界；参数变化直接更新对应架构文档，不再新增阶段交接单、调研 SOP、交付进度或重复审计报告。
 - `engine/`、`tools/` 与 `art_sources/` 的说明文档跟随各自模块保存，并在本索引统一登记。
-- `release/godot/assets/` 之外的离线源文件放在 `art_sources/`；可丢弃的日志、缓存和中间结果放在 `logs/`，需要时由脚本重建。
+- 离线资源库统一收在 `art_sources/`（材质库 `material_library/`、`exterior_wall/`、`hongkong_facades/`，引擎声采样 `audio_sources/`，香港几何参考缓存 `hongkong_reference/`）；其余离线源文件也放在 `art_sources/`。可丢弃的日志、截图和中间结果放在 `logs/`，需要时由脚本重建，脚本不得把唯一副本留在 `logs/`。
 - 大体积二进制资源、`release/`、`logs/` 与 `.tools/` 不进入 Git。

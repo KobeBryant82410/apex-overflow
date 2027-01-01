@@ -7,7 +7,7 @@
 | `01_delivery/` | Windows ZIP64 打包、桌面快捷方式生成 | 发布时需要 |
 | `02_maps/hongkong/` | 香港主赛道、夜景数据、工坊与九龙实景模型的生成/校验 | 重建香港时需要 |
 | `02_maps/switzerland/` | 日内瓦与苏黎世城市数据、路网、草地、屋顶和水面的生成 | 重建瑞士地图时需要 |
-| `03_materials/` | 统一 PBR 材质库、外墙/屋面 PBR 烘焙与导出（ambientCG CC0、瑞士程序化、香港扫描外墙） | 重做材质时才需要 |
+| `03_materials/` | 统一 PBR 材质库、外墙/屋面 PBR、香港立面/店招/路缘/绿化/大堂材质与贴图生成 | 重做材质时才需要 |
 | `04_shared/` | 跨地图共用的几何处理 | 重建岩石资源时需要 |
 
 `logs/` 是可丢弃的本地工作区：原始下载缓存、烘焙中间结果和探针输出都放那里，不进入 Git，也不在交付包内；删除后需要时由脚本重建。`engine/` 保持纯代码目录，只有运行生成器或从源码导出前，才把 `release/godot/assets/` 临时镜像到 `engine/assets/`；生成结果最终必须同步回唯一运行时资源库 `release/godot/assets/`。
@@ -53,6 +53,7 @@ python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zi
 | `audit_kowloon_course.py` | 检查索引、有限坐标、三角面与车行净空，写出 `logs/kowloon-audit.json` |
 | `bake_harbour.gd` | Godot 4.8 脚本：`--script tools/02_maps/hongkong/route/bake_harbour.gd -- <香港资源绝对路径>`，烘焙 `routes/night-v1/` 夜景地标场景与纹理 |
 | `hongkong-preview.cmd` | 从仓库根目录构建 C#，并用展示画质直接启动香港赛道预览 |
+| `build_hk_scenic_route.py` | 拼接香港风景路线段、重映射里程并重清理街区碎片；输出到 `--out-routes` 暂存目录，验证后再同步回 `release/godot/assets/models/hongkong/routes/` |
 
 ### workshop：香港工坊与九龙实景
 
@@ -91,6 +92,8 @@ python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zi
 | `build_geneva_backdrop.py` | 写入 swissALTIRegio 背景地形网格 |
 | `geneva_circuit.path` | 日内瓦固定主路线输入 |
 | `build_zurich.py` | 从本机 `.tmp-z` 数据解包生成苏黎世双河环线数据 |
+| `build_lausanne.py` | 生成洛桑乌希湖岸环线、街区与草地数据 |
+| `repair_swiss_roofs.py` | 修复日内瓦屋顶引用并烘焙洛桑坡屋顶（传 `--apply` 安装） |
 | `zurich_water.py` | 将水位网格裁剪到测绘岸线，保留岛屿为干地 |
 
 脚本要求与示例命令写在各文件头部；两个城市共用同一套 `build_geneva*` 模块。
@@ -105,7 +108,14 @@ python tools/01_delivery/package_source_lite.py --verify Horizons-source-lite.zi
 | `library/fetch_ambientcg_materials.py` | 下载/缓存 1K-JPG ZIP 并提取 albedo/normal/roughness/AO/height/metallic 到 `art_sources/material_library/textures/`，写 SHA-256 台账 `sources.json`；复用缓存时也会同步物理尺寸参数 |
 | `library/export_godot_materials.py` | 导出运行时 `pbr_library/`（17 套 albedo/normal/ORM JPG + `catalog.json`）、12 层外墙 `exterior_wall/`（version 4，含 4 套 CC0 新立面）与 3 层屋面 `roof/` |
 | `library/build_material_library.py` | 汇总 38 个材质（17 CC0 + 8 瑞士程序化 + 4 自建玻璃/车漆/发光 + 9 香港立面）生成 Asset Browser 总库 `HorizonsMaterialLibrary.blend`、`blender_assets.cats.txt`、`library_manifest.json`、5 张分类预览板与总览图；运行需 `PYTHONPATH` 指向 `.tools/bpy` |
-| `library/apply_horizons_material.py` | Blender 接入辅助：按 `hx_key`/`HX_` 名称/标题从总库追加材质，可一键生成按物理尺寸归一的世界空间盒式 UV 并赋给指定/选中物体（`--list` 查看全部 key） |
+| `library/apply_horizons_material.py` |
+| `hongkong_signs/generate_sign_atlas.py` | 生成香港立面/侧招店招图集到运行时资源库 `routes/signs/` |
+| `hongkong_curbside/generate_streetscape_textures.py` | 生成店招门面、卷帘门与路缘街具贴图到 `routes/streetscape/` |
+| `hongkong_curbside/generate_curbside_data.py` | 避让既有街具与地标生成 `curbside-shops.csv` 与 `curbside-props.csv` |
+| `hongkong_landscape/make_textures.py`、`build_landscape.py` | 生成空地覆层贴图与绿化/空地构件数据（输出至 `routes/landscape/` 与 `routes/`） |
+| `hongkong_office_lobby/` | 底商大堂贴图、视线遮挡分析与大堂数据生成（`generate_lobby_textures.py`、`generate_office_lobbies.py` 等） | Blender 接入辅助：按 `hx_key`/`HX_` 名称/标题从总库追加材质，可一键生成按物理尺寸归一的世界空间盒式 UV 并赋给指定/选中物体（`--list` 查看全部 key） |
+
+上述香港离线生成器共用的几何参考缓存（`district_geom.pkl`、`kowloon_hulls.pkl`、`landmark_exact_footprints.pkl`、`landmark_runtime_truth.csv`）统一放在 `art_sources/hongkong_reference/` 并纳入 Git，不再依赖可丢弃的 `logs/`。中间输出、预览截图与统计摘要仍写入 `logs/` 下的工作目录。
 
 统一材质库复现顺序与 Blender Asset Browser 接入步骤详见 [`art_sources/material_library/README.md`](../art_sources/material_library/README.md)。
 

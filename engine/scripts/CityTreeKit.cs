@@ -25,6 +25,7 @@ public static class CityTreeKit
         Aspen,
         SnowPine,
         Redwood,
+        Banyan,
     }
 
     public readonly record struct TreeSpec(
@@ -59,6 +60,7 @@ public static class CityTreeKit
         TreeSpecies.Aspen => "aspen",
         TreeSpecies.SnowPine => "snow_pine",
         TreeSpecies.Redwood => "redwood",
+        TreeSpecies.Banyan => "banyan",
         _ => "oak",
     };
 
@@ -72,7 +74,8 @@ public static class CityTreeKit
         return species switch
         {
             TreeSpecies.Oak => ScanAsset("tree_small_02"),
-            TreeSpecies.Aspen => ScanAsset("tree_small_02"),
+            TreeSpecies.Aspen => $"{PlantRoot}/island_tree_02/island_tree_02_1k.gltf",
+            TreeSpecies.Banyan => $"{PlantRoot}/island_tree_02/island_tree_02_1k.gltf",
             TreeSpecies.SnowPine => $"{PlantRoot}/fir_sapling_medium/fir_sapling_medium_1k.gltf",
             _ => $"{PlantRoot}/fir_sapling_medium/fir_sapling_medium_1k.gltf",
         };
@@ -651,20 +654,17 @@ public static class CityTreeKit
 
     internal static bool LoadHarbourTree()
     {
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bake-harbour-tree") >= 0) return false;
         if (_harbourOak != null) return true;
-        var near = HongKongWorkshop.LoadNightResource<ArrayMesh>(OakFile);
-        if (near == null || !near.HasMeta("bounds") || !near.HasMeta("far_mesh") ||
-            near.GetMeta("far_mesh").AsGodotObject() is not Mesh far) return false;
-        _harbourOak = new TreeAsset(near, new[] { near }, new[] { RuntimeAssets.MeshTriangles(near) },
-            near.GetMeta("bounds").AsAabb(), RuntimeAssets.MeshTriangles(near), near.GetSurfaceCount(),
-            OakFile, near.GetMeta("radius").AsSingle(), far, far);
+        EnsureLoaded();
+        var b = Resolve(TreeSpecies.Banyan, 0);
+        Mesh far = b.LodMeshes.Length > 4 && b.LodMeshes[4] != null ? b.LodMeshes[4] : (b.LodMeshes[3] ?? b.FullMesh);
+        _harbourOak = b with { SilhouetteMesh = far, DistantMesh = far };
         return true;
     }
 
     internal static float HarbourCrown(TreeSpec tree)
     {
-        var asset = _harbourOak ?? Resolve(TreeSpecies.Oak, 0);
+        var asset = _harbourOak ?? Resolve(TreeSpecies.Banyan, 0);
         var far = asset.SilhouetteMesh.GetAabb();
         var center = asset.Box.GetCenter();
         var dx = Mathf.Max(Mathf.Abs(far.Position.X-center.X),Mathf.Abs(far.End.X-center.X));
@@ -675,24 +675,33 @@ public static class CityTreeKit
 
     internal static void BuildHarbourTrees(IReadOnlyList<TreeSpec> specs, Node parent)
     {
-        // Every harbour planting is the same oak. Keep this cache separate from
-        // the full species catalogue used on the other tracks.
-        var asset = _harbourOak ?? Resolve(TreeSpecies.Oak, 0);
-        Mesh near = _harbourOak?.FullMesh ?? asset.LodMeshes[3] ?? asset.FullMesh;
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bake-harbour-tree") >= 0)
-        {
-            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath())!,
-                HongKongWorkshop.NightPath[6..], OakFile).Replace('\\', '/');
-            using var copy = (Mesh)near.Duplicate();
-            copy.SetMeta("bounds", asset.Box);
-            copy.SetMeta("radius", asset.RadialMax);
-            copy.SetMeta("far_mesh", asset.SilhouetteMesh);
-            GD.Print($"[HarbourTrees] bake={ResourceSaver.Save(copy, path, ResourceSaver.SaverFlags.BundleResources)}");
-        }
-        // Identical chunk bounds give a single handoff with no overlapping crowns.
-        int nodes = BuildTier(TreeLod.Street, new(3, 32, 0, 36, false, 0, 0), specs, parent, true, near, asset);
-        nodes += BuildTier(TreeLod.Street, new(4, 32, 36, 138, false, 0, 0), specs, parent, false, asset.SilhouetteMesh, asset);
+        // Potted-looking trees are not used as street trees anywhere on the map.
+        GD.Print($"[HarbourTrees] street trees disabled by design specsSkipped={specs.Count}");
+        return;
+        // Street trees use the open-canopy banyan prototype, never the potted-looking small oak.
+        var asset = _harbourOak ?? Resolve(TreeSpecies.Banyan, 0);
+        Mesh near = asset.LodMeshes.Length > 3 && asset.LodMeshes[3] != null ? asset.LodMeshes[3] : asset.FullMesh;
+        Mesh far = asset.LodMeshes.Length > 4 && asset.LodMeshes[4] != null ? asset.LodMeshes[4] : near;
+        int nodes = BuildTier(TreeLod.Street, new(3, 32, 0, 38, false, 0, 0), specs, parent, true, near, asset);
+        nodes += BuildTier(TreeLod.Street, new(4, 32, 38, 165, false, 0, 0), specs, parent, false, far, asset);
         GD.Print($"[HarbourTrees] cached={_harbourOak != null} count={specs.Count} near={RuntimeAssets.MeshTriangles(near)} far={RuntimeAssets.MeshTriangles(asset.SilhouetteMesh)} nodes={nodes}");
+    }
+
+    private static readonly Dictionary<string, Mesh> StreetMeshCache = new();
+
+    private static Mesh StreetReducedMesh(Mesh source, string cacheKey, int minTris, Mesh fallbackMesh)
+    {
+        if (StreetMeshCache.TryGetValue(cacheKey, out Mesh? cached) && GodotObject.IsInstanceValid(cached))
+            return cached;
+        Mesh mesh = MidgroundLod.BuildReduced(source, minTris, out int tris) ?? source;
+        if (tris > minTris * 2)
+        {
+            mesh = fallbackMesh;
+            tris = RuntimeAssets.MeshTriangles(mesh);
+        }
+        StreetMeshCache[cacheKey] = mesh;
+        GD.Print($"[CityTreeKit] street LOD {cacheKey} tris={tris:N0}");
+        return mesh;
     }
 
     public static int BuildLayered(TreeLod lod, IReadOnlyList<TreeSpec> specs, Node parent, bool compactStreetFar = false)
@@ -701,18 +710,30 @@ public static class CityTreeKit
         EnsureLoaded();
         if (compactStreetFar && lod == TreeLod.Street)
         {
-            // 无尽城市行道树专用：近档保留 0–78m 的高密度 L3，远档改用同源 DistantMesh，
-            // 在不降低叶冠体积的前提下把远档三角面从约 17.8 万降到约 1.5 万。
-            LodTier[] compact = { new(3, 96f, 0f, 78f, true, 0f, 0f), new(4, 96f, 78f, 340f, false, 0f, 0f) };
-            int compactNodes = 0;
-            string compactLog = "";
-            for (int i = 0; i < compact.Length; i++)
+            // 无尽城市行道树专用：使用独立于探针 L2–L4 的减面缓存网格，
+            // 避免每棵行道树在近/远档各画 17.8 万 / 8.3 万面。
+            LodTier[] compact = { new(3, 72f, 0f, 52f, false, 0f, 0f), new(4, 72f, 52f, 300f, false, 0f, 0f) };
+            var groups = new Dictionary<TreeAsset, List<TreeSpec>>();
+            foreach (TreeSpec spec in specs)
             {
-                int count = BuildTier(lod, compact[i], specs, parent, i == 0, null, null, i == 1);
-                compactNodes += count;
-                compactLog += $" L{compact[i].Level}={count}";
+                TreeAsset asset = Resolve(spec.Species, spec.Variant);
+                if (!groups.TryGetValue(asset, out List<TreeSpec>? list))
+                    groups[asset] = list = new List<TreeSpec>();
+                list.Add(spec);
             }
-            GD.Print($"[CityTreeKit] layered {lod} compactFar specs={specs.Count} nodes={compactNodes}{compactLog}");
+            int compactNodes = 0;
+            foreach (KeyValuePair<TreeAsset, List<TreeSpec>> group in groups)
+            {
+                Mesh lodFallback = group.Key.LodMeshes.Length > 4 && group.Key.LodMeshes[4] != null
+                    ? group.Key.LodMeshes[4] : group.Key.DistantMesh;
+                Mesh leafyL3 = group.Key.LodMeshes.Length > 3 && group.Key.LodMeshes[3] != null
+                    ? group.Key.LodMeshes[3] : group.Key.FullMesh;
+                Mesh nearMesh = StreetReducedMesh(leafyL3, group.Key.Source + "|streetNearLeafyV3", 60_000, leafyL3);
+                Mesh farMesh = StreetReducedMesh(leafyL3, group.Key.Source + "|streetFarLeafyV3", 42_000, leafyL3);
+                for (int i = 0; i < compact.Length; i++)
+                    compactNodes += BuildTier(lod, compact[i], group.Value, parent, i == 0, i == 0 ? nearMesh : farMesh, group.Key);
+            }
+            GD.Print($"[CityTreeKit] layered {lod} compactFar specs={specs.Count} species={groups.Count} nodes={compactNodes}");
             return compactNodes;
         }
         LodTier[] tiers = lod switch

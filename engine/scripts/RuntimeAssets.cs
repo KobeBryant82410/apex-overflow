@@ -1,6 +1,9 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace ApexOverflowNative;
 
@@ -32,7 +35,9 @@ public static class RuntimeAssets
 
     public static byte[] GetBytes(string resPath) => FileAccess.GetFileAsBytes(Resolve(resPath));
 
-    public static Node3D? Instantiate(string resPath)
+    public static int RepairedGltfImageCount { get; private set; }
+
+    public static Node3D? Instantiate(string resPath, bool castShadows = true)
     {
         if (Failed.Contains(resPath)) return null;
         try
@@ -50,7 +55,7 @@ public static class RuntimeAssets
                 using var doc = new GltfDocument();
                 using var state = new GltfState();
                 // 直接传 res:// 路径：编辑器与导出 PCK 内都能经 FileAccess 解析。
-                Error err = doc.AppendFromFile(loadPath, state);
+                Error err = AppendGltf(doc, state, loadPath);
                 if (err != Error.Ok)
                 {
                     Failed.Add(resPath);
@@ -73,7 +78,7 @@ public static class RuntimeAssets
             var inst = template.Duplicate() as Node3D;
             if (inst != null)
             {
-                ConfigureShadows(inst);
+                ConfigureShadows(inst, castShadows);
             }
             return inst;
         }
@@ -85,13 +90,78 @@ public static class RuntimeAssets
         }
     }
 
-    private static void ConfigureShadows(Node root)
+    internal static Error AppendGltf(GltfDocument doc, GltfState state, string loadPath)
+    {
+        byte[] raw = FileAccess.GetFileAsBytes(loadPath);
+        if (raw.Length > 0 && loadPath.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase) &&
+            TryFixImageMimeTypes(raw, out byte[] patched, out int fixedCount))
+        {
+            string baseDir = (System.IO.Path.GetDirectoryName(loadPath) ?? string.Empty).Replace('\\', '/');
+            Error patchedErr = doc.AppendFromBuffer(patched, baseDir, state, 0);
+            if (patchedErr == Error.Ok)
+            {
+                RepairedGltfImageCount += fixedCount;
+                GD.Print($"[RuntimeAssets] 修正 glTF 贴图 MIME {System.IO.Path.GetFileName(loadPath)} images={fixedCount}");
+                return patchedErr;
+            }
+            GD.PushWarning($"[RuntimeAssets] 修正 MIME 后解析失败，回退原文件 {loadPath}: {patchedErr}");
+        }
+        return doc.AppendFromFile(loadPath, state);
+    }
+
+    private static bool TryFixImageMimeTypes(byte[] jsonBytes, out byte[] patched, out int fixedCount)
+    {
+        patched = jsonBytes;
+        fixedCount = 0;
+        try
+        {
+            if (JsonNode.Parse(jsonBytes) is not JsonObject root || root["images"] is not JsonArray images)
+                return false;
+            foreach (JsonNode? item in images)
+            {
+                if (item is not JsonObject image) continue;
+                string? uri = ReadJsonString(image["uri"]);
+                if (string.IsNullOrWhiteSpace(uri) || uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+                string clean = uri.Split('?', '#')[0];
+                string ext;
+                try { ext = System.IO.Path.GetExtension(Uri.UnescapeDataString(clean)).ToLowerInvariant(); }
+                catch { continue; }
+                string? expected = ext switch
+                {
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => null,
+                };
+                if (expected == null) continue;
+                string? current = ReadJsonString(image["mimeType"]);
+                if (string.Equals(current, expected, StringComparison.OrdinalIgnoreCase)) continue;
+                image["mimeType"] = expected;
+                fixedCount++;
+            }
+            if (fixedCount == 0) return false;
+            patched = Encoding.UTF8.GetBytes(root.ToJsonString());
+            return true;
+        }
+        catch (Exception)
+        {
+            fixedCount = 0;
+            return false;
+        }
+    }
+
+    private static string? ReadJsonString(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out string? s) ? s : null;
+
+    private static void ConfigureShadows(Node root, bool castShadows = true)
     {
         if (root is MeshInstance3D mi)
         {
-            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+            mi.CastShadow = castShadows
+                ? GeometryInstance3D.ShadowCastingSetting.On
+                : GeometryInstance3D.ShadowCastingSetting.Off;
         }
-        foreach (Node child in root.GetChildren()) ConfigureShadows(child);
+        foreach (Node child in root.GetChildren()) ConfigureShadows(child, castShadows);
     }
 
     private static void ConfigureRockBackfacePolicy(Node root)
@@ -206,7 +276,7 @@ public static class RuntimeAssets
         {
             // 只清除变体在集合中的平移偏移，保留自身旋转/缩放。
             clone.Position = Vector3.Zero;
-            ConfigureShadows(clone);
+            ConfigureShadows(clone, true);
         }
         return clone;
     }
@@ -365,5 +435,6 @@ public static class RuntimeAssets
         Templates.Clear();
         Failed.Clear();
         HighPolyVariants.Clear();
+        RepairedGltfImageCount = 0;
     }
 }

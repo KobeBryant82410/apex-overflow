@@ -12,6 +12,7 @@ public sealed class MeshBatch
     private readonly List<Vector2> _uv = new();
     private readonly List<Color> _colors = new();
     private readonly List<int> _indices = new();
+    public bool IsEmpty => _indices.Count == 0;
 
     private void Vertex(Vector3 position, Vector3 normal, Vector2 uv, Color color)
     {

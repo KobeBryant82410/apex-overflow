@@ -321,11 +321,7 @@ void fragment() {
         _worldCity.AddThemeStyleboxOverride("disabled", LobbyDraw.Rounded(
             LobbyPalette.A(LobbyPalette.Cyan, 0.06f), LobbyPalette.A(LobbyPalette.Cyan, 0.24f), 1f, 8));
         _worldCity.AddThemeColorOverride("font_disabled_color", LobbyPalette.Text);
-        _worldCity.Pressed += () =>
-        {
-            if (_selectedTrack.Id == "workshop") RerollWorkshopInLobby();
-            else OpenDestinations();
-        };
+        _worldCity.Pressed += () => OpenDestinations();
         _worldStrip.AddChild(_worldCity);
         _worldHint = LobbyText(_worldStrip, "", new(24, 118), new(350, 26), LobbyFonts.CjkMedium, 14, LobbyPalette.Muted);
         _worldCredit = LobbyText(_worldStrip, "", new(24, 155), new(365, 22), LobbyFonts.BarlowSemi, 14, LobbyPalette.Muted);
@@ -402,17 +398,14 @@ void fragment() {
     {
         UpdateLobbyStageScreen(_selectedTrack);
         if (_worldStrip == null || !_worldStrip.Visible) return;
-        bool workshop = _selectedTrack.Id == "workshop";
         bool harbour = _selectedTrack.Layout == "hongkong";
         bool canCycle = GameData.Tracks.Length - ClassicCount > 1;
         string city = _selectedTrack.Id == "lausanne" ? "洛桑" : _selectedTrack.Id == "zurich" ? "苏黎世" : harbour ? "香港" : "日内瓦";
-        _worldHeading.Text = workshop ? "创意工坊   /   WORKSHOP" : "世界地图   /   DESTINATION";
-        _worldCity.Text = workshop ? $"{city}路网    /    R 重掷"
-            : _selectedTrack.Available ? $"{city}    /    {_selectedTrack.LengthText}" : $"{city}    /    待接入";
-        _worldCity.Disabled = !workshop && !canCycle;
+        _worldHeading.Text = "世界地图   /   DESTINATION";
+        _worldCity.Text = _selectedTrack.Available ? $"{city}    /    {_selectedTrack.LengthText}" : $"{city}    /    待接入";
+        _worldCity.Disabled = !canCycle;
         _worldCity.MouseDefaultCursorShape = _worldCity.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
-        _worldHint.Text = workshop ? $"本次路线    {_selectedTrack.LengthText}    ·    种子 {_selectedTrack.Seed % 100000:0000}"
-            : !_selectedTrack.Available ? "地图数据未安装"
+        _worldHint.Text = !_selectedTrack.Available ? "地图数据未安装"
             : canCycle ? "点击城市重新选择目的地" : "普兰帕莱广场出发    ·    瑞士";
         bool hongkong = _selectedTrack.Id == "hongkong";
         _worldTimeLabel.Visible = _worldDayButton.Visible = _worldNightButton.Visible = hongkong;
@@ -1083,15 +1076,9 @@ void fragment() {
         _classicStrip.Visible = !td.IsWorld;
         _worldStrip.Visible = !_classicStrip.Visible;
         UpdateWorldWeather();
-        string source = td.Layout switch
-        {
-            "hongkong" => "香港路网",
-            "geneva" => "日内瓦路网",
-            _ => GameData.ThemeLabel(td.Theme),
-        };
         _dTrackMode.AddThemeColorOverride("font_color",TrackArtwork.Accent(td.Id));
         _dTrackMode.Text = td.Id == "workshop"
-            ? $"创意工坊  ·  {source}  ·  种子 {td.Seed % 100000:0000}"
+            ? $"创意工坊  ·  {GameData.ThemeLabel(td.Theme)}  ·  种子 {td.Seed % 100000:0000}"
             : $"{td.ModeLabel}  ·  {td.Region}  ·  #{trackIndex + 1:00}";
         _swissFlag.Visible = td.Layout is "geneva" or "zurich" or "lausanne";
         int nameSize = td.IsWorld ? 29 : 25;
@@ -1101,9 +1088,7 @@ void fragment() {
         _dTrackName.Text = LobbyDraw.Fit(LobbyFonts.CjkHeavy, td.Name, nameSize, availableWidth);
         _dTrackEn.Text = LobbyDraw.Fit(LobbyFonts.Caps, td.En.ToUpperInvariant(), 10, 334f);
         _dTrackDesc.AddThemeFontSizeOverride("font_size", td.IsWorld ? 12 : 13);
-        _dTrackDesc.Text = td.Id == "workshop" && td.IsWorld
-            ? td.Description.Replace("。", "。\n").TrimEnd()
-            : LobbyTrackDescription(td);
+        _dTrackDesc.Text = LobbyTrackDescription(td);
         _dTrackLength.Text = td.Available ? td.LengthText.ToUpperInvariant() : "待接入";
         _dDifficultyDots?.SetValue(td.Difficulty, 6f, 3.6f);
         if (_dDifficultyText != null) _dDifficultyText.Text = $"{Mathf.Clamp(td.Difficulty, 0, 5)} / 5";

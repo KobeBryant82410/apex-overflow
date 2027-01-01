@@ -9,6 +9,19 @@ internal static class HarbourPublicSpace
     private static readonly Color Stone=new("#b7b4a9"), Steel=new("#536670"), Cap=new("#d1d3c9"), Teal=new("#25615e");
     private static IEnumerable<float[]> Rows(string name) => HongKongWorkshop.Rows("routes/"+name+".csv").Select(row=>row.Select(v=>v.ToFloat()).ToArray());
 
+    internal static bool ClearOfCarriageway(RaceWorld world, Vector3 p, float margin)
+    {
+        var pr = world.Route.Project(p);
+        float roadY = pr.Point.Y;
+        // Keep props safely underneath high elevated decks; remove anything at or above road level on the carriageway.
+        if (p.Y < roadY - 1.3f) return true;
+        float hw = world.Route.HalfWidthAt(pr.S) + margin;
+        float dx = p.X - pr.Point.X, dz = p.Z - pr.Point.Z;
+        float d2 = dx * dx + dz * dz;
+        float lat = Mathf.Abs(pr.Lateral);
+        return d2 >= hw * hw && lat >= hw;
+    }
+
     internal static void Build(RaceWorld world,List<CityTreeKit.TreeSpec> trees)
     {
         var cells=new Dictionary<(int,int,bool),MeshBatch>();
@@ -161,7 +174,9 @@ internal static class HarbourPublicSpace
         }
         foreach(var f in Rows("local-seats"))
         {
-            Vector3 p=new(f[0],4.97f,f[1]);float yaw=f[2];var b=At(p);
+            Vector3 p=new(f[0],4.97f,f[1]);
+            if(!ClearOfCarriageway(world,p,4.5f))continue;
+            float yaw=f[2];var b=At(p);
             var axis=new Basis(Vector3.Up,yaw);
             void Box(float x,float y,float z,float w,float h,float d,Color tint)=>b.Box(p+axis*new Vector3(x,y,z),new(w,h,d),tint,yaw);
             Box(0,.18f,0,.64f,.36f,3.36f,Steel);
@@ -181,6 +196,7 @@ internal static class HarbourPublicSpace
         {
             Vector3 p=new(f[0],4.98f,f[1]);
             if(!trees.Exists(t=>t.BasePosition.DistanceSquaredTo(p)<.1f))continue;
+            if(!ClearOfCarriageway(world,p,2.4f))continue;
             var b=At(p);
             b.Box(p,new(1.6f,.035f,1.6f),new("#503628"),f[2]);
             for(int j=0;j<4;j++)
@@ -191,34 +207,20 @@ internal static class HarbourPublicSpace
         }
         foreach(var f in Rows("tactile"))
         {
-            Vector3 p=new(f[0],4.99f,f[1]);var b=At(p);
+            Vector3 p=new(f[0],4.99f,f[1]);
+            if(!ClearOfCarriageway(world,p,2.4f))continue;
+            var b=At(p);
             b.Box(p,new(.65f,.04f,3.2f),new("#e2bf45"),f[2]);
             var axis=new Basis(Vector3.Up,f[2]);
             for(int j=-2;j<=2;j++)for(int k=-13;k<=13;k++)
                 b.Cylinder(p+axis*new Vector3(j*.115f,.02f,k*.115f),.026f,.022f,.009f,6,new("#ffda61"));
         }
         int beds=0;
-        foreach(var f in Rows("medians"))
-        {
-            var p=new Vector3(f[0],4.96f,f[1]);var b=At(p);var axis=new Basis(Vector3.Up,f[2]);
-            bool planted=f[4]>4.3f && f[3] is >7800 and <9000 or >13900 and <15600 or >3600 and <4250;
-            float width=planted?1.34f:.82f;
-            b.Box(p-Vector3.Up*.025f,new(width,.46f,5.91f),Stone,f[2]);
-            b.Box(p+Vector3.Up*.213f,new(width-.17f,.044f,5.72f),planted?new("#534337"):Steel,f[2]);
-            for(int i=-2;i<=2;i++)
-            {
-                var q=p+axis.Z*(1.13f*i);
-                if(!planted){b.Box(q+Vector3.Up*.245f,new(width-.2f,.06f,1.105f),Cap,f[2]);continue;}
-                var id=(i+beds)%2==0?"shrub_02":"shrub_04";
-                var plant=RuntimeAssets.InstantiateFittedFull($"res://assets/nature/plants/{id}/{id}_2k.gltf",new(1.21f,.91f,1.15f),false,95,false);
-                if(plant!=null){plant.Position+=q+Vector3.Up*.21f;plant.RotateY(i*1.52f);world.AddChild(plant);}
-            }
-            if(planted)beds++;
-        }
+        // Legacy median islands from fixed CSV sat inside lanes on realigned streets; lane paint marks dividers instead.
         GD.Print($"[HKLinks] connections={links.Length} plantedBeds={beds}");
         // West Kowloon parallel slip roads. Delineate the reservation, keep junctions clear.
         foreach(int sign in new[]{-1,1})
-        for(int station=14950;station<16150;station+=6)
+        for(int station=14510;station<15709;station+=6)
         {
             var q=world.Route.SamplePosition(station);
             var direction=world.Route.SampleTangent(station).Normalized();
@@ -247,6 +249,7 @@ internal static class HarbourPublicSpace
             foreach(var f in Rows("pavement-infill"))
             {
                 Vector3 p=new(f[0],4.965f,f[1]);
+                if(!ClearOfCarriageway(world,p,f[4]>.5f?2.8f:4.0f))continue;
                 float yaw=Mathf.Atan2(f[2],f[3]);
                 var basis=new Basis(Vector3.Up,yaw);
                 var b=At(p);
@@ -315,11 +318,11 @@ internal static class HarbourPublicSpace
     private static void StreetNames(RaceWorld world,System.Func<Vector3,bool,MeshBatch> at)
     {
         (float,string)[] signs=[(47,"民耀街|Man Yiu Street"),(650,"干諾道中|Connaught Road Central"),(980,"德輔道中|Des Voeux Road Central"),
-            (1660,"遮打道|Chater Road"),(1830,"遮打道|Chater Road"),(2230,"金鐘道|Queensway"),(2670,"金鐘道|Queensway"),
-            (2950,"軒尼詩道|Hennessy Road"),(3250,"軒尼詩道|Hennessy Road"),(4070,"會議道|Convention Avenue"),
-            (4360,"杜老誌道|Tonnochy Road"),(7700,"康莊道|Hong Chong Road"),(8200,"漆咸道南|Chatham Road South"),
-            (9140,"麼地道|Mody Road"),(9810,"梳士巴利道|Salisbury Road"),(10850,"梳士巴利道|Salisbury Road"),
-            (11720,"廣東道|Canton Road"),(12170,"廣東道|Canton Road"),(12400,"渡船街|Ferry Street"),(13990,"櫻桃街|Cherry Street")];
+            (1376,"遮打道|Chater Road"),(1546,"遮打道|Chater Road"),(1942,"金鐘道|Queensway"),(2380,"金鐘道|Queensway"),
+            (2660,"軒尼詩道|Hennessy Road"),(2954,"軒尼詩道|Hennessy Road"),(3840,"會議道|Convention Avenue"),
+            (4057,"杜老誌道|Tonnochy Road"),(7330,"康莊道|Hong Chong Road"),(7826,"漆咸道南|Chatham Road South"),
+            (8748,"麼地道|Mody Road"),(9409,"梳士巴利道|Salisbury Road"),(10445,"梳士巴利道|Salisbury Road"),
+            (11309,"廣東道|Canton Road"),(11746,"廣東道|Canton Road"),(11974,"渡船街|Ferry Street"),(13553,"櫻桃街|Cherry Street")];
         foreach(var (s,name) in signs)
         {
             var normal=-world.Route.SampleTangent(s);normal.Y=0;normal=normal.Normalized();

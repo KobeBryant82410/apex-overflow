@@ -24,7 +24,7 @@ ROOT_FILES = (
 )
 INCLUDE_DIRS = ("engine", "tools", "docs", "art_sources", "release/godot/assets")
 ASSET_CATEGORIES = {"ai", "audio", "crowd", "fonts", "materials", "models", "nature", "sky", "ui"}
-ART_CATEGORIES = {"exterior_wall", "hongkong_facades", "material_library"}
+ART_CATEGORIES = {"audio_sources", "exterior_wall", "hongkong_facades", "hongkong_reference", "material_library"}
 SKIP_DIRS = {
     ".git", ".godot", ".mono", ".tools", ".preview-tmp", ".collab",
     ".pytest_cache", ".ruff_cache", "bin", "obj", "__pycache__", "native-engine",
