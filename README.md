@@ -36,13 +36,20 @@ Windows 原生竞速游戏 · 离线单人及局域网双人竞速
 | 项目 | 信息 |
 | --- | --- |
 | 当前构建 | HORIZONS 世界地图版 · Godot 4.8 Mono · Windows x64 · Vulkan Forward+ |
-| 完整包 | `release/Horizons-v1.0-win64.zip`，解压后进入 `Horizons` 文件夹 |
+| 仓库直接运行 | 克隆仓库后双击 `启动游戏.bat` 或运行 `release\godot\Horizons.exe`（本目录已含可玩导出与 `assets/`） |
+| 完整分发包 | `release/Horizons-v1.0-win64.zip`（默认不随仓库附带；运行 `python tools/01_delivery/package_native_zip.py` 在本地生成，解压后进入 `Horizons` 文件夹） |
 | 存储 | 使用支持 ZIP64 的解压程序，目标盘选择 NTFS 或 exFAT。按压缩包显示的展开大小预留空间 |
 | 运行依赖 | 随包提供 .NET 10、原生程序、`.pck` 与本地地图资源 |
 | 启动方式 | 双击 `启动游戏.bat` 或运行 `release\godot\Horizons.exe` |
 | 快捷方式 | 运行 `创建桌面快捷方式.bat`。移动游戏目录后重新运行一次 |
 
 > Git 仓库存放源码、工具与文档。完整地图、车辆和音频在发行包的 `release/godot/assets/` 下，启动时请保留整个目录结构。
+
+## 仓库结构与分支
+
+- **分支同步：** 当前主开发分支为 `feat/v23-overhaul`，已与 `main` 同步到同一提交；克隆默认分支即可获得 v23 最新内容。
+- **目录布局：** `engine/` 是 Godot 4.8 Mono 工程根（C# 源码在 `engine/scripts/`）；`release/godot/` 是可玩导出目录，其 `assets/` 也是唯一的规范运行时资源库；`art_sources/` 存放美术与音频源文件；`tools/` 按交付、地图等功能分类；`docs/` 存放架构文档。
+- **轻量源码包：** 根目录默认不附带 `Horizons-source-lite.zip` 二进制归档；需要迁移源码时运行 `python tools/01_delivery/package_source_lite.py` 生成，校验用 `--verify Horizons-source-lite.zip`。
 
 ## 核心亮点
 
